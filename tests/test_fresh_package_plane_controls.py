@@ -2952,6 +2952,38 @@ def test_anonymous_owner_fetch_keeps_exact_clean_checkout_checks(
         "fetch", "--quiet", "--depth=1", "origin", owner["commit"]]
 
 
+def test_pinned_owner_crlf_paths_require_exact_worktree_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def git(*args: str, data: bytes | None = None) -> bytes:
+        return subprocess.check_output(["git", *args], cwd=tmp_path, env=env, input=data)
+
+    git("init", "--quiet")
+    (tmp_path / ".gitattributes").write_text("*.csproj text eol=crlf\n*.resx text eol=crlf\n")
+    git("add", ".gitattributes")
+    paths = ["App.csproj", "Runner Sheet.resx"]
+    content = b"<root/>\r\n"
+    blob = git("hash-object", "-w", "--stdin", data=content).decode().strip()
+    for path in paths:
+        (tmp_path / path).write_bytes(content)
+        git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", "owner")
+    commit = git("rev-parse", "HEAD").decode().strip()
+    owner = {"directory": "chummer-core-engine", "repository": "test-owner", "commit": commit}
+    monkeypatch.setattr(package_plane, "CORE_CRLF_CHECKOUT_AUTHORITIES", {("test-owner", commit)})
+    digest = hashlib.sha256("\0".join(paths).encode()).hexdigest()
+    monkeypatch.setattr(package_plane, "CORE_REVIEWED_CRLF_PATH_DIGESTS", {commit: digest})
+    for path in paths:
+        os.utime(tmp_path / path, ns=(1600000000000000000, 1600000000000000000))
+    assert len(git("status", "--porcelain", "-z").split(b"\0")) - 1 == 2
+    package_plane.require_clean_owner_checkout(owner, tmp_path, env)
+    (tmp_path / paths[1]).write_bytes(b"<root/>\n")
+    with pytest.raises(package_plane.VerificationError, match="owner checkout is dirty"):
+        package_plane.require_clean_owner_checkout(owner, tmp_path, env)
+
+
 def test_every_anonymous_fetch_allows_transport_negotiation() -> None:
     # The semantic-content fetch runs after consumer compilation, separately
     # from acquire_owner. Both must keep credential isolation without forcing

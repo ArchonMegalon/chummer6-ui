@@ -3300,6 +3300,11 @@ CORE_CRLF_CHECKOUT_AUTHORITIES = frozenset({
 })
 
 
+CORE_REVIEWED_CRLF_PATH_DIGESTS = {
+    "7867149e07344446a362616591de13f3d7bcab89": "9c16408858d209ff229822e128422de85535ce620b6100cb11d5443aee040a68",
+}
+
+
 def require_clean_owner_checkout(
     owner: dict[str, str], root: Path, environment: dict[str, str]
 ) -> None:
@@ -3307,58 +3312,77 @@ def require_clean_owner_checkout(
         return run([str(TRUSTED_GIT), "--no-replace-objects", *arguments],
                    cwd=root, environment=environment, capture=True).stdout
 
-    status = git("status", "--porcelain", "--untracked-files=all")
+    status_args = ("status", "--porcelain", "-z", "--untracked-files=all")
+    status = git(*status_args)
     if not status:
         return
     message = f"owner checkout is dirty: {owner.get('directory', root.name)}"
-    relative = "Directory.Build.props"
-    if (status != f" M {relative}\n"
-            or (owner["repository"], owner["commit"]) not in CORE_CRLF_CHECKOUT_AUTHORITIES
+    if ((owner["repository"], owner["commit"]) not in CORE_CRLF_CHECKOUT_AUTHORITIES
             or owner.get("directory", "chummer-core-engine") != "chummer-core-engine"
-            or git("rev-parse", "HEAD").strip() != owner["commit"]):
+            or git("rev-parse", "HEAD").strip() != owner["commit"]
+            or git("diff-index", "--cached", "--raw", "HEAD", "--")):
         raise VerificationError(message)
 
-    # Compare the actual index to HEAD, not the working tree after Git filters.
-    # The sole porcelain row must be unstaged; no other staged change is allowed.
-    if git("diff-index", "--cached", "--raw", "HEAD", "--"):
+    rows = status.removesuffix("\0").split("\0")
+    if any(not row.startswith(" M ") for row in rows):
         raise VerificationError(message)
-    tree = git("ls-tree", "-z", "HEAD", "--", relative)
-    match = re.fullmatch(r"100644 blob ([0-9a-f]{40})\tDirectory\.Build\.props\0", tree)
-    if (match is None or git("ls-files", "--stage", "-z", "--", relative)
-            != f"100644 {match[1]} 0\t{relative}\0"):
-        raise VerificationError(message)
-
-    # Reuse the exact-content verifier's stable, regular, non-linked byte read
-    # and Git blob hashing. LF-only rewrites are real changes and must fail.
-    path = root / relative
-    before = path.lstat()
-    if not stat.S_ISREG(before.st_mode) or before.st_mode & 0o111:
-        raise VerificationError(message)
-    payload = secure_regular_file_bytes(path, label="Core checkout representation")
-    blob = hashlib.sha1(b"blob " + str(len(payload)).encode("ascii") + b"\0" + payload).hexdigest()
-    if (blob != match[1] or b"\r\n" not in payload
-            or _stable_file_identity(before) != _stable_file_identity(path.lstat())):
+    paths = [row[3:] for row in rows]
+    expected_path_digest = CORE_REVIEWED_CRLF_PATH_DIGESTS.get(owner["commit"])
+    if expected_path_digest is not None:
+        # A fresh checkout may report any subset of this pin's 95 tracked CRLF
+        # files as modified, depending on when Git refreshes their index stats.
+        inventory = git("ls-files", "--eol", "-z", "--", "*.csproj", "*.resx", "Directory.Build.props")
+        reviewed_paths = sorted(row.partition("\t")[2] for row in inventory.split("\0")
+                                if row.startswith("i/crlf "))
+        path_digest = hashlib.sha256("\0".join(reviewed_paths).encode("utf-8")).hexdigest()
+        if path_digest != expected_path_digest or not set(paths).issubset(reviewed_paths):
+            raise VerificationError(message)
+        paths = reviewed_paths
+    elif paths != ["Directory.Build.props"]:
         raise VerificationError(message)
 
-    # At this pinned root path, the tracked root .gitattributes is the applicable
-    # attribute file. Authenticate it too; neither local overrides nor filters
-    # may supply a different working/index representation for the exception.
+    # Compare raw worktree bytes to both the committed blob and the stage-zero
+    # index. Git's normalized diff alone cannot establish byte identity here.
+    tree_rows = []
+    index_rows = []
+    identities = {}
+    for relative in paths:
+        path = root / relative
+        metadata = path.lstat()
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o111:
+            raise VerificationError(message)
+        identities[path] = _stable_file_identity(metadata)
+        payload = secure_regular_file_bytes(path, label="Core checkout representation")
+        if b"\r\n" not in payload:
+            raise VerificationError(message)
+        blob = hashlib.sha1(b"blob " + str(len(payload)).encode("ascii") + b"\0" + payload).hexdigest()
+        tree_rows.append(f"100644 blob {blob}\t{relative}")
+        index_rows.append(f"100644 {blob} 0\t{relative}")
+
+    def entries(output: str) -> list[str]:
+        return sorted(output.removesuffix("\0").split("\0"))
+
+    if (entries(git("ls-tree", "-r", "-z", "HEAD", "--", *paths)) != sorted(tree_rows)
+            or entries(git("ls-files", "--stage", "-z", "--", *paths)) != sorted(index_rows)):
+        raise VerificationError(message)
+
     attributes = secure_regular_file_bytes(root / ".gitattributes", label="Core tracked attributes")
     attributes_blob = hashlib.sha1(
         b"blob " + str(len(attributes)).encode("ascii") + b"\0" + attributes
     ).hexdigest()
     expected_attributes = "".join(
-        f"{relative}\0{name}\0{value}\0"
+        f"{relative}\0{name}\0{value}\0" for relative in paths
         for name, value in (("text", "set"), ("eol", "crlf"),
                             ("filter", "unspecified"), ("ident", "unspecified"))
     )
     if (git("ls-tree", "-z", "HEAD", "--", ".gitattributes")
             != f"100644 blob {attributes_blob}\t.gitattributes\0"
-            or any(git("check-attr", *cached, "-z", "text", "eol", "filter", "ident", "--", relative)
+            or any(git("check-attr", *cached, "-z", "text", "eol", "filter", "ident", "--", *paths)
                    != expected_attributes for cached in ((), ("--cached",)))
-            or git("status", "--porcelain", "--untracked-files=all") != status
+            or git(*status_args) != status
             or git("rev-parse", "HEAD").strip() != owner["commit"]
-            or git("diff-index", "--cached", "--raw", "HEAD", "--")):
+            or git("diff-index", "--cached", "--raw", "HEAD", "--")
+            or any(_stable_file_identity(path.lstat()) != identity for path, identity in identities.items())):
         raise VerificationError(message)
 
 
