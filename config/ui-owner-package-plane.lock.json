@@ -1,9 +1,9 @@
 {
   "contract": "chummer6-ui.owner-package-plane-lock/v1",
   "dependencyAuthorityCacheKey": "725faa41c810cda3c0b560bbf3c26a5f7ea51eb96bc3b299b491f948a2a5a895",
-  "packageRecipeCommit": "d0c3b153410d9b8490a7bde3d910d207a9c8a1bd",
+  "packageRecipeCommit": "e4ebc461a8bf92a99ab0eaee998381bd8119681e",
   "packageRecipePath": "scripts/ai/verify_fresh_checkout_package_plane.py",
-  "packageRecipeSha256": "977bf774fbbe96c72f2b5e4b52b07b88128ea9cb3304069823691353d32974e1",
+  "packageRecipeSha256": "481478a8065875c1ddf201ef698e9c272dd2f57d5349532a3bc583cf68b0a84c",
   "packages": [
     {
       "dependencies": {
