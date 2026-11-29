@@ -6921,12 +6921,23 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             await ClickFileMenuCommandAsync(window, "save_draft_continuation", steps, ct, recordPointerAction);
 
             bool fileLanded = false;
+            long targetBytes = 0;
             for (int attempt = 0; attempt < 360 && !fileLanded; attempt++)
             {
                 await Task.Delay(500, ct);
-                fileLanded = File.Exists(targetPath);
+                if (!File.Exists(targetPath))
+                {
+                    continue;
+                }
+                long first = new FileInfo(targetPath).Length;
+                await Task.Delay(500, ct);
+                long second = new FileInfo(targetPath).Length;
+                fileLanded = first > 0 && first == second;
+                if (fileLanded)
+                {
+                    targetBytes = second;
+                }
             }
-            long targetBytes = fileLanded ? new FileInfo(targetPath).Length : 0;
             assertions["draft continuation file written"] = fileLanded && targetBytes > 0;
 
             CharacterOverviewState savedSnapshot = window.SnapshotStateForAutomation();
