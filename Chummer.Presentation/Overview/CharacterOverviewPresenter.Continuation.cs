@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Chummer.Application.Owners;
 using Chummer.Contracts.Presentation;
 using Chummer.Contracts.Workspaces;
@@ -7,6 +8,75 @@ namespace Chummer.Presentation.Overview;
 
 public sealed partial class CharacterOverviewPresenter : IOwnerBoundWorkspaceContinuationPresenter
 {
+    private const int MaximumWorkspaceContinuationBytes = 512 * 1024;
+
+    /// <summary>
+    /// Export the CURRENT workspace as a full continuation candidate and encode
+    /// it with the Core codec. Returns null when there is no continuation-capable
+    /// client, the export failed, or the encoding exceeded the wire bound.
+    /// The candidate bytes are the exact Core-owned encoding - no local serialization.
+    /// </summary>
+    public async Task<byte[]?> SaveContinuationCandidateAsync(OwnerContextStamp owner,
+        CharacterWorkspaceId workspaceId, CancellationToken ct)
+    {
+        if (_client is not IOwnerBoundWorkspaceContinuationClient continuation)
+            return null;
+        return await Task.Run(async () =>
+        {
+            CommandResult<WorkspaceContinuationExport> exported =
+                await continuation.ExportContinuationAsync(owner, workspaceId, ct).ConfigureAwait(false);
+            if (!exported.Success || exported.Value?.Snapshot is null || exported.Value.SnapshotDigest is null)
+                return null;
+            try
+            {
+                return WorkspaceContinuationCodec.Encode(exported.Value, MaximumWorkspaceContinuationBytes);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Run the Core admission review over candidate file bytes. Returns the opaque
+    /// review handle from the issuing client instance - it must be confirmed on the
+    /// same instance - or null when the local capability is missing.
+    /// </summary>
+    public async Task<IWorkspaceContinuationReview?> ReviewFromFileBytesAsync(OwnerContextStamp owner,
+        byte[] utf8Json, CancellationToken ct)
+    {
+        if (_client is not IOwnerBoundWorkspaceContinuationClient continuation)
+            return null;
+        return await Task.Run(
+            () => continuation.ReviewContinuationAsync(owner, utf8Json, ct), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Confirm a review obtained from THIS presenter's client instance.</summary>
+    public async Task<WorkspaceContinuationRestoreResult> ConfirmContinuationCandidateAsync(
+        OwnerContextStamp owner, IWorkspaceContinuationReview review, bool explicitlyConfirmed,
+        CancellationToken ct)
+    {
+        if (_client is not IOwnerBoundWorkspaceContinuationClient continuation)
+            return new WorkspaceContinuationRestoreResult(
+                WorkspaceContinuationRestoreOutcome.Unavailable,
+                Blockers: new[] { "continuation-local-capability-unavailable" });
+        return await Task.Run(
+            () => continuation.ConfirmContinuationAsync(owner, review, explicitlyConfirmed, ct), ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Decode candidate file bytes back to the export envelope.</summary>
+    public static bool TryDecodeContinuationCandidate(byte[] utf8Json, out WorkspaceContinuationExport export)
+    {
+        return WorkspaceContinuationCodec.TryDecodeCandidate(
+            utf8Json, MaximumWorkspaceContinuationBytes, out export);
+    }
+
     public async Task<bool> ActivateContinuationAsync(OwnerContextStamp originalOwner,
         WorkspaceContinuationExport expected, WorkspaceContinuationRestoreReceipt? restoreReceipt,
         CancellationToken ct)

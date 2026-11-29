@@ -289,6 +289,12 @@ public partial class MainWindow
             case "open_for_export":
                 await OpenCharacterFromFilePickerAsync(DesktopOpenCharacterMode.ExportAfterImport);
                 return true;
+            case "save_draft_continuation":
+                await SaveAsDraftContinuationAsync();
+                return true;
+            case "open_draft_continuation":
+                await OpenDraftContinuationAsync();
+                return true;
             default:
                 return false;
         }

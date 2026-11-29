@@ -44,6 +44,8 @@ public sealed class CatalogOnlyRulesetShellCatalogResolver : IRulesetShellCatalo
         Command("open_for_export", "command.open_for_export", "file", false),
         Command("save_character", "command.save_character", "file", true),
         Command("save_character_as", "command.save_character_as", "file", true),
+        Command("save_draft_continuation", "command.save_draft_continuation", "file", true),
+        Command("open_draft_continuation", "command.open_draft_continuation", "file", false),
         Command("print_character", "command.print_character", "file", true),
         Command("export_character", "command.export_character", "file", true),
         Command("copy", "command.copy", "edit", true),

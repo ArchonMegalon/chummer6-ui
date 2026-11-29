@@ -2,6 +2,7 @@ using Chummer.Application.Owners;
 using Chummer.Contracts.Characters;
 using Chummer.Contracts.Presentation;
 using Chummer.Contracts.Workspaces;
+using Chummer.Presentation;
 using Chummer.Presentation.Overview;
 using Chummer.Presentation.Shell;
 
@@ -225,4 +226,38 @@ internal sealed class MainWindowInteractionCoordinator
     {
         return _adapter.CloseWorkspaceAsync(workspaceId, ct);
     }
+    /// <summary>
+    /// Export the CURRENT unfinished workspace as a full continuation candidate (exact Core codec bytes).
+    /// Returns null when the presenter is not a concrete CharacterOverviewPresenter or the export failed.
+    /// </summary>
+    public Task<byte[]?> SaveContinuationCandidateAsync(
+        OwnerContextStamp owner, CharacterWorkspaceId workspaceId, CancellationToken ct)
+        => _presenter is CharacterOverviewPresenter concrete
+            ? concrete.SaveContinuationCandidateAsync(owner, workspaceId, ct)
+            : Task.FromResult<byte[]?>(null);
+
+    /// <summary>
+    /// Run the Core admission review over candidate file bytes. The review handle must be
+    /// confirmed on the SAME client instance that issued it.
+    /// </summary>
+    public Task<IWorkspaceContinuationReview?> ReviewDraftContinuationAsync(
+        OwnerContextStamp owner, byte[] utf8Json, CancellationToken ct)
+        => _presenter is CharacterOverviewPresenter concrete
+            ? concrete.ReviewFromFileBytesAsync(owner, utf8Json, ct)
+            : Task.FromResult<IWorkspaceContinuationReview?>(null);
+
+    /// <summary>Confirm a review obtained from THIS presenter's client instance.</summary>
+    public Task<WorkspaceContinuationRestoreResult> ConfirmDraftContinuationAsync(
+        OwnerContextStamp owner, IWorkspaceContinuationReview review, bool explicitlyConfirmed, CancellationToken ct)
+        => _presenter is CharacterOverviewPresenter concrete
+            ? concrete.ConfirmContinuationCandidateAsync(owner, review, explicitlyConfirmed, ct)
+            : Task.FromResult(new WorkspaceContinuationRestoreResult(WorkspaceContinuationRestoreOutcome.Unavailable));
+
+    /// <summary>Post-confirm activation through the presenter's continuation path.</summary>
+    public Task<bool> ActivateDraftContinuationAsync(
+        OwnerContextStamp owner, WorkspaceContinuationExport expected, WorkspaceContinuationRestoreReceipt? receipt, CancellationToken ct)
+        => _presenter is CharacterOverviewPresenter concrete
+            ? concrete.ActivateContinuationAsync(owner, expected, receipt, ct)
+            : Task.FromResult(false);
+
 }

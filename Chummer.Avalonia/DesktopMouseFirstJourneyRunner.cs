@@ -908,6 +908,162 @@ internal static class DesktopMouseFirstJourneyRunner
                 return;
             }
 
+            if (DesktopMouseFirstJourneyRuntime.DraftContinuationSaveRequested)
+            {
+                RecordStep(steps, "draft continuation save leg: unfinished draft through the real File > Save Character As picker");
+                DesktopUserJourneyWorkflowEvidence draftSaveEvidence = await ExerciseDraftContinuationSaveLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token,
+                    recordPointerAction);
+                userJourneyWorkflows.Add(draftSaveEvidence);
+                DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                foreach (KeyValuePair<string, bool> draftSaveAssertion in draftSaveEvidence.Assertions)
+                {
+                    if (!draftSaveAssertion.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"Draft continuation save leg assertion failed: {draftSaveAssertion.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: draft continuation save leg assertion {draftSaveAssertion.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+
+                CharacterOverviewState draftSaveSnapshot = window.SnapshotStateForAutomation();
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: draftSaveSnapshot.WorkspaceId?.Value,
+                        CharacterName: draftSaveSnapshot.Profile?.Name,
+                        CharacterAlias: draftSaveSnapshot.Profile?.Alias,
+                        RulesetId: "sr5",
+                        BuildMethod: "Priority",
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: draftSaveSnapshot.Session?.HasSavedWorkspace ?? false,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "WIN-009 gen19 T1109: an unfinished priority draft was saved through the REAL File > Save Character As draft-continuation Win32 picker (journey seam pointed the dialog at the harness target; an external UIA driver invoked Save; no file override), and the same file was re-opened through the REAL open picker and CANCELLED at the explicit-confirm review dialog, leaving the open workspace identity and revision unchanged. The draft-continuation receipt records the saved artifact facts."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+
+            if (DesktopMouseFirstJourneyRuntime.DraftContinuationOpenRequested)
+            {
+                RecordStep(steps, "draft continuation open leg: fresh-process open of the saved draft through the real open picker");
+                DesktopUserJourneyWorkflowEvidence draftOpenEvidence = await ExerciseDraftContinuationOpenLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token,
+                    recordPointerAction);
+                userJourneyWorkflows.Add(draftOpenEvidence);
+                DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                foreach (KeyValuePair<string, bool> draftOpenAssertion in draftOpenEvidence.Assertions)
+                {
+                    if (!draftOpenAssertion.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"Draft continuation open leg assertion failed: {draftOpenAssertion.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: draft continuation open leg assertion {draftOpenAssertion.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+
+                CharacterOverviewState draftOpenSnapshot = window.SnapshotStateForAutomation();
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: draftOpenSnapshot.WorkspaceId?.Value,
+                        CharacterName: draftOpenSnapshot.Profile?.Name,
+                        CharacterAlias: draftOpenSnapshot.Profile?.Alias,
+                        RulesetId: "sr5",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: draftOpenSnapshot.Session?.HasSavedWorkspace ?? false,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "WIN-009 gen19 T1109: a fresh process (no shared state with the saving process) opened the saved .chummer-draft through the REAL File > Open draft-continuation Win32 picker (journey seam pointed the dialog at the harness target; the external UIA driver committed Open), confirmed the Core admission review through the explicit-confirm review dialog via the real pointer route, and the restored draft was verified against the saved draft's identity supplied by the harness from the save receipt."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+
             if (DesktopMouseFirstJourneyRuntime.WizardCancelRequested)
             {
                 RecordStep(steps, "wizard cancel leg: footer Cancel closes the wizard and keeps the draft");
@@ -6661,6 +6817,376 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     "Creation wizard footer cancel leg: footer buttons verified in distinct grid columns, the footer Cancel press was delivered through the real pointer route, the wizard parked with the owned window closed and the draft identity preserved, Resume re-opened the owned window for the same draft, a second cancel parked again, and the shell stayed responsive."
                 ]);
         }
+
+    private static DesktopDraftContinuationReviewWindow? FindVisibleDraftContinuationReviewWindow()
+    {
+        return global::Avalonia.Application.Current?.ApplicationLifetime
+            is global::Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime draftReviewDesktop
+            ? draftReviewDesktop.Windows.OfType<DesktopDraftContinuationReviewWindow>().FirstOrDefault(w => w.IsVisible)
+            : null;
+    }
+
+    /// <summary>
+    /// WIN-009 gen19 T1109 draft-continuation save leg: publish an unfinished
+    /// priority draft through the real new-character dialog, save it through the
+    /// REAL File > Save Character As draft-continuation picker (the journey seam
+    /// points the native Win32 dialog at the harness target and the harness's
+    /// external UIA driver invokes Save), then re-open the same file through the
+    /// REAL open picker and CANCEL at the explicit-confirm review dialog to prove
+    /// the open workspace is left untouched. No file override exists for either
+    /// picker: the bytes are written by the product's Core-owned codec path.
+    /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseDraftContinuationSaveLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        var assertions = new Dictionary<string, bool>(StringComparer.Ordinal);
+        string? targetPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.DraftContinuationSaveTargetEnvironmentVariable);
+        assertions["save target path configured"] = !string.IsNullOrWhiteSpace(targetPath);
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            return new DesktopUserJourneyWorkflowEvidence(
+                Id: "draft-continuation-save",
+                ScreenshotPaths: screenshotPaths,
+                Assertions: assertions,
+                InteractionNotes: ["draft continuation save leg aborted: no target path configured"]);
+        }
+
+        try
+        {
+            if (File.Exists(targetPath))
+            {
+                File.Delete(targetPath);
+            }
+        }
+        catch (Exception deleteFailure)
+        {
+            RecordStep(steps, "draft continuation save leg: target pre-delete failed: " + deleteFailure.Message);
+        }
+
+        try
+        {
+            // 1. Publish an unfinished priority draft (same route as the wizard
+            //    cancel leg: the draft exists as soon as create_character fires
+            //    and is never finalized).
+            await ClickFileMenuCommandAsync(window, "new_character", steps, ct, recordPointerAction);
+            await WaitForDialogAsync(window, "dialog.new_character", steps, ct);
+            await SetDialogTextFieldAsync(window, "newCharacterName", "W119 Draft Probe", steps, ct);
+            await SetDialogTextFieldAsync(window, "newCharacterAlias", "W119D", steps, ct);
+            await SetDialogSelectFieldAsync(
+                window,
+                "newCharacterRulesetId",
+                "sr5",
+                steps,
+                ct,
+                recordPointerAction,
+                () => { },
+                () => { });
+            await SetDialogSelectFieldAsync(
+                window,
+                "newCharacterBuildMethod",
+                "Priority",
+                steps,
+                ct,
+                recordPointerAction,
+                () => { },
+                () => { });
+            await ClickDialogActionUntilAsync(
+                window,
+                "create_character",
+                steps,
+                ct,
+                recordPointerAction,
+                "draft-continuation save leg draft published after create_character",
+                () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+                maxAttempts: 3,
+                settleTimeout: WorkspacePublishedWaitTimeout);
+
+            CharacterOverviewState draftSnapshot = window.SnapshotStateForAutomation();
+            string? draftWorkspaceId = draftSnapshot.WorkspaceId?.Value;
+            long draftRevision = draftSnapshot.Session?.ContentRevision ?? 0;
+            assertions["draft workspace published before save"] = draftWorkspaceId is not null;
+            assertions["draft is unfinished before save"] = !(draftSnapshot.Session?.HasSavedWorkspace ?? false);
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-01-draft-published");
+
+            // 2. Drive the REAL File > Save Character As (draft continuation)
+            //    route. The seam points the native Win32 dialog at the target
+            //    directory/filename; the harness's external UIA driver commits
+            //    Save (the journey has no OS foreground for input injection).
+            await ClickFileMenuCommandAsync(window, "save_draft_continuation", steps, ct, recordPointerAction);
+
+            bool fileLanded = false;
+            for (int attempt = 0; attempt < 360 && !fileLanded; attempt++)
+            {
+                await Task.Delay(500, ct);
+                fileLanded = File.Exists(targetPath);
+            }
+            long targetBytes = fileLanded ? new FileInfo(targetPath).Length : 0;
+            assertions["draft continuation file written"] = fileLanded && targetBytes > 0;
+
+            CharacterOverviewState savedSnapshot = window.SnapshotStateForAutomation();
+            assertions["workspace identity unchanged after save"] =
+                savedSnapshot.WorkspaceId?.Value == draftWorkspaceId;
+            assertions["workspace revision unchanged after save"] =
+                (savedSnapshot.Session?.ContentRevision ?? 0) == draftRevision;
+            assertions["save reported no presenter error"] = string.IsNullOrEmpty(savedSnapshot.Error);
+            RecordStep(steps, $"draft continuation save: file bytes={targetBytes} notice={savedSnapshot.Notice ?? "none"}");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-02-saved");
+
+            DesktopMouseFirstJourneyRuntime.WriteDraftContinuationReceipt(
+                "save",
+                draftWorkspaceId,
+                draftSnapshot.Profile?.Name,
+                draftSnapshot.Profile?.Alias,
+                draftSnapshot.Session?.ActiveWorkspace?.RulesetId ?? "sr5",
+                "Priority",
+                targetPath,
+                targetBytes,
+                null,
+                draftSnapshot.Session?.ContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                null,
+                null,
+                null,
+                null,
+                null,
+                "file_save_picker",
+                savedSnapshot.Notice);
+
+            // 3. Non-mutation proof: re-open the SAME draft through the REAL
+            //    open picker and CANCEL at the explicit-confirm review dialog.
+            long beforeCancelRevision = draftRevision;
+            await ClickFileMenuCommandAsync(window, "open_draft_continuation", steps, ct, recordPointerAction);
+
+            DesktopDraftContinuationReviewWindow? cancelReview = null;
+            for (int attempt = 0; attempt < 240 && cancelReview is null; attempt++)
+            {
+                await Task.Delay(500, ct);
+                cancelReview = FindVisibleDraftContinuationReviewWindow();
+            }
+            assertions["review dialog shown for cancelled open"] = cancelReview is not null;
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-03-review-before-cancel");
+
+            if (cancelReview is not null)
+            {
+                Button? cancelButton = cancelReview.GetVisualDescendants()
+                    .OfType<Button>()
+                    .FirstOrDefault(button =>
+                        string.Equals(
+                            global::Avalonia.Automation.AutomationProperties.GetAutomationId(button),
+                            "DraftContinuationReviewCancelButton",
+                            StringComparison.Ordinal)
+                        && button.IsVisible);
+                assertions["review cancel button available"] = cancelButton is not null;
+                if (cancelButton is not null)
+                {
+                    cancelButton.BringIntoView();
+                    ForceHeadlessLayoutPump(cancelButton);
+                    string cancelDiagnostics = await RoutePointerClickAsync(cancelButton, waitForClick: true);
+                    PointerDeliveryResult cancelDelivery = ParsePointerDeliveryResult(cancelDiagnostics);
+                    assertions["review cancel press delivered"] =
+                        cancelDelivery.Kind == PointerDeliveryKind.Delivered;
+                    recordPointerAction();
+                    RecordStep(steps, $"draft continuation review cancel press; {cancelDiagnostics}");
+                }
+
+                bool cancelDialogClosed = false;
+                for (int attempt = 0; attempt < 120 && !cancelDialogClosed; attempt++)
+                {
+                    await Task.Delay(500, ct);
+                    cancelDialogClosed = FindVisibleDraftContinuationReviewWindow() is null;
+                }
+                assertions["review dialog closed after cancel"] = cancelDialogClosed;
+            }
+
+            await Task.Delay(1000, ct);
+            CharacterOverviewState afterCancel = window.SnapshotStateForAutomation();
+            assertions["cancel kept workspace identity"] =
+                afterCancel.WorkspaceId?.Value == draftWorkspaceId;
+            assertions["cancel kept workspace revision"] =
+                (afterCancel.Session?.ContentRevision ?? 0) == beforeCancelRevision;
+            assertions["cancel reported no presenter error"] = string.IsNullOrEmpty(afterCancel.Error);
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-04-after-cancel");
+
+            RecordStep(steps, "draft continuation save leg completed");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            assertions["save leg completed without exception"] = false;
+            Console.Error.WriteLine($"Draft continuation save leg exception: {ex}");
+        }
+
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: "draft-continuation-save",
+            ScreenshotPaths: screenshotPaths,
+            Assertions: assertions,
+            InteractionNotes:
+            [
+                "Draft continuation save leg: an unfinished priority draft was published through the real new-character dialog, saved through the REAL File > Save Character As draft-continuation Win32 picker (seam pointed it at the harness target; the external UIA driver invoked Save; no file override), and the same file was re-opened through the REAL open picker and CANCELLED at the explicit-confirm review dialog, leaving the open workspace identity and revision unchanged."
+            ]);
+    }
+
+    /// <summary>
+    /// WIN-009 gen19 T1109 draft-continuation fresh-process open leg: this
+    /// process shares no state with the process that saved the draft (fresh
+    /// state root). The REAL File > Open draft-continuation picker is pointed
+    /// at the saved file by the journey seam and committed by the harness's
+    /// external UIA driver; the Core admission review is confirmed through the
+    /// explicit-confirm review dialog via the real pointer route; the restored
+    /// draft is then verified against the saved draft's identity supplied by
+    /// the harness (which read the save receipt).
+    /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseDraftContinuationOpenLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        var assertions = new Dictionary<string, bool>(StringComparer.Ordinal);
+        string? targetPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.DraftContinuationOpenTargetEnvironmentVariable);
+        string? expectedName = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.DraftContinuationOpenExpectedNameEnvironmentVariable);
+        string? expectedAlias = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.DraftContinuationOpenExpectedAliasEnvironmentVariable);
+        string? expectedWorkspaceId = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.DraftContinuationOpenExpectedWorkspaceIdEnvironmentVariable);
+        assertions["open target path configured"] = !string.IsNullOrWhiteSpace(targetPath);
+        assertions["open target file exists"] = !string.IsNullOrWhiteSpace(targetPath) && File.Exists(targetPath);
+        assertions["expected draft facts configured"] =
+            !string.IsNullOrWhiteSpace(expectedName) && !string.IsNullOrWhiteSpace(expectedAlias);
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            return new DesktopUserJourneyWorkflowEvidence(
+                Id: "draft-continuation-open",
+                ScreenshotPaths: screenshotPaths,
+                Assertions: assertions,
+                InteractionNotes: ["draft continuation open leg aborted: no target path configured"]);
+        }
+
+        try
+        {
+            CharacterOverviewState before = window.SnapshotStateForAutomation();
+            string? beforeWorkspaceId = before.WorkspaceId?.Value;
+            long beforeRevision = before.Session?.ContentRevision ?? 0;
+            RecordStep(steps, $"draft continuation open leg: before-open workspace={beforeWorkspaceId ?? "none"} revision={beforeRevision}");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-10-before-open");
+
+            await ClickFileMenuCommandAsync(window, "open_draft_continuation", steps, ct, recordPointerAction);
+
+            DesktopDraftContinuationReviewWindow? review = null;
+            for (int attempt = 0; attempt < 300 && review is null; attempt++)
+            {
+                await Task.Delay(500, ct);
+                review = FindVisibleDraftContinuationReviewWindow();
+            }
+            assertions["review dialog shown for confirmed open"] = review is not null;
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-11-review");
+
+            if (review is not null)
+            {
+                Button? confirmButton = review.GetVisualDescendants()
+                    .OfType<Button>()
+                    .FirstOrDefault(button =>
+                        string.Equals(
+                            global::Avalonia.Automation.AutomationProperties.GetAutomationId(button),
+                            "DraftContinuationReviewConfirmButton",
+                            StringComparison.Ordinal)
+                        && button.IsVisible);
+                assertions["review confirm button available"] = confirmButton is not null;
+                if (confirmButton is not null)
+                {
+                    confirmButton.BringIntoView();
+                    ForceHeadlessLayoutPump(confirmButton);
+                    string confirmDiagnostics = await RoutePointerClickAsync(confirmButton, waitForClick: true);
+                    PointerDeliveryResult confirmDelivery = ParsePointerDeliveryResult(confirmDiagnostics);
+                    assertions["review confirm press delivered"] =
+                        confirmDelivery.Kind == PointerDeliveryKind.Delivered;
+                    recordPointerAction();
+                    RecordStep(steps, $"draft continuation review confirm press; {confirmDiagnostics}");
+                }
+
+                bool reviewDialogClosed = false;
+                for (int attempt = 0; attempt < 120 && !reviewDialogClosed; attempt++)
+                {
+                    await Task.Delay(500, ct);
+                    reviewDialogClosed = FindVisibleDraftContinuationReviewWindow() is null;
+                }
+                assertions["review dialog closed after confirm"] = reviewDialogClosed;
+            }
+
+            bool restored = false;
+            for (int attempt = 0; attempt < 180 && !restored; attempt++)
+            {
+                await Task.Delay(500, ct);
+                CharacterOverviewState current = window.SnapshotStateForAutomation();
+                restored = string.Equals(current.Profile?.Name, expectedName, StringComparison.Ordinal)
+                    && string.Equals(current.Profile?.Alias, expectedAlias, StringComparison.Ordinal);
+            }
+            assertions["restored workspace active with saved draft identity"] = restored;
+
+            CharacterOverviewState afterRestore = window.SnapshotStateForAutomation();
+            string? restoredWorkspaceId = afterRestore.WorkspaceId?.Value;
+            long restoredRevision = afterRestore.Session?.ContentRevision ?? 0;
+            if (!string.IsNullOrWhiteSpace(expectedWorkspaceId))
+            {
+                assertions["restored workspace id matches saved draft"] =
+                    string.Equals(restoredWorkspaceId, expectedWorkspaceId, StringComparison.Ordinal);
+            }
+            assertions["restore reported no presenter error"] = string.IsNullOrEmpty(afterRestore.Error);
+            RecordStep(steps, $"draft continuation open: restored workspace={restoredWorkspaceId} revision={restoredRevision} name={afterRestore.Profile?.Name} alias={afterRestore.Profile?.Alias} notice={afterRestore.Notice ?? "none"}");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-12-restored");
+
+            DesktopMouseFirstJourneyRuntime.WriteDraftContinuationReceipt(
+                "open",
+                beforeWorkspaceId,
+                before.Profile?.Name,
+                before.Profile?.Alias,
+                before.Session?.ActiveWorkspace?.RulesetId,
+                null,
+                targetPath,
+                null,
+                null,
+                null,
+                restoredWorkspaceId,
+                afterRestore.Profile?.Name,
+                afterRestore.Profile?.Alias,
+                afterRestore.Session?.ActiveWorkspace?.RulesetId,
+                restoredRevision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "file_open_picker",
+                afterRestore.Notice);
+
+            RecordStep(steps, "draft continuation open leg completed");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            assertions["open leg completed without exception"] = false;
+            Console.Error.WriteLine($"Draft continuation open leg exception: {ex}");
+        }
+
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: "draft-continuation-open",
+            ScreenshotPaths: screenshotPaths,
+            Assertions: assertions,
+            InteractionNotes:
+            [
+                "Draft continuation fresh-process open leg: this process shares no state with the saving process (fresh persistence root). The REAL File > Open draft-continuation Win32 picker was pointed at the saved file by the journey seam and committed by the external UIA driver; the Core admission review was confirmed through the explicit-confirm review dialog via the real pointer route; the restored draft was verified against the saved draft's identity supplied by the harness from the save receipt."
+            ]);
+    }
 
         private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseMagicEditorLegAsync(
             MainWindow window,

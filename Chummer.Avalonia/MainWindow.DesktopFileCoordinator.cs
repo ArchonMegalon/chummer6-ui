@@ -19,6 +19,9 @@ internal static class MainWindowDesktopFileCoordinator
     internal static Func<IStorageProvider, PendingExportDispatchRequest, CancellationToken, Task<DesktopDownloadSaveResult>>? SaveExportOverride { get; set; }
     internal static Func<IStorageProvider, PendingPrintDispatchRequest, CancellationToken, Task<DesktopDownloadSaveResult>>? SavePrintOverride { get; set; }
 
+    /// <summary>Journey/test seam: replaces the real draft-continuation open picker. When set, OpenDraftContinuationFileAsync delegates to this delegate instead of the native picker (mirrors OpenImportFileOverride). Not set in production runs.</summary>
+    internal static Func<IStorageProvider, CancellationToken, Task<DesktopImportFileResult>>? DraftContinuationOpenOverride { get; set; }
+
     public static async Task<DesktopImportFileResult> OpenImportFileAsync(
         IStorageProvider storageProvider,
         string title,
@@ -422,6 +425,139 @@ internal static class MainWindowDesktopFileCoordinator
         => string.IsNullOrWhiteSpace(noticePrefix)
             ? "Saved"
             : char.ToUpperInvariant(noticePrefix[0]) + noticePrefix[1..];
+
+    /// <summary>Saves the CURRENT unfinished workspace as a draft continuation candidate
+    /// file (.chummer-draft). The bytes are the exact Core-owned codec encoding - no local
+    /// serialization. Journey seam: when the mouse-first journey explicitly requests a
+    /// native draft save (DesktopMouseFirstJourneyRuntime.DraftContinuationSaveRequested)
+    /// AND supplies a target path, point the REAL modal save dialog at the exact target
+    /// directory and filename so the journey drives ONLY the Save commit (external UIA
+    /// InvokePattern needs no foreground in headless sessions). The target override alone
+    /// does nothing: a stray target in the environment of any ordinary (non-journey) run
+    /// must NOT alter the user's real save dialog.</summary>
+    internal static async Task<DesktopDownloadSaveResult> SaveDraftContinuationFileAsync(
+        IStorageProvider storageProvider,
+        byte[] candidateBytes,
+        string suggestedFileName,
+        CancellationToken ct)
+    {
+        if (!storageProvider.CanSave)
+        {
+            return new DesktopDownloadSaveResult(DesktopFileOperationOutcome.Unavailable, Notice: null);
+        }
+
+        string baseName = suggestedFileName;
+        if (baseName.EndsWith(".chummer-draft", StringComparison.OrdinalIgnoreCase))
+        {
+            baseName = Path.GetFileNameWithoutExtension(baseName);
+        }
+        else
+        {
+            baseName = Path.GetFileNameWithoutExtension(baseName) + ".chummer-draft";
+        }
+
+        global::Avalonia.Platform.Storage.IStorageFolder? journeyStartFolder = null;
+        string? journeyTarget = Environment.GetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.DraftContinuationSaveTargetEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(journeyTarget) && DesktopMouseFirstJourneyRuntime.DraftContinuationSaveRequested)
+        {
+            string? journeyDirectory = Path.GetDirectoryName(journeyTarget);
+            if (!string.IsNullOrEmpty(journeyDirectory))
+            {
+                journeyStartFolder = await storageProvider.TryGetFolderFromPathAsync(journeyDirectory);
+            }
+            baseName = Path.GetFileName(journeyTarget);
+        }
+
+        IStorageFile? targetFile = await storageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save Character As (draft continuation)",
+            SuggestedFileName = baseName,
+            FileTypeChoices =
+            [
+                new FilePickerFileType("Chummer Draft Files")
+                {
+                    Patterns = ["*.chummer-draft"]
+                }
+            ],
+            ShowOverwritePrompt = true,
+            SuggestedStartLocation = journeyStartFolder
+        });
+
+        if (targetFile is null)
+        {
+            return new DesktopDownloadSaveResult(DesktopFileOperationOutcome.Cancelled, Notice: null);
+        }
+
+        await using Stream output = await targetFile.OpenWriteAsync();
+        if (output.CanSeek)
+        {
+            output.SetLength(0);
+        }
+
+        await output.WriteAsync(candidateBytes, ct);
+        await output.FlushAsync(ct);
+        return new DesktopDownloadSaveResult(
+            DesktopFileOperationOutcome.Completed,
+            "Saved draft continuation " + targetFile.Name + ". Reopen via File > Open Character File.");
+    }
+
+    /// <summary>Opens a draft continuation candidate file (.chummer-draft) via the real
+    /// file-open dialog. Distinct filter from the legacy import picker: drafts are
+    /// separate from .chum5/.xml character files, and the legacy import picker is
+    /// NOT extended to drafts. Journey seam mirrors the PDF-save seam: when the
+    /// journey requests a draft open (DraftContinuationOpenRequested) and supplies
+    /// a target path, the REAL dialog is pointed at that exact file so the journey
+    /// drives only the Open commit.</summary>
+    internal static async Task<DesktopImportFileResult> OpenDraftContinuationFileAsync(
+        IStorageProvider storageProvider,
+        CancellationToken ct)
+    {
+        if (DraftContinuationOpenOverride is not null)
+        {
+            return await DraftContinuationOpenOverride(storageProvider, ct);
+        }
+
+        if (!storageProvider.CanOpen)
+        {
+            return new DesktopImportFileResult(DesktopFileOperationOutcome.Unavailable, Payload: null, SourceLabel: null);
+        }
+
+        global::Avalonia.Platform.Storage.IStorageFolder? journeyStartFolder = null;
+        string? journeyTarget = Environment.GetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.DraftContinuationOpenTargetEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(journeyTarget) && DesktopMouseFirstJourneyRuntime.DraftContinuationOpenRequested)
+        {
+            string? journeyDirectory = Path.GetDirectoryName(journeyTarget);
+            if (!string.IsNullOrEmpty(journeyDirectory))
+            {
+                journeyStartFolder = await storageProvider.TryGetFolderFromPathAsync(journeyDirectory);
+            }
+        }
+
+        IReadOnlyList<IStorageFile> files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Open Character File (draft continuation)",
+            AllowMultiple = false,
+            SuggestedStartLocation = journeyStartFolder,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Chummer Draft Files")
+                {
+                    Patterns = ["*.chummer-draft"]
+                }
+            ]
+        });
+
+        IStorageFile? file = files.FirstOrDefault();
+        if (file is null)
+        {
+            return new DesktopImportFileResult(DesktopFileOperationOutcome.Cancelled, Payload: null, SourceLabel: null);
+        }
+
+        await using Stream stream = await file.OpenReadAsync();
+        using MemoryStream memory = new();
+        await stream.CopyToAsync(memory, ct);
+        return new DesktopImportFileResult(DesktopFileOperationOutcome.Completed, memory.ToArray(), file.Name);
+    }
 }
 
 internal enum DesktopFileOperationOutcome

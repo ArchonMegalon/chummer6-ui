@@ -1,4 +1,7 @@
+using Avalonia.Controls;
+using Chummer.Contracts.Workspaces;
 using Chummer.Avalonia.Controls;
+using Chummer.Presentation;
 using Chummer.Presentation.Overview;
 
 namespace Chummer.Avalonia;
@@ -192,4 +195,43 @@ internal static class MainWindowFeedbackCoordinator
 
     private static string F(string key, params object[] values)
         => DesktopLocalizationCatalog.GetRequiredFormattedString(key, DesktopLocalizationCatalog.GetCurrentLanguage(), values);
+    /// <summary>WIN-009 gen19: no continuation-capable workspace/owner for draft save/open.</summary>
+    public static void ShowDraftContinuationUnavailable(IToolStripSurface toolStrip, string reason)
+    {
+        toolStrip.SetStatusText("Draft continuation unavailable: " + reason + ".");
+    }
+
+    /// <summary>WIN-009 gen19: draft continuation written to disk.</summary>
+    public static void ShowDraftContinuationSaved(IToolStripSurface toolStrip, string notice)
+    {
+        toolStrip.SetStatusText(notice);
+    }
+
+    /// <summary>WIN-009 gen19: review cancelled - nothing mutated.</summary>
+    public static void ShowDraftContinuationCancelled(IToolStripSurface toolStrip)
+    {
+        toolStrip.SetStatusText("Draft continuation open cancelled. No changes made.");
+    }
+
+    /// <summary>WIN-009 gen19: review outcome blocked restore - surfaced, no mutation.</summary>
+    public static void ShowDraftContinuationBlocked(IToolStripSurface toolStrip, WorkspaceContinuationRestoreResult restore)
+    {
+        toolStrip.SetStatusText("Draft continuation restore blocked (" + restore.Outcome + "). No changes made.");
+    }
+
+    /// <summary>WIN-009 gen19: restore applied and workspace activated.</summary>
+    public static void ShowDraftContinuationRestored(IToolStripSurface toolStrip)
+    {
+        toolStrip.SetStatusText("Draft continuation restored. Allocations retained.");
+    }
+
+    /// <summary>WIN-009 gen19: explicit-confirm review dialog for the Core admission review.</summary>
+    public static async Task<DesktopDraftContinuationReviewOutcome> ShowDraftContinuationReviewDialogAsync(
+        Window owner,
+        IWorkspaceContinuationReview review,
+        string? sourceLabel)
+    {
+        return await DesktopDraftContinuationReviewWindow.ShowAsync(owner, review, sourceLabel);
+    }
+
 }

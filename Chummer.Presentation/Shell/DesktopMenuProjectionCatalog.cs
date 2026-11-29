@@ -19,6 +19,8 @@ internal static class DesktopMenuProjectionCatalog
                 "open_for_export",
                 "save_character",
                 "save_character_as",
+                "save_draft_continuation",
+                "open_draft_continuation",
                 "refresh_character",
                 "print_character",
                 "export_character",

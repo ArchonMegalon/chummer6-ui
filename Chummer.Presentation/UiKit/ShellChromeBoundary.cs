@@ -25,6 +25,8 @@ public static class ShellChromeBoundary
         ["open_for_export"] = "Open Export Staging...",
         ["save_character"] = "Save Dossier",
         ["save_character_as"] = "Save Dossier As...",
+        ["save_draft_continuation"] = "Save Draft Continuation As...",
+        ["open_draft_continuation"] = "Open Draft Continuation...",
         ["print_character"] = "Print Dossier...",
         ["copy"] = "Copy",
         ["paste"] = "Paste",

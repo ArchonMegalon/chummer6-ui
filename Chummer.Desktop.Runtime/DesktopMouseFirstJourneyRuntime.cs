@@ -48,6 +48,20 @@ public static class DesktopMouseFirstJourneyRuntime
     // checksum and expected values on the controller intake.
     public const string AmendedRunnerExportEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_AMENDED_RUNNER_EXPORT";
     public const string AmendedRunnerExportReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_AMENDED_RUNNER_EXPORT_RECEIPT";
+
+    // WIN-009 gen19: draft-continuation legs. When set to 1 with a target path,
+    // the File menu Save Character As / Open Character pickers are pointed at the
+    // given file instead of showing a picker; the save/open flows through the real
+    // product routes. Inert in ordinary runs (journey runtime must be the producer).
+    public const string DraftContinuationSaveEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_DRAFT_CONTINUATION_SAVE";
+    public const string DraftContinuationSaveTargetEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_DRAFT_CONTINUATION_SAVE_TARGET";
+    public const string DraftContinuationOpenEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_DRAFT_CONTINUATION_OPEN";
+    public const string DraftContinuationOpenTargetEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_DRAFT_CONTINUATION_OPEN_TARGET";
+    public const string DraftContinuationSaveReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_DRAFT_CONTINUATION_SAVE_RECEIPT";
+    public const string DraftContinuationOpenReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_DRAFT_CONTINUATION_OPEN_RECEIPT";
+    public const string DraftContinuationOpenExpectedNameEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_DRAFT_CONTINUATION_OPEN_EXPECTED_NAME";
+    public const string DraftContinuationOpenExpectedAliasEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_DRAFT_CONTINUATION_OPEN_EXPECTED_ALIAS";
+    public const string DraftContinuationOpenExpectedWorkspaceIdEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_DRAFT_CONTINUATION_OPEN_EXPECTED_WORKSPACE_ID";
     public const string WizardCancelEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_WIZARD_CANCEL";
     public const string KeyboardMatrixEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_KEYBOARD_MATRIX";
 
@@ -366,6 +380,22 @@ public static class DesktopMouseFirstJourneyRuntime
         Environment.GetEnvironmentVariable(Sr6SkillEditCancelEnvironmentVariable) ?? string.Empty,
         "1",
         StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// WIN-009 gen19: true when the draft-continuation SAVE leg is requested.
+    /// </summary>
+    public static bool DraftContinuationSaveRequested => string.Equals(
+        Environment.GetEnvironmentVariable(DraftContinuationSaveEnvironmentVariable) ?? string.Empty,
+        "1",
+        StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// WIN-009 gen19: true when the draft-continuation OPEN leg is requested.
+    /// </summary>
+    public static bool DraftContinuationOpenRequested => string.Equals(
+        Environment.GetEnvironmentVariable(DraftContinuationOpenEnvironmentVariable) ?? string.Empty,
+        "1",
+        StringComparison.OrdinalIgnoreCase);
+
 
     /// <summary>
     /// WIN-008 item 1: when this process is launched with
@@ -650,6 +680,72 @@ public static class DesktopMouseFirstJourneyRuntime
         File.WriteAllText(path, json);
     }
 
+
+    /// <summary>
+    /// WIN-009 gen19 T1109: writes the draft-continuation leg durable facts (the
+    /// saved .chummer-draft artifact bytes/digest with the draft workspace identity,
+    /// or the reopened workspace identity with retained allocations) so the harness
+    /// can independently verify the save/open round trip across processes. No-op
+    /// when no receipt path is configured for the leg.
+    /// </summary>
+    public static void WriteDraftContinuationReceipt(
+        string leg,
+        string? workspaceId,
+        string? characterName,
+        string? characterAlias,
+        string? rulesetId,
+        string? buildMethod,
+        string? targetPath,
+        long? targetBytes,
+        string? snapshotDigest,
+        string? contentRevision,
+        string? restoredWorkspaceId,
+        string? restoredName,
+        string? restoredAlias,
+        string? restoredRulesetId,
+        string? restoredContentRevision,
+        string? sourceLabel,
+        string? notice)
+    {
+        string? path = Environment.GetEnvironmentVariable(
+            leg == "save" ? DraftContinuationSaveReceiptEnvironmentVariable : DraftContinuationOpenReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        var receipt = new
+        {
+            leg,
+            workspaceId,
+            characterName,
+            characterAlias,
+            rulesetId,
+            buildMethod,
+            targetPath,
+            targetBytes,
+            snapshotDigest,
+            contentRevision,
+            restoredWorkspaceId,
+            restoredName,
+            restoredAlias,
+            restoredRulesetId,
+            restoredContentRevision,
+            sourceLabel,
+            notice,
+            writtenAtUtc = DateTime.UtcNow.ToString("o"),
+        };
+        string json = System.Text.Json.JsonSerializer.Serialize(
+            receipt,
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
 
     public static void WriteSuccessReceipt(
         DesktopMouseFirstJourneyContext context,
