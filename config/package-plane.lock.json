@@ -263,7 +263,7 @@
       "Chummer.Workspaces.Postgres/Chummer.Workspaces.Postgres.csproj": "09a87e9e0d5b42bf168d4ff3749d8d33e93b1af1a3e0620f791aa33e27d41a20",
       "Directory.Build.props": "e047391c4ec790bf5bfa04fcc5f5f168fc5a32c4a1b5b384be1053af4a9543b4",
       "Directory.Build.targets": "204a6211bffa0e28b2ffe5fc919aef4d4882046267b7ea88085e44dede588c14",
-      "config/ui-owner-package-plane.lock.json": "0aa5903af016c8ab20f651497aa1aa510c3bb1ce7595d54e42099b54586619e7",
+      "config/ui-owner-package-plane.lock.json": "d3c4b4a8455652dde45688cbcf4a82031e340a0a4cc1d3f365c5cdc1cc112278",
       "global.json": "6f0b2a83ada111972aea33bab78aff3a17c15095d48514eec0ce7dde4f00989a",
       "scripts/ai/verify.sh": "d5c346f892ba1bb7bdeb9068d927b8fa6212d1e661e9e97b21ee0e1fd733f430",
       "scripts/ai/with-package-plane.sh": "8a0af26d0a2b3d0e361beb87c3fcd611091d22c2c1d3c74119911b3b97ca0e0a",
@@ -1093,9 +1093,9 @@
     "dependencyAuthorityCacheKey": "725faa41c810cda3c0b560bbf3c26a5f7ea51eb96bc3b299b491f948a2a5a895",
     "inventoryContract": "chummer6-ui.owner-package-inventory/v1",
     "inventoryFileName": "ui-owner-packages.inventory.json",
-    "inventorySha256": "ec98eac548cf2c82067dc4d726a1028fba7aa2b1aa1da5f8be6a0ce2dd0dbee3",
-    "packageRecipeCommit": "d0c3b153410d9b8490a7bde3d910d207a9c8a1bd",
-    "packageRecipeSha256": "977bf774fbbe96c72f2b5e4b52b07b88128ea9cb3304069823691353d32974e1",
+    "inventorySha256": "fbb6d61efddf04c15b0a82a187aa1f5dbb1307740baa808e17e95fc9ac086b8f",
+    "packageRecipeCommit": "e4ebc461a8bf92a99ab0eaee998381bd8119681e",
+    "packageRecipeSha256": "481478a8065875c1ddf201ef698e9c272dd2f57d5349532a3bc583cf68b0a84c",
     "packages": [
       {
         "commit": "c77395de9f733427ef952c851f4a95b063cb5573",
@@ -1126,10 +1126,10 @@
     ],
     "producerLockFileName": "ui-owner-package-plane.lock.json",
     "producerLockPath": "config/ui-owner-package-plane.lock.json",
-    "producerLockSha256": "0aa5903af016c8ab20f651497aa1aa510c3bb1ce7595d54e42099b54586619e7",
+    "producerLockSha256": "d3c4b4a8455652dde45688cbcf4a82031e340a0a4cc1d3f365c5cdc1cc112278",
     "receiptContract": "chummer6-ui.owner-package-production/v1",
     "receiptFileName": "ui-owner-packages.receipt.json",
-    "receiptSha256": "15730c1ecdd97e4eda444f303a1f11ae33718f024d2a6b106c8b5c49544dabdd",
+    "receiptSha256": "b5e9f11927bac5b480a736342a0bd8ef477b63ccb70419dbe888953d87862820",
     "sdkVersion": "10.0.103"
   }
 }
