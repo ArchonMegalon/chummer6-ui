@@ -1057,7 +1057,7 @@ internal static class DesktopMouseFirstJourneyRunner
                         ActiveDialogId: null,
                         VerificationNotes:
                         [
-                            "WIN-009 gen19 T1109: a fresh process (no shared state with the saving process) opened the saved .chummer-draft through the REAL File > Open draft-continuation Win32 picker (journey seam pointed the dialog at the harness target; the external UIA driver committed Open), confirmed the Core admission review through the explicit-confirm review dialog via the real pointer route, and the restored draft was verified against the saved draft's identity supplied by the harness from the save receipt."
+                            "WIN-009 gen19 T1109: a fresh process (new process, fresh persistence root; shared owner-identity state root) opened the saved .chummer-draft through the REAL File > Open draft-continuation Win32 picker (journey seam pointed the dialog at the harness target; the external UIA driver committed Open), confirmed the Core admission review through the explicit-confirm review dialog via the real pointer route, and the restored draft was verified against the saved draft's identity supplied by the harness from the save receipt."
                         ],
                         UserJourneyWorkflows: userJourneyWorkflows));
                 Environment.ExitCode = 0;
@@ -7080,6 +7080,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             string? beforeWorkspaceId = before.WorkspaceId?.Value;
             long beforeRevision = before.Session?.ContentRevision ?? 0;
             RecordStep(steps, $"draft continuation open leg: before-open workspace={beforeWorkspaceId ?? "none"} revision={beforeRevision}");
+            if (!string.IsNullOrWhiteSpace(expectedWorkspaceId))
+            {
+                // Auto-resume discriminator: the fresh persistence root must NOT
+                // already hold the saved draft. If the draft were already active
+                // before the picker flow ran, the restore assertion below would
+                // be trivially true and prove nothing.
+                assertions["draft not already active before open"] =
+                    !string.Equals(beforeWorkspaceId, expectedWorkspaceId, StringComparison.Ordinal);
+            }
             await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-10-before-open");
 
             await ClickFileMenuCommandAsync(window, "open_draft_continuation", steps, ct, recordPointerAction);
@@ -7184,7 +7193,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             Assertions: assertions,
             InteractionNotes:
             [
-                "Draft continuation fresh-process open leg: this process shares no state with the saving process (fresh persistence root). The REAL File > Open draft-continuation Win32 picker was pointed at the saved file by the journey seam and committed by the external UIA driver; the Core admission review was confirmed through the explicit-confirm review dialog via the real pointer route; the restored draft was verified against the saved draft's identity supplied by the harness from the save receipt."
+                "Draft continuation fresh-process open leg: this process is brand new (no shared process state with the saving process) and boots with a FRESH persistence root so nothing auto-resumes; the owner-identity state root is deliberately shared with the saving process so the draft admission review sees the same install identity. The REAL File > Open draft-continuation Win32 picker was pointed at the saved file by the journey seam and committed by the external UIA driver; the Core admission review was confirmed through the explicit-confirm review dialog via the real pointer route; the restored draft was verified against the saved draft's identity supplied by the harness from the save receipt."
             ]);
     }
 
