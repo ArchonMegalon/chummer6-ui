@@ -913,6 +913,192 @@ public sealed class Sr6CreationWizardWindowTests
             Assert.HasCount(1, window.GetVisualDescendants().OfType<CheckBox>().ToArray());
         });
 
+    [TestMethod]
+    public void T1107_confirm_step_guides_magician_fresh_draft_to_the_zero_spend_catalog_unlock()
+        => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var presenter = new RecordingSr6WizardPresenter();
+            var foundation = presenter.Load(CharacterOverviewState.Empty).State!.Foundation;
+            // Saved zero-spend magician selection: seeds CurrentTalentId at
+            // construction (the talent ListBox is driven by foundation.Talents)
+            // while the domain/tradition/skill catalogs stay unpublished, so the
+            // confirm step is exactly the guided-unlock surface under test.
+            var selection = new Sr6CreationFoundationSelection("Human", "magician", []);
+            presenter.SavedState = foundation with
+            {
+                Selection = new(foundation.Binding, selection, new(24, 32, 50000, 6, "E"), 0, 0, [], "saved-preview"),
+            };
+            using var scope = new WizardScope(presenter);
+            var window = scope.Window;
+            const string BannerId = "sr6-confirm-unlock-banner";
+            Assert.IsFalse(window.GetVisualDescendants().OfType<TextBlock>().Any(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == BannerId),
+                "the unlock banner belongs to the confirm step only");
+            var ranks = window.GetVisualDescendants().OfType<ComboBox>().ToArray();
+            string[] choices = ["A", "B", "C", "D", "E"];
+            for (int i = 0; i < ranks.Length; i++) ranks[i].SelectedItem = choices[i];
+            Click(window, "NextButton");
+            var lists = window.GetVisualDescendants().OfType<ListBox>().ToArray();
+            lists[0].SelectedItem = "Human";
+            lists[1].SelectedItem = "magician";
+            Click(window, "NextButton");
+            Click(window, "NextButton");
+            var banner = window.GetVisualDescendants().OfType<TextBlock>().Single(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == BannerId);
+            StringAssert.Contains(banner.Text!, "catalogs after the first confirmation");
+            StringAssert.Contains(banner.Text!, "tradition");
+            var traditionNote = window.GetVisualDescendants().OfType<TextBlock>().Single(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-tradition-unlock-note");
+            StringAssert.Contains(traditionNote.Text!, "Tradition picks unlock");
+            var skillNote = window.GetVisualDescendants().OfType<TextBlock>().Single(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-skill-unlock-note");
+            StringAssert.Contains(skillNote.Text!, "0 allocation(s)");
+            Assert.HasCount(1, window.GetVisualDescendants().OfType<CheckBox>().ToArray(),
+                "the guided unlock renders guidance, not phantom rows");
+        });
+
+    [TestMethod]
+    public void T1107_confirm_step_guides_mundane_fresh_draft_to_the_skill_catalog_unlock()
+        => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var presenter = new RecordingSr6WizardPresenter();
+            using var scope = new WizardScope(presenter);
+            var window = scope.Window;
+            var ranks = window.GetVisualDescendants().OfType<ComboBox>().ToArray();
+            string[] choices = ["A", "B", "C", "D", "E"];
+            for (int i = 0; i < ranks.Length; i++) ranks[i].SelectedItem = choices[i];
+            Click(window, "NextButton");
+            var lists = window.GetVisualDescendants().OfType<ListBox>().ToArray();
+            lists[0].SelectedItem = "Human";
+            lists[1].SelectedItem = "mundane";
+            Click(window, "NextButton");
+            Click(window, "NextButton");
+            var banner = window.GetVisualDescendants().OfType<TextBlock>().Single(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-confirm-unlock-banner");
+            StringAssert.Contains(banner.Text!, "skill allocation catalog");
+            StringAssert.Contains(banner.Text!, "first confirmation");
+            Assert.IsFalse(window.GetVisualDescendants().OfType<TextBlock>().Any(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-tradition-unlock-note"),
+                "a mundane talent has no tradition domain to unlock");
+            var skillNote = window.GetVisualDescendants().OfType<TextBlock>().Single(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-skill-unlock-note");
+            StringAssert.Contains(skillNote.Text!, "0 allocation(s)");
+            Assert.HasCount(1, window.GetVisualDescendants().OfType<CheckBox>().ToArray());
+        });
+
+    [TestMethod]
+    public void T1107_confirm_step_hides_the_unlock_banner_when_any_catalog_is_published()
+        => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var presenter = new RecordingSr6WizardPresenter();
+            var foundation = presenter.Load(CharacterOverviewState.Empty).State!.Foundation;
+            var selection = new Sr6CreationFoundationSelection("Human", "mundane", [])
+            {
+                Skills = new Sr6CreationSkillSelection([new("Athletics", 2, [])]),
+            };
+            presenter.SavedState = foundation with
+            {
+                SkillOptions = [new("Athletics", 6, true, null)],
+                Selection = new(foundation.Binding, selection, new(24, 32, 50000, 6, "E"), 0, 0, [], "saved-preview"),
+            };
+            using var scope = new WizardScope(presenter);
+            var window = scope.Window;
+            var ranks = window.GetVisualDescendants().OfType<ComboBox>().ToArray();
+            string[] choices = ["A", "B", "C", "D", "E"];
+            for (int i = 0; i < ranks.Length; i++) ranks[i].SelectedItem = choices[i];
+            Click(window, "NextButton");
+            var lists = window.GetVisualDescendants().OfType<ListBox>().ToArray();
+            lists[0].SelectedItem = "Human";
+            lists[1].SelectedItem = "mundane";
+            Click(window, "NextButton");
+            Click(window, "NextButton");
+            Assert.IsFalse(window.GetVisualDescendants().OfType<TextBlock>().Any(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-confirm-unlock-banner"),
+                "a published skill catalog means the unlock already happened");
+            Assert.IsFalse(window.GetVisualDescendants().OfType<TextBlock>().Any(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-skill-unlock-note"));
+            Assert.IsTrue(window.GetVisualDescendants().OfType<NumericUpDown>().Any(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Athletics-rating"),
+                "the published catalog renders real skill rows");
+        });
+
+    [TestMethod]
+    public void T1107_skill_unlock_note_counts_saved_allocations_waiting_for_the_catalog()
+        => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var presenter = new RecordingSr6WizardPresenter();
+            var foundation = presenter.Load(CharacterOverviewState.Empty).State!.Foundation;
+            var selection = new Sr6CreationFoundationSelection("Human", "mundane", [])
+            {
+                Skills = new Sr6CreationSkillSelection([new("Athletics", 2, []), new("Astral Combat", 1, [])]),
+            };
+            presenter.SavedState = foundation with
+            {
+                Selection = new(foundation.Binding, selection, new(24, 32, 50000, 6, "E"), 0, 0, [], "saved-preview"),
+            };
+            using var scope = new WizardScope(presenter);
+            var window = scope.Window;
+            var ranks = window.GetVisualDescendants().OfType<ComboBox>().ToArray();
+            string[] choices = ["A", "B", "C", "D", "E"];
+            for (int i = 0; i < ranks.Length; i++) ranks[i].SelectedItem = choices[i];
+            Click(window, "NextButton");
+            var lists = window.GetVisualDescendants().OfType<ListBox>().ToArray();
+            lists[0].SelectedItem = "Human";
+            lists[1].SelectedItem = "mundane";
+            Click(window, "NextButton");
+            Click(window, "NextButton");
+            var banner = window.GetVisualDescendants().OfType<TextBlock>().Single(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-confirm-unlock-banner");
+            StringAssert.Contains(banner.Text!, "skill allocation catalog");
+            var skillNote = window.GetVisualDescendants().OfType<TextBlock>().Single(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-skill-unlock-note");
+            StringAssert.Contains(skillNote.Text!, "2 allocation(s)");
+            StringAssert.Contains(skillNote.Text!, "stays until then");
+            Assert.IsEmpty(window.GetVisualDescendants().OfType<NumericUpDown>().Where(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c)?
+                    .StartsWith("sr6-skill-", StringComparison.Ordinal) == true).ToArray(),
+                "no catalog -> no skill rating inputs even with legacy saved rows");
+        });
+
+    [TestMethod]
+    public void T1107_full_catalog_publication_renders_no_unlock_guidance()
+        => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var presenter = new RecordingSr6WizardPresenter();
+            var foundation = presenter.Load(CharacterOverviewState.Empty).State!.Foundation;
+            var selection = new Sr6CreationFoundationSelection("Human", "mundane", [])
+            {
+                Skills = new Sr6CreationSkillSelection([new("Athletics", 2, [])]),
+            };
+            presenter.SavedState = foundation with
+            {
+                SkillOptions = [new("Athletics", 6, true, null)],
+                TraditionOptions = [new("shinto", "Shinto", "anchor-t")],
+                Selection = new(foundation.Binding, selection, new(24, 32, 50000, 6, "E"), 0, 0, [], "saved-preview"),
+            };
+            using var scope = new WizardScope(presenter);
+            var window = scope.Window;
+            var ranks = window.GetVisualDescendants().OfType<ComboBox>().ToArray();
+            string[] choices = ["A", "B", "C", "D", "E"];
+            for (int i = 0; i < ranks.Length; i++) ranks[i].SelectedItem = choices[i];
+            Click(window, "NextButton");
+            var lists = window.GetVisualDescendants().OfType<ListBox>().ToArray();
+            lists[0].SelectedItem = "Human";
+            lists[1].SelectedItem = "mundane";
+            Click(window, "NextButton");
+            Click(window, "NextButton");
+            Assert.IsFalse(window.GetVisualDescendants().OfType<TextBlock>().Any(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-confirm-unlock-banner"),
+                "fully published catalogs need no unlock guidance");
+            Assert.IsFalse(window.GetVisualDescendants().OfType<TextBlock>().Any(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-skill-unlock-note"));
+            Assert.IsFalse(window.GetVisualDescendants().OfType<TextBlock>().Any(tb =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(tb) == "sr6-tradition-unlock-note"));
+            Assert.IsTrue(window.GetVisualDescendants().OfType<CheckBox>().Any(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-confirm-checkbox"),
+                "the confirm acknowledgement stays reachable");
+        });
+
     private static void Click(Sr6CreationWizardWindow window, string name)
         => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
