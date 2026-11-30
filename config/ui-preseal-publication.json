@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "ab08fcbc50be80f15601691b0b82cf5ef24397d1",
-  "baseTree": "8e87cb561d3ef28c0224cfd45b339462dddd42b6",
+  "baseCommit": "62b51be41de3ff9f749fe21c59f174d277ee330a",
+  "baseTree": "c9ed5e236c02133aa5b867d7cc63063ed101c7a6",
   "canonicalSealedLocks": [
     {
       "blob": "8a6c20e2575b01caab60fdea5f1937e3e1d6a9f6",
@@ -25,15 +25,15 @@
   "markerPath": "config/ui-preseal-publication.json",
   "nextAuthorityOracle": {
     "canonicalLock": {
-      "blob": "2d5759088b3e5e9176d606319c163d8d3b9e0d5b",
-      "commit": "84f388f09010c3e122d7254de9d0c9dfb45cc30a",
+      "blob": "b36201eb50fac93c858fdf763bc78d063e782e1e",
+      "commit": "043d7c6682d992750e4311c77972eadfa41b1c0c",
       "fixturePath": "config/ui-next-authority-oracle-v10.json",
       "path": "config/package-plane.lock.json",
-      "rawSha256": "56efbfc2aa68a718be46a33a98b7fbfa7cd047298a10bca0262af7164333a701",
+      "rawSha256": "51f0e11d8196528e1e79158f9b2f5c693da7116961b332e82cce400ddb99956b",
       "rawSizeBytes": 75088,
-      "semanticCanonicalSha256": "56efbfc2aa68a718be46a33a98b7fbfa7cd047298a10bca0262af7164333a701",
+      "semanticCanonicalSha256": "51f0e11d8196528e1e79158f9b2f5c693da7116961b332e82cce400ddb99956b",
       "semanticCanonicalSizeBytes": 75088,
-      "tree": "8b7ef0c40f440ee03dd9a5dd8981f46f1c75abf4"
+      "tree": "50e4b3ee253ab800283f41532866712a16bd8441"
     },
     "producerLock": {
       "absentAtCommit": true,
@@ -44,20 +44,48 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "db17781e7966400c7c6154720a63abc8bd45c181",
-      "path": "Chummer.Avalonia/Controls/Sr6CreationWizardWindow.axaml.cs",
-      "sha256": "5cc8181e205e33fabc356bc63a6543890d0ca04f04a699bb3221bc099da22984",
-      "sizeBytes": 69068,
+      "blob": "c54b8651eee1e6cb1442ba39c5824c421cdb42fa",
+      "path": "Chummer.Avalonia/DesktopMouseFirstJourneyRunner.cs",
+      "sha256": "4ea90d6ba75297b48b9f5f8acb8a5b9955ee6aab7cb0eec630fcd7c152c88d47",
+      "sizeBytes": 1078056,
       "status": "M"
     },
     {
-      "blob": "76b6d0dfcee0ba6abfb8a75d44ac2aefe79c9a13",
-      "path": "Chummer.Tests/Presentation/Sr6CreationWizardWindowTests.cs",
-      "sha256": "a206655e425076722f8c97b6cd7875fdfa98d0f547c0ff960394b35ffaaa6791",
-      "sizeBytes": 75822,
+      "blob": "7b47b13e2d80ae5c5076c479ff4dba5cdd7cab0f",
+      "path": "Chummer.Desktop.Runtime/DesktopMouseFirstJourneyRuntime.cs",
+      "sha256": "e4293ab9df05f6d5e7207c8031254c3dffac629f51ffe0031bd0c3c47d38fb6f",
+      "sizeBytes": 81555,
+      "status": "M"
+    },
+    {
+      "blob": "b36201eb50fac93c858fdf763bc78d063e782e1e",
+      "path": "config/ui-next-authority-oracle-v10.json",
+      "sha256": "51f0e11d8196528e1e79158f9b2f5c693da7116961b332e82cce400ddb99956b",
+      "sizeBytes": 75088,
+      "status": "M"
+    },
+    {
+      "blob": "db067b4d097c921c0c60420bb0256924949dd223",
+      "path": "scripts/ai/verify_fresh_checkout_package_plane.py",
+      "sha256": "29a8ceb0c232306d046ba3ba1affb75fb30e6125068e30763cef08ba4a645b56",
+      "sizeBytes": 305700,
+      "status": "M"
+    },
+    {
+      "blob": "0b624dad4e51147cb40fa80f0babe883c73a3533",
+      "path": "scripts/ai/verify_split_preseal_publication.py",
+      "sha256": "761d9a890f4bbda8149f42e9fa19148cc0f1f24c97545dee36e12748ecb7261d",
+      "sizeBytes": 84143,
+      "status": "M"
+    },
+    {
+      "blob": "35f60f2c24f4f8edc7bbbb0d8f7df780d20f1296",
+      "path": "tests/test_fresh_package_plane_controls.py",
+      "sha256": "fa00d4bbba0c0557aeba63838b79cba602e0d769961f594c5d7f467404ddcbcd",
+      "sizeBytes": 209490,
       "status": "M"
     }
   ],
-  "recipeTree": "f57ed9c14413039d008b8dc0093800509f891f18",
+  "recipeTree": "69398cf8f4d5f9e1256083906252479bcd832af0",
   "releaseClaim": false
 }
