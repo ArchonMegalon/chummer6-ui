@@ -77,19 +77,67 @@ public sealed partial class CharacterOverviewPresenter : IOwnerBoundWorkspaceCon
             utf8Json, MaximumWorkspaceContinuationBytes, out export);
     }
 
+    /// <summary>T1109 dc11 diagnostic: append activation stage to the state-root diagnostics file.</summary>
+    private static void TryLogActivationStage(string stage)
+    {
+        try
+        {
+            string? root = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_STATE_ROOT");
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return;
+            }
+            string dir = Path.Combine(root, "Chummer6", "state", "diagnostics");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "draft-continuation.log"),
+                DateTimeOffset.UtcNow.ToString("o") + " | activate-stage | " + stage + Environment.NewLine);
+        }
+        catch
+        {
+            // diagnostics must never break the real path
+        }
+    }
+
     public async Task<bool> ActivateContinuationAsync(OwnerContextStamp originalOwner,
         WorkspaceContinuationExport expected, WorkspaceContinuationRestoreReceipt? restoreReceipt,
         CancellationToken ct)
     {
-        if (expected?.Snapshot?.Workspace?.Document is null
-            || string.IsNullOrWhiteSpace(expected.Snapshot.Workspace.Id.Value)
-            || string.IsNullOrWhiteSpace(expected.SnapshotDigest)
-            || !IsContinuationOwnerCurrent(originalOwner)
-            || _client is not IOwnerBoundWorkspaceContinuationClient continuation
-            || _workspaceOverviewLifecycleCoordinator is not IWorkspaceOverviewContinuationActivationCoordinator lifecycle
-            || expected.Snapshot.OwnerId != originalOwner.Owner.NormalizedValue
-            || State.IsDirty || State.ActiveWorkspace?.ConflictState is not null)
+        if (expected?.Snapshot?.Workspace?.Document is null)
+        {
+            TryLogActivationStage("guard: expected snapshot/document null");
             return false;
+        }
+        if (string.IsNullOrWhiteSpace(expected.Snapshot.Workspace.Id.Value)
+            || string.IsNullOrWhiteSpace(expected.SnapshotDigest))
+        {
+            TryLogActivationStage("guard: id or digest blank");
+            return false;
+        }
+        if (!IsContinuationOwnerCurrent(originalOwner))
+        {
+            TryLogActivationStage("guard: owner not current");
+            return false;
+        }
+        if (_client is not IOwnerBoundWorkspaceContinuationClient continuation)
+        {
+            TryLogActivationStage("guard: client not continuation-capable");
+            return false;
+        }
+        if (_workspaceOverviewLifecycleCoordinator is not IWorkspaceOverviewContinuationActivationCoordinator lifecycle)
+        {
+            TryLogActivationStage("guard: lifecycle coordinator missing");
+            return false;
+        }
+        if (expected.Snapshot.OwnerId != originalOwner.Owner.NormalizedValue)
+        {
+            TryLogActivationStage("guard: snapshot owner mismatch");
+            return false;
+        }
+        if (State.IsDirty || State.ActiveWorkspace?.ConflictState is not null)
+        {
+            TryLogActivationStage("guard: dirty or conflict");
+            return false;
+        }
 
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
@@ -103,6 +151,10 @@ public sealed partial class CharacterOverviewPresenter : IOwnerBoundWorkspaceCon
             {
                 var recovered = await continuation.RecoverContinuationAsync(originalOwner, id,
                     restoreReceipt.OperationId, restoreReceipt.AdmissionDigest, ct).ConfigureAwait(false);
+                TryLogActivationStage("recover: outcome=" + recovered.Outcome
+                    + " receiptMatch=" + (recovered.Receipt == restoreReceipt)
+                    + " digestMatch=" + (recovered.Target?.SnapshotDigest == expected.SnapshotDigest)
+                    + " incarnationMatch=" + (recovered.Target?.IncarnationId == restoreReceipt.IncarnationId));
                 if (recovered.Outcome != WorkspaceContinuationRestoreOutcome.Recovered
                     || recovered.Receipt != restoreReceipt
                     || recovered.Target?.SnapshotDigest != expected.SnapshotDigest
@@ -111,6 +163,11 @@ public sealed partial class CharacterOverviewPresenter : IOwnerBoundWorkspaceCon
             }
 
             var current = await continuation.ExportContinuationAsync(originalOwner, id, ct).ConfigureAwait(false);
+            TryLogActivationStage("export: success=" + current.Success
+                + " digestMatch=" + (current.Value?.SnapshotDigest == expected.SnapshotDigest)
+                + " ownerCurrent=" + IsContinuationOwnerCurrent(originalOwner)
+                + " genCurrent=" + IsDisplayGenerationCurrent(generation)
+                + " dirty=" + State.IsDirty);
             if (!current.Success || current.Value?.SnapshotDigest != expected.SnapshotDigest
                 || !IsContinuationOwnerCurrent(originalOwner) || !IsDisplayGenerationCurrent(generation)
                 || State.IsDirty || State.ActiveWorkspace?.ConflictState is not null)
@@ -121,6 +178,10 @@ public sealed partial class CharacterOverviewPresenter : IOwnerBoundWorkspaceCon
             CharacterOverviewState beforeLoad = State;
             var result = await lifecycle.LoadContinuationAsync(beforeLoad, originalOwner,
                 current.Value.Snapshot.Workspace, ct).ConfigureAwait(false);
+            TryLogActivationStage("lifecycle: canPublish=" + result.CanPublish
+                + " displayOwnerMatch=" + (result.State.DisplayOwnerContext == originalOwner)
+                + " ownerCurrent=" + IsContinuationOwnerCurrent(originalOwner)
+                + " genCurrent=" + IsDisplayGenerationCurrent(generation));
             if (!result.CanPublish || result.State.DisplayOwnerContext != originalOwner
                 || !IsContinuationOwnerCurrent(originalOwner) || !IsDisplayGenerationCurrent(generation)
                 || State.IsDirty || State.ActiveWorkspace?.ConflictState is not null)

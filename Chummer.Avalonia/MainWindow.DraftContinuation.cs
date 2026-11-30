@@ -57,6 +57,29 @@ public partial class MainWindow
             "save draft continuation as");
     }
 
+    /// <summary>WIN-009 gen19 T1109 diagnostic: append draft-continuation transition to a file under the state root.</summary>
+    private static void TryLogDcTransition(string stage, string detail)
+    {
+        try
+        {
+            string? root = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_STATE_ROOT");
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return;
+            }
+
+            string dir = Path.Combine(root, "Chummer6", "state", "diagnostics");
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, "draft-continuation.log");
+            string line = DateTimeOffset.UtcNow.ToString("o") + " | " + stage + " | " + detail;
+            File.AppendAllText(path, line + Environment.NewLine);
+        }
+        catch
+        {
+            // diagnostics must never break the real path
+        }
+    }
+
     /// <summary>
     /// File > Open (draft continuation): pick a .chummer-draft file, run the
     /// Core admission review, show the review dialog, and on EXPLICIT confirmation
@@ -83,10 +106,13 @@ public partial class MainWindow
             return;
         }
 
+        TryLogDcTransition("picked", "bytes=" + importFile.Payload.Length + " label=" + importFile.SourceLabel);
+
         await RunUiActionAsync(
             async () =>
             {
                 OwnerContextStamp? owner = _adapter.State.DisplayOwnerContext;
+                TryLogDcTransition("owner", "null=" + (owner is null).ToString() + " valid=" + (owner is { IsValid: true }).ToString());
                 if (owner is null || !owner.Value.IsValid)
                 {
                     MainWindowFeedbackCoordinator.ShowDraftContinuationUnavailable(_controls.ToolStrip, "owner context unavailable");
@@ -95,6 +121,7 @@ public partial class MainWindow
 
                 IWorkspaceContinuationReview? review = await _interactionCoordinator.ReviewDraftContinuationAsync(
                     owner.Value, importFile.Payload, CancellationToken.None);
+                TryLogDcTransition("review", (review is null) ? "NULL" : review.Result.ToString());
                 if (review is null)
                 {
                     MainWindowFeedbackCoordinator.ShowDraftContinuationUnavailable(_controls.ToolStrip, "continuation review unavailable");
@@ -106,6 +133,7 @@ public partial class MainWindow
                     DesktopDraftContinuationReviewOutcome dialogOutcome =
                         await MainWindowFeedbackCoordinator.ShowDraftContinuationReviewDialogAsync(
                             this, review, importFile.SourceLabel);
+                    TryLogDcTransition("dialog", dialogOutcome.ToString());
                     if (dialogOutcome != DesktopDraftContinuationReviewOutcome.Confirmed)
                     {
                         // Cancel path: review disposed, nothing mutated.
@@ -115,6 +143,9 @@ public partial class MainWindow
 
                     WorkspaceContinuationRestoreResult restore = await _interactionCoordinator.ConfirmDraftContinuationAsync(
                         owner.Value, review, explicitlyConfirmed: true, CancellationToken.None);
+                    TryLogDcTransition("confirm", restore.Outcome
+                        + " blockers=" + (restore.Blockers is { Count: > 0 } rb ? string.Join(";", rb) : "(none)")
+                        + " receipt=" + (restore.Receipt is null ? "null" : "present"));
                     if (restore.Outcome is not (WorkspaceContinuationRestoreOutcome.Applied
                         or WorkspaceContinuationRestoreOutcome.Recovered
                         or WorkspaceContinuationRestoreOutcome.AlreadyCurrent))
@@ -145,8 +176,9 @@ public partial class MainWindow
             return;
         }
 
-        await _interactionCoordinator.ActivateDraftContinuationAsync(
+        bool activated = await _interactionCoordinator.ActivateDraftContinuationAsync(
             owner, expected, restore.Receipt, CancellationToken.None);
+        TryLogDcTransition("activate", "result=" + activated);
     }
 }
 

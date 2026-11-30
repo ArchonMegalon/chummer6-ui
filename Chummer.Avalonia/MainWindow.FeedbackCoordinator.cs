@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using System.IO;
 using Chummer.Contracts.Workspaces;
 using Chummer.Avalonia.Controls;
 using Chummer.Presentation;
@@ -177,6 +178,8 @@ internal static class MainWindowFeedbackCoordinator
         {
             Notice = F("desktop.shell.feedback.operation_failed_notice", operationName)
         });
+        TryAppendUiActionFailureLog(operationName, ex);
+
         statusStrip.SetState(shellFrame.ChromeState.StatusStrip with
         {
             ServiceState = DesktopLocalizationCatalog.GetRequiredFormattedString(
@@ -188,6 +191,33 @@ internal static class MainWindowFeedbackCoordinator
                 DesktopLocalizationCatalog.GetCurrentLanguage(),
                 DateTimeOffset.UtcNow.ToString("u"))
         });
+    }
+
+    /// <summary>WIN-009 gen19 T1109 diagnostic: append UI action failure detail to a file under the state root.</summary>
+    public static void TryAppendUiActionFailureLog(string operationName, Exception ex)
+    {
+        try
+        {
+            string? root = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_STATE_ROOT");
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return;
+            }
+
+            string dir = Path.Combine(root, "Chummer6", "state", "diagnostics");
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, "ui-action-failure.log");
+            string line = DateTimeOffset.UtcNow.ToString("o")
+                + " | " + operationName
+                + " | " + ex.GetType().FullName
+                + " | " + ex.Message
+                + " | " + (ex.StackTrace ?? "no-stack");
+            File.AppendAllText(path, line + Environment.NewLine);
+        }
+        catch
+        {
+            // diagnostics must never break the failure path
+        }
     }
 
     private static string S(string key)

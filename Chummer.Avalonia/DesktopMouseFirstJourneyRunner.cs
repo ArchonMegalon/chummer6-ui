@@ -7100,6 +7100,93 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 assertions["draft not already active before open"] =
                     !string.Equals(beforeWorkspaceId, expectedWorkspaceId, StringComparison.Ordinal);
             }
+
+            // Gen19 T1109: startup auto-resume restores persisted workspaces into the
+            // roster WITHOUT activating one (WorkspaceId stays null), so the
+            // draft-continuation admission review would run without an owner context
+            // and take the unavailable path. Mirror the real user flow: activate the
+            // restored non-draft roster dossier through the presenter boundary (the
+            // same stamped LoadAsync route as the reopen-verify and reward legs)
+            // BEFORE the open picker runs, then assert the owner context is live.
+            await window.InitializationForAutomation.WaitAsync(ct);
+            ICharacterOverviewPresenter dcOpenPresenter =
+                App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
+            CharacterOverviewState rosterBeforeActivation = window.SnapshotStateForAutomation();
+            OpenWorkspaceState? keptRosterEntry = rosterBeforeActivation.OpenWorkspaces
+                .FirstOrDefault(entry =>
+                    string.IsNullOrWhiteSpace(expectedWorkspaceId)
+                    || !string.Equals(entry.Id.Value, expectedWorkspaceId, StringComparison.Ordinal));
+            assertions["restored dossier available in roster"] = keptRosterEntry is not null;
+            if (keptRosterEntry is not null)
+            {
+                await dcOpenPresenter.LoadAsync(keptRosterEntry.Id, ct);
+                await WaitForAsync(
+                    steps,
+                    "draft continuation open leg: kept dossier activated in the automation snapshot",
+                    () => string.Equals(
+                        window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        keptRosterEntry.Id.Value,
+                        StringComparison.Ordinal),
+                    ct,
+                    TimeSpan.FromMinutes(1));
+                CharacterOverviewState activatedBeforeOpen = window.SnapshotStateForAutomation();
+                assertions["kept dossier activated before open"] = string.Equals(
+                    activatedBeforeOpen.WorkspaceId?.Value,
+                    keptRosterEntry.Id.Value,
+                    StringComparison.Ordinal);
+                assertions["owner context established before open"] =
+                    activatedBeforeOpen.DisplayOwnerContext is not null;
+                RecordStep(steps, $"draft continuation open leg: activated roster dossier {keptRosterEntry.Id.Value} before open");
+            }
+            else
+            {
+                RecordStep(steps, "draft continuation open leg: no roster dossier available for activation (fresh persistence root)");
+            }
+
+            // Gen19 T1109 (resume): the auto-resumed roster dossier is an unfinished
+            // draft (content written, never natively saved), so the presenter reports
+            // it dirty. Every baseline continuation guard refuses to switch away from
+            // a dirty or conflicted active workspace - deliberate data-loss protection
+            // that must not be weakened. Mirror the real user flow instead: save the
+            // active dossier through the ordinary file-menu save route BEFORE opening
+            // the continuation, and require honest convergence (never unconditional).
+            CharacterOverviewState preOpenState = window.SnapshotStateForAutomation();
+            long preOpenContent = preOpenState.Session?.ContentRevision ?? 0;
+            long preOpenSaved = preOpenState.Session?.SavedRevision ?? 0;
+            bool preOpenConflicted = preOpenState.Session?.ConflictState is not null;
+            bool preOpenDirty = preOpenContent != preOpenSaved || preOpenConflicted;
+            RecordStep(steps, $"draft continuation open leg: pre-open workspace={preOpenState.WorkspaceId?.Value ?? "none"} content={preOpenContent} saved={preOpenSaved} conflicted={preOpenConflicted}");
+            if (preOpenDirty)
+            {
+                await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-09a-pre-save-dirty");
+                await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+                bool preOpenConverged = await WaitForConditionWithinAsync(
+                    () =>
+                    {
+                        CharacterOverviewState current = window.SnapshotStateForAutomation();
+                        return string.Equals(current.WorkspaceId?.Value, preOpenState.WorkspaceId?.Value, StringComparison.Ordinal)
+                            && (current.Session?.ContentRevision ?? 0) == (current.Session?.SavedRevision ?? 0)
+                            && current.Session?.ConflictState is null;
+                    },
+                    ct,
+                    TimeSpan.FromSeconds(30));
+                assertions["active dossier saved through file-menu route before open"] = preOpenConverged;
+                RecordStep(steps, $"draft continuation open leg: pre-open save converged={preOpenConverged}");
+                if (!preOpenConverged)
+                {
+                    await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-09b-pre-save-not-converged");
+                    return new DesktopUserJourneyWorkflowEvidence(
+                        Id: "draft-continuation-open",
+                        ScreenshotPaths: screenshotPaths,
+                        Assertions: assertions,
+                        InteractionNotes: ["draft continuation open leg aborted: active dossier did not save cleanly before the continuation open (the baseline dirty guard would refuse activation)"]);
+                }
+            }
+            else
+            {
+                assertions["active dossier already clean before open"] = true;
+            }
+
             await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "dc-10-before-open");
 
             await ClickFileMenuCommandAsync(window, "open_draft_continuation", steps, ct, recordPointerAction);
@@ -7146,11 +7233,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             }
 
             bool restored = false;
+            // T1109 dc10: name/alias alone are ambiguous here - the draft was exported
+            // from the kept dossier, so both share the same identity. Poll on the draft
+            // workspace id (falling back to identity only when no id is known).
             for (int attempt = 0; attempt < 180 && !restored; attempt++)
             {
                 await Task.Delay(500, ct);
                 CharacterOverviewState current = window.SnapshotStateForAutomation();
-                restored = string.Equals(current.Profile?.Name, expectedName, StringComparison.Ordinal)
+                restored = string.Equals(current.WorkspaceId?.Value, expectedWorkspaceId, StringComparison.Ordinal)
+                    && string.Equals(current.Profile?.Name, expectedName, StringComparison.Ordinal)
                     && string.Equals(current.Profile?.Alias, expectedAlias, StringComparison.Ordinal);
             }
             assertions["restored workspace active with saved draft identity"] = restored;
