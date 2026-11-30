@@ -709,7 +709,18 @@ public partial class Sr6CreationWizardWindow : Window
         Sr6CreationFoundationState foundation = _state!.Foundation;
         if ((foundation.TraditionOptions ?? []).Count == 0)
         {
-            return; // mundane talents and drafts without published options keep the zero-selection shape
+            if (DraftNeedsCatalogUnlock(foundation) && TalentDomainsFor(CurrentTalentId).Contains("spells"))
+            {
+                var traditionUnlockNote = new TextBlock
+                {
+                    Classes = { "shell-caption" },
+                    TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
+                    Text = "After you confirm, you can choose a tradition.",
+                };
+                global::Avalonia.Automation.AutomationProperties.SetAutomationId(traditionUnlockNote, "sr6-tradition-unlock-note");
+                panel.Children.Add(traditionUnlockNote);
+            }
+            return;
         }
         panel.Children.Add(new TextBlock
         {
@@ -758,7 +769,22 @@ public partial class Sr6CreationWizardWindow : Window
         Sr6CreationFoundationState foundation = _state!.Foundation;
         if ((foundation.SkillOptions ?? []).Count == 0)
         {
-            return; // no published catalog: the saved (or zero) allocation stays
+            // T1107: no published catalog yet. For a fresh draft the
+            // Core-sanctioned unlock is the first (zero-spend) confirm;
+            // the unlock banner above explains it. Keep the section
+            // actionable instead of returning silently.
+            var skillUnlockNote = new TextBlock
+            {
+                Classes = { "shell-caption" },
+                TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
+                Text = (DraftNeedsCatalogUnlock(foundation)
+                    ? "Confirm your current choices to open the skill editor."
+                    : "Skill choices are unavailable in the current catalog.")
+                    + $" Saved skill allocations: {foundation.Selection?.Selection.Skills?.Allocations.Count ?? 0}.",
+            };
+            global::Avalonia.Automation.AutomationProperties.SetAutomationId(skillUnlockNote, "sr6-skill-unlock-note");
+            panel.Children.Add(skillUnlockNote);
+            return;
         }
         panel.Children.Add(new TextBlock
         {
@@ -1126,6 +1152,22 @@ public partial class Sr6CreationWizardWindow : Window
         // foundation selection and invalidate the held preview; the ordinary
         // Prepare seam (Core Sr6CreationSpellRules / complex-form / power rules)
         // validates limits, slots and blockers exactly as before.
+        // T1107 guided unlock: with no committed foundation decision the
+        // Core authority has not published the domain/skill catalogs yet;
+        // the zero-spend confirm is the Core-sanctioned step that mints
+        // the first decision and publishes them. Say so instead of
+        // rendering silent empty editors.
+        if (DraftNeedsCatalogUnlock(_state!.Foundation))
+        {
+            var unlockBanner = new TextBlock
+            {
+                Classes = { "shell-caption" },
+                TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
+                Text = "Confirm your current choices to open the skill editor and the options available for your talent.",
+            };
+            global::Avalonia.Automation.AutomationProperties.SetAutomationId(unlockBanner, "sr6-confirm-unlock-banner");
+            panel.Children.Add(unlockBanner);
+        }
         RenderTalentDomainEditor(panel);
         RenderTraditionEditor(panel);
         RenderSkillAllocationEditor(panel);
@@ -1148,6 +1190,22 @@ public partial class Sr6CreationWizardWindow : Window
         FinishButton.IsEnabled = _confirmedPreviewDigest is not null;
         NextButton.IsEnabled = false;
     }
+
+    // T1106/T1107: the Core SR6 foundation service publishes the option
+    // catalogs (spells, adept powers, complex forms, tradition, skills)
+    // only from the last COMMITTED foundation decision
+    // (Sr6CreationFoundationRules.Load reads
+    // Sr6CreationFoundationDecisions.LastOrDefault().Preview). A genuinely
+    // fresh pending draft therefore carries no catalogs at all, and the
+    // zero-spend confirm is the Core-sanctioned unlock that mints the
+    // first decision. Detection mirrors what the editors render: nothing
+    // published anywhere means the unlock is still pending.
+    private static bool DraftNeedsCatalogUnlock(Sr6CreationFoundationState foundation)
+        => (foundation.SpellOptions ?? []).Count == 0
+            && (foundation.AdeptPowerOptions ?? []).Count == 0
+            && (foundation.ComplexFormOptions ?? []).Count == 0
+            && (foundation.TraditionOptions ?? []).Count == 0
+            && (foundation.SkillOptions ?? []).Count == 0;
 
     // The acknowledgement is bound to the exact prepared preview digest the
     // user saw. Any selection change mints a new digest and voids the ack,
