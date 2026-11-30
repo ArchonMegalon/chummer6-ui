@@ -4,19 +4,19 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "7335373c67c9089c85d478f60e3664996f77c874",
-  "baseTree": "62000fa311e83038df7851dc322ac2159e0e541a",
+  "baseCommit": "ab08fcbc50be80f15601691b0b82cf5ef24397d1",
+  "baseTree": "8e87cb561d3ef28c0224cfd45b339462dddd42b6",
   "canonicalSealedLocks": [
     {
-      "blob": "17843182c9859e125a658e6639ead88477b8b868",
+      "blob": "8a6c20e2575b01caab60fdea5f1937e3e1d6a9f6",
       "path": "config/package-plane.lock.json",
-      "sha256": "38da9e1e0eb2ca27fcf8fa8e983bb5a196edfc956c5fda05c70bd400f68fe16c",
+      "sha256": "f7c3d2c3325dec8f7e1d265494cf7af234f5b639de2394ad7dba3ae3c82faa86",
       "sizeBytes": 78395
     },
     {
-      "blob": "ddc51703942508a47cf7537599cf5fc4d3108db1",
+      "blob": "65e7f913624f9780843a3c1606ea9aadd18f4c3e",
       "path": "config/ui-owner-package-plane.lock.json",
-      "sha256": "0aa5903af016c8ab20f651497aa1aa510c3bb1ce7595d54e42099b54586619e7",
+      "sha256": "d3c4b4a8455652dde45688cbcf4a82031e340a0a4cc1d3f365c5cdc1cc112278",
       "sizeBytes": 2035
     }
   ],
@@ -44,20 +44,20 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "40599fba0d73782010402022e757dfcd103da1ab",
-      "path": "scripts/ai/verify_fresh_checkout_package_plane.py",
-      "sha256": "481478a8065875c1ddf201ef698e9c272dd2f57d5349532a3bc583cf68b0a84c",
-      "sizeBytes": 305700,
+      "blob": "db17781e7966400c7c6154720a63abc8bd45c181",
+      "path": "Chummer.Avalonia/Controls/Sr6CreationWizardWindow.axaml.cs",
+      "sha256": "5cc8181e205e33fabc356bc63a6543890d0ca04f04a699bb3221bc099da22984",
+      "sizeBytes": 69068,
       "status": "M"
     },
     {
-      "blob": "7daeab08d0a5661bbfa6449d4867439ca0554f96",
-      "path": "tests/test_fresh_package_plane_controls.py",
-      "sha256": "c74027599f271c4776a505c97f0d543ef36f9d06684a447913c684070c12ba43",
-      "sizeBytes": 209490,
+      "blob": "76b6d0dfcee0ba6abfb8a75d44ac2aefe79c9a13",
+      "path": "Chummer.Tests/Presentation/Sr6CreationWizardWindowTests.cs",
+      "sha256": "a206655e425076722f8c97b6cd7875fdfa98d0f547c0ff960394b35ffaaa6791",
+      "sizeBytes": 75822,
       "status": "M"
     }
   ],
-  "recipeTree": "d5cdab88b0cd632ca630842bb7313490719db42a",
+  "recipeTree": "f57ed9c14413039d008b8dc0093800509f891f18",
   "releaseClaim": false
 }
