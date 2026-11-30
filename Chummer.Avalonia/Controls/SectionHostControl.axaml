@@ -83,7 +83,7 @@
                 Classes="shell-panel"
                 IsVisible="False"
                 Padding="3,2">
-          <Grid RowDefinitions="Auto,Auto,*" RowSpacing="4">
+          <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="4">
             <StackPanel Spacing="1">
               <TextBlock x:Name="GearWorkbenchTitleText"
                          Text="Gear"
@@ -96,17 +96,21 @@
                        x:Name="GearWorkbenchBadgeStrip"
                        Orientation="Horizontal"
                        ItemHeight="28" />
-            <Grid Grid.Row="2"
+            <StackPanel Grid.Row="2"
+                        x:Name="GearWorkbenchCommandsHost"
+                        Orientation="Horizontal" />
+            <Grid Grid.Row="3"
                   ColumnDefinitions="1.2*,0.8*"
                   ColumnSpacing="8">
-              <ListBox x:Name="GearWorkbenchList"
+              <TreeView x:Name="GearWorkbenchTree"
                        MinHeight="168"
                        MaxHeight="320"
                        BorderThickness="0"
                        Background="{DynamicResource ChummerShellSurfaceBrush}"
-                       SelectionChanged="GearWorkbenchList_OnSelectionChanged">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
+                       SelectionChanged="GearWorkbenchTree_OnSelectionChanged"
+                       SelectionMode="Single">
+                <TreeView.ItemTemplate>
+                  <TreeDataTemplate ItemsSource="{Binding Children}">
                     <StackPanel Spacing="0" Margin="0,1">
                       <TextBlock Text="{Binding Label}"
                                  FontWeight="SemiBold"
@@ -117,9 +121,9 @@
                                  TextTrimming="CharacterEllipsis"
                                  MaxLines="2" />
                     </StackPanel>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
+                  </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+              </TreeView>
               <Border Grid.Column="1"
                       Classes="shell-panel subtle"
                       Padding="4,3">

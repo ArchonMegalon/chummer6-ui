@@ -25,6 +25,7 @@ public partial class MainWindow
         ApplyShellFrame(shellFrame);
         ApplyCreationWizardState(state);
         BindRosterToWorkspaces(state);
+        UpdateRunnerSummaryPane(state, shellSurface);
         if (state.Preferences.DisableAiFeatures)
         {
             ResetCoachSidecarForDisabledAi();
@@ -297,6 +298,52 @@ public partial class MainWindow
         }
 
         return new string(buffer[..index]);
+    }
+
+    /// <summary>Width the summary pane opens with; updated whenever the operator drags the splitter.</summary>
+    private double RunnerSummaryPreferredWidth = 320d;
+
+    /// <summary>
+    /// WIN-012 T1127: feed the Chummer5a-equivalent runner summary pane (splitMain
+    /// Panel2) from the latest overview projection. The pane tracks the ACTIVE runner
+    /// (creation draft or career runner) on every shell refresh, independent of the
+    /// section or document tab the operator is viewing. Visible only in the classic
+    /// Chummer5a desktop mode while a runner is active.
+    /// </summary>
+    private void UpdateRunnerSummaryPane(CharacterOverviewState state, ShellSurfaceState shellSurface)
+    {
+        RunnerSummaryPaneState summary = RunnerSummaryPaneProjector.Project(state, shellSurface.ActiveRulesetId);
+        RunnerSummaryPaneControl.UpdateSummary(summary);
+
+        bool showSummaryPane = ClassicModePolicy.ResolveCurrentMode() == DesktopUiMode.Classic
+            && summary.HasRunner;
+        if (showSummaryPane == RunnerSummaryPaneRegion.IsVisible && showSummaryPane)
+        {
+            // Already visible: keep the operator-dragged summary width exactly as
+            // it is; a refresh must never snap the Chummer5a splitter back.
+            return;
+        }
+
+        if (CenterShellRegion.ColumnDefinitions.Count >= 3
+            && !showSummaryPane
+            && CenterShellRegion.ColumnDefinitions[2].Width.IsAbsolute
+            && CenterShellRegion.ColumnDefinitions[2].Width.Value > 1d)
+        {
+            // Carry the operator-dragged width across a hide->show cycle.
+            RunnerSummaryPreferredWidth = CenterShellRegion.ColumnDefinitions[2].Width.Value;
+        }
+        RunnerSummaryPaneRegion.IsVisible = showSummaryPane;
+        RunnerSummaryPaneRegion.IsHitTestVisible = showSummaryPane;
+        RunnerSummarySplitter.IsVisible = showSummaryPane;
+        if (CenterShellRegion.ColumnDefinitions.Count >= 3)
+        {
+            CenterShellRegion.ColumnDefinitions[2].Width = showSummaryPane
+                ? new GridLength(RunnerSummaryPreferredWidth)
+                : new GridLength(0);
+        }
+
+        CenterShellRegion.InvalidateMeasure();
+        CenterShellRegion.InvalidateArrange();
     }
 
     private static void ApplyPaneWidth(Border pane, bool isVisible, double width, double minWidth, double maxWidth)

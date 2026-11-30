@@ -13408,6 +13408,11 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // "Export Dossier" dialog > Download action > presenter ExportAsync.
             await ClickFileMenuCommandAsync(window, "export_character", steps, ct, recordPointerAction);
             await WaitForDialogAsync(window, "dialog.export_character", steps, ct);
+            // T1129: the portability export bundle is composed on demand and can
+            // take tens of seconds on first coordinator dispatch (E1 measured
+            // 14s for the 286KB Soma receipt). The 2s TransitionSettleTimeout
+            // default expires before the file lands; an explicit window keeps
+            // the fail-closed observation honest instead of flaky.
             await ClickDialogActionUntilAsync(
                 window,
                 "download",
@@ -13415,7 +13420,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 ct,
                 recordPointerAction,
                 "export bundle materialized through the desktop file coordinator",
-                () => savedExportPath is not null && File.Exists(savedExportPath));
+                () => savedExportPath is not null && File.Exists(savedExportPath),
+                settleTimeout: TimeSpan.FromSeconds(120));
             string exportJson = File.ReadAllText(savedExportPath!);
             bool exportIsJson = exportJson.TrimStart().StartsWith("{", StringComparison.Ordinal);
 
@@ -13453,14 +13459,52 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 // "Amend completed:", the governed failure line starts
                 // "Amend round trip failed:". A re-press is forbidden: each
                 // amend import commits a new workspace document.
-                string amendRouting = await RoutePointerClickResolvedAsync(
-                    amendButton,
-                    waitForClick: false,
-                    liveTarget: () => Dispatcher.UIThread.Invoke(() =>
+                // T1129: a freshly-opened owned window is not hit-testable at
+                // the resolved point for a few composition frames, so the
+                // pre-press probe can legitimately miss (E1 gen run: probe=miss,
+                // realTarget=null the frame after "rule environment studio
+                // window opened"). The probe raises NO input, so a bounded
+                // retry that re-resolves the live button per attempt delivers
+                // no duplicate amend commit (each amend import commits a new
+                // workspace document, so zero-delivery retry is the only safe
+                // retry).
+                string amendRouting = "amend press not attempted";
+                for (int amendAttempt = 1; amendAttempt <= 4; amendAttempt++)
+                {
+                    Button? liveAmendButton = Dispatcher.UIThread.Invoke(() =>
                         FindDescendantByName<Button>(
                             window.OwnedWindows.FirstOrDefault(w => w is DesktopRuleEnvironmentStudioWindow),
-                            "AmendRoundTripButton")));
-                RecordStep(steps, "click AmendRoundTripButton (attempt 1); " + amendRouting);
+                            "AmendRoundTripButton"));
+                    if (liveAmendButton is null || liveAmendButton.GetVisualRoot() is null)
+                    {
+                        RecordStep(steps, "click AmendRoundTripButton (attempt " + amendAttempt + "); resolved=false; waiting for studio composition");
+                        await Task.Delay(250, ct);
+                        continue;
+                    }
+                    amendRouting = await RoutePointerClickResolvedAsync(
+                        liveAmendButton,
+                        waitForClick: false,
+                        liveTarget: () => Dispatcher.UIThread.Invoke(() =>
+                            FindDescendantByName<Button>(
+                                window.OwnedWindows.FirstOrDefault(w => w is DesktopRuleEnvironmentStudioWindow),
+                                "AmendRoundTripButton")));
+                    RecordStep(steps, "click AmendRoundTripButton (attempt " + amendAttempt + "); " + amendRouting);
+                    if (amendRouting.StartsWith("delivered=true", StringComparison.Ordinal))
+                    {
+                        amendStatus = "amend press delivered; awaiting receipt lines";
+                        break;
+                    }
+                    if (amendRouting.Contains("reason=target-not-live-at-press") || amendRouting.Contains("probe=miss"))
+                    {
+                        // zero-delivery: no input was raised, so retrying is safe
+                        await Task.Delay(250, ct);
+                        continue;
+                    }
+                    // delivered=false for any other reason: keep the honest
+                    // result and let the receipt-wait below fail closed.
+                    amendStatus = "amend press not delivered: " + amendRouting;
+                    break;
+                }
                 amendStatus = "amend press delivered; awaiting receipt lines";
                 await WaitForAsync(
                     steps,
@@ -13633,7 +13677,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 ct,
                 recordPointerAction,
                 "amended export bundle materialized through the download override",
-                () => savedExportPath is not null && File.Exists(savedExportPath));
+                () => savedExportPath is not null && File.Exists(savedExportPath),
+                settleTimeout: TimeSpan.FromSeconds(120));
             AmendedRunnerExportCheck files = AmendedRunnerExportCheck.Read(savedSaveAsPath!, savedExportPath!);
             RecordStep(steps, $"Career export verified through XML and JSON readers: Karma={files.Karma}, spells={files.SpellCount}, sustained-duration spells={files.SustainedDurationCount}");
 
@@ -13909,7 +13954,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 ct,
                 recordPointerAction,
                 "export bundle materialized through the download override",
-                () => savedExportPath is not null && File.Exists(savedExportPath));
+                () => savedExportPath is not null && File.Exists(savedExportPath),
+                settleTimeout: TimeSpan.FromSeconds(120));
             string exportJson = File.ReadAllText(savedExportPath!);
             bool exportIsJson = exportJson.TrimStart().StartsWith("{", StringComparison.Ordinal);
             bool exportHasMagicianProfile = System.Text.RegularExpressions.Regex.IsMatch(

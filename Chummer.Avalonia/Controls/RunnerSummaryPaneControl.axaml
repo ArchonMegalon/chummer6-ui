@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Chummer.Avalonia.Controls.RunnerSummaryPaneControl">
+  <Border Classes="shell-card" Padding="12,10,12,10">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+      <!-- Row 0: header -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="SummaryPaneTitle"
+                   Grid.Column="0"
+                   Classes="shell-section-title"
+                   Text="Runner Summary"
+                   TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="SummaryPaneRulesetBadge"
+                   Grid.Column="1"
+                   Classes="shell-caption"
+                   VerticalAlignment="Center"
+                   Text="" />
+      </Grid>
+
+      <!-- Row 1: caption -->
+      <TextBlock Grid.Row="1"
+                 x:Name="SummaryPaneCaption"
+                 Classes="shell-caption"
+                 Text="Tracks the active runner."
+                 TextWrapping="Wrap" />
+
+      <!-- Row 2: scrollable fact groups -->
+      <ScrollViewer Grid.Row="2" Padding="0">
+        <StackPanel x:Name="SummaryPaneGroups" Spacing="10" />
+      </ScrollViewer>
+
+      <!-- Row 3: footer -->
+      <TextBlock x:Name="SummaryPaneFooter"
+                 Grid.Row="3"
+                 Classes="shell-caption"
+                 Text=""
+                 TextWrapping="Wrap"
+                 TextTrimming="CharacterEllipsis" />
+    </Grid>
+  </Border>
+</UserControl>
