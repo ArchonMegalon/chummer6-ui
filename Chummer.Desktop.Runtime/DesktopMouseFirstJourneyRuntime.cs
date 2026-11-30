@@ -80,6 +80,16 @@ public static class DesktopMouseFirstJourneyRuntime
     public const string SkillReopenSidecarEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SKILL_REOPEN_SIDECAR";
     public const string Sr6SkillEditEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_SKILL_EDIT";
     public const string Sr6SkillEditCancelEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_SKILL_EDIT_CANCEL";
+
+    /// <summary>
+    /// WIN-010 gen7: tradition-leg mode ("", "spell-capable",
+    /// "non-spell-capable"). "spell-capable" adds the tradition interlude
+    /// (select legal tradition -> inspect preview -> cancel once -> draft
+    /// unchanged -> reopen -> confirm -> save -> fresh-process reopen).
+    /// "non-spell-capable" walks a talent without a spell tradition and
+    /// asserts the tradition prompt never renders (Core-backed gating).
+    /// </summary>
+    public const string Sr6TraditionLegEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_TRADITION_LEG";
     // T545/7867: two-process career reward recovery leg. Phase A awards karma
     // through the real reward route and leaves it CONFIRMED-UNACKNOWLEDGED
     // (process exits = process restart). Phase B is a fresh process that must
@@ -366,6 +376,24 @@ public static class DesktopMouseFirstJourneyRuntime
         Environment.GetEnvironmentVariable(Sr6SkillEditCancelEnvironmentVariable) ?? string.Empty,
         "1",
         StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// WIN-010 gen7: tradition-leg mode string reader. Empty when the leg is
+    /// off; "spell-capable" or "non-spell-capable" select the mode.
+    /// </summary>
+    public static string Sr6TraditionLeg => (Environment.GetEnvironmentVariable(Sr6TraditionLegEnvironmentVariable) ?? string.Empty).Trim().ToLowerInvariant();
+
+    /// <summary>
+    /// WIN-010 gen7: true when the non-spell-capable gating probe is
+    /// requested (talent without a spell tradition).
+    /// </summary>
+    public static bool Sr6TraditionGateProbeRequested => Sr6TraditionLeg == "non-spell-capable";
+
+    /// <summary>
+    /// WIN-010 gen7: true when the spell-capable tradition leg is requested
+    /// (tradition interlude added to the skill-editor route).
+    /// </summary>
+    public static bool Sr6TraditionSpellCapableRequested => Sr6TraditionLeg == "spell-capable";
 
     /// <summary>
     /// WIN-008 item 1: when this process is launched with

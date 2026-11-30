@@ -659,7 +659,8 @@ internal static class DesktopMouseFirstJourneyRunner
                         Metatype: null,
                         PriorityTalent: null,
                         PriorityTalentChoice: null,
-                        HasSavedWorkspace: !DesktopMouseFirstJourneyRuntime.Sr6SkillEditWantsCancel,
+                        HasSavedWorkspace: !DesktopMouseFirstJourneyRuntime.Sr6SkillEditWantsCancel
+                            && !DesktopMouseFirstJourneyRuntime.Sr6TraditionGateProbeRequested,
                         AuthenticationPortalOpened: false,
                         AuthenticationPortalUri: null,
                         ActiveDialogId: null,
@@ -6996,7 +6997,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             if (lists.Count < 2)
             {
                 return await fail(
-                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_mystic_adept_selected"] = false },
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_foundation_talent_selected"] = false },
                     "Failed: the foundation ListBoxes never rendered.",
                     "06s-sr6-foundation-lists-missing");
             }
@@ -7013,9 +7014,17 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // renders both domains plus the tradition editor added this wave; the
             // sidecar gains a tradition expectation and the fresh-process reopen
             // verifies spell + rated power + tradition against the saved document.
+            // WIN-010 gen7: the talent is parameterized by the priority-talent
+            // choice env (default Mystic Adept) so the non-spell-capable gating
+            // probe can drive a talent whose TalentDomainsFor has no spells.
+            string talentChoiceWanted = Environment.GetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.PriorityTalentChoiceEnvironmentVariable) ?? "mystic-adept";
+            // WIN-010 gen7: exact match first (so talent choice "Adept" never
+            // lands on "mystic-adept" via contains), then ordinal contains.
             string talentId = lists[1].Items.OfType<string>()
-                .FirstOrDefault(item => item.Contains("mystic-adept", StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidOperationException("sr6 skill leg: no mystic-adept candidate in the talent list: " + string.Join(", ", lists[1].Items.OfType<string>()));
+                .FirstOrDefault(item => string.Equals(item, talentChoiceWanted, StringComparison.OrdinalIgnoreCase))
+                ?? lists[1].Items.OfType<string>()
+                    .FirstOrDefault(item => item.Contains(talentChoiceWanted, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("sr6 skill leg: no '" + talentChoiceWanted + "' candidate in the talent list: " + string.Join(", ", lists[1].Items.OfType<string>()));
             bool foundationStuck = await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 lists[0].SelectedItem = metatypeId;
@@ -7027,12 +7036,19 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             if (!foundationStuck)
             {
                 return await fail(
-                new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_mystic_adept_selected"] = false },
-                    "Failed: the mystic-adept foundation selection did not stick.",
-                    "06s-sr6-mystic-adept-not-selected");
+                new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_foundation_talent_selected"] = false },
+                    "Failed: the '" + talentChoiceWanted + "' foundation selection did not stick.",
+                    "06s-sr6-foundation-talent-not-selected");
             }
-            assertions["sr6_mystic_adept_selected"] = true;
-            RecordStep(steps, "sr6 skill leg: foundation metatype '" + metatypeId + "' + talent '" + talentId + "' selected by id (mystic-adept route; pass-1 zero-spend confirm seeds the domain catalogs)");
+            // WIN-010 gen8 review: record the actual selected talent. The
+            // route-agnostic fact (requested talent landed) lives under the
+            // honest foundation key; the mystic-adept key appears only when
+            // the selected talent genuinely is mystic-adept.
+            bool gen8SelectedTalentIsMysticAdept = talentId.Contains("mystic-adept", StringComparison.OrdinalIgnoreCase);
+            assertions["sr6_foundation_talent_selected"] = string.Equals(talentId, talentChoiceWanted, StringComparison.OrdinalIgnoreCase);
+            if (gen8SelectedTalentIsMysticAdept)
+                assertions["sr6_mystic_adept_selected"] = gen8SelectedTalentIsMysticAdept;
+            RecordStep(steps, "sr6 skill leg: foundation metatype '" + metatypeId + "' + talent '" + talentId + "' selected by id (talent route: " + talentChoiceWanted + "; pass-1 zero-spend confirm seeds the domain catalogs)");
             await ClickSr6WizardFooterAsync(Active, "sr6-wizard-next", steps, ct, recordPointerAction);
 
             // Step 3 (attributes): the attribute step publishes after the foundation
@@ -7268,6 +7284,19 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // rating input's ValueChanged path - the same production handler a
             // spinner press raises, and the same set-observe discipline the
             // proven priority-combo drive uses (assign, then verify stuck).
+            // WIN-010 gen7: spell-capable tradition legs drive the selection in
+            // two passes - pass 0 ends with the preview/cancel/resume interlude
+            // (the draft-unchanged proof), pass 1 re-drives the full selection
+            // on the resumed wizard so the confirm tick below persists it.
+            // Every other leg shape runs this loop exactly once.
+            string drivenSkillId = string.Empty;
+            decimal seededRating = 0m;
+            decimal drivenRating = 0m;
+            string pickedSpellId = string.Empty;
+            string pickedPowerId = string.Empty;
+            string pickedTraditionId = string.Empty;
+            for (int selectionPass = 0; selectionPass < (DesktopMouseFirstJourneyRuntime.Sr6TraditionSpellCapableRequested ? 2 : 1); selectionPass++)
+            {
             List<(string SkillId, NumericUpDown Input)> skillRows = await Dispatcher.UIThread.InvokeAsync(() =>
                 Active().GetVisualDescendants().OfType<NumericUpDown>()
                     .Select(c =>
@@ -7286,9 +7315,6 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             skillRows = skillRows
                 .OrderByDescending(row => string.Equals(row.SkillId, "Athletics", StringComparison.Ordinal))
                 .ToList();
-            string drivenSkillId = string.Empty;
-            decimal seededRating = 0m;
-            decimal drivenRating = 0m;
             decimal driveTargetMaximum = 0m;
             NumericUpDown driveInput = null!;
             bool driveTargetFound = false;
@@ -7401,8 +7427,36 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // re-prepares afterwards instead of dispatching a dead digest. Picks
             // compose within one rendering: StoreTalentDomainIds rewrites only its
             // own domain slice of the saved selection.
+            // WIN-010 gen7: talent-conditioned picks. The reserve/power block is
+            // mystic-adept-only; spell-capable talents pick a spell (+ power only
+            // for mystic-adept) and a tradition; non-spell-capable talents reach
+            // the same confirm step with NO tradition editor rendered - the gate
+            // probe asserts exactly that and ends the leg without a save.
+            bool gateProbeRequested = DesktopMouseFirstJourneyRuntime.Sr6TraditionGateProbeRequested;
+            bool spellCapableTraditionLeg = DesktopMouseFirstJourneyRuntime.Sr6TraditionSpellCapableRequested;
+            bool talentIsMysticAdept = talentId.Contains("mystic-adept", StringComparison.OrdinalIgnoreCase);
+            bool talentIsSpellCapable = talentIsMysticAdept
+                || talentId.Contains("magician", StringComparison.OrdinalIgnoreCase)
+                || talentId.Contains("aspected", StringComparison.OrdinalIgnoreCase);
+            if (gateProbeRequested && talentIsSpellCapable)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_gate_probe_talent_mismatch"] = false },
+                    "Failed: the non-spell-capable gate probe was launched with a spell-capable talent ('" + talentId + "'); the probe requires a talent without a spell tradition.",
+                    "07s-sr6-gate-probe-talent-mismatch");
+            }
+            if (spellCapableTraditionLeg && !talentIsSpellCapable)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_tradition_leg_talent_mismatch"] = false },
+                    "Failed: the spell-capable tradition leg was launched with a non-spell-capable talent ('" + talentId + "').",
+                    "07s-sr6-tradition-leg-talent-mismatch");
+            }
+            // WIN-010 gen8 review: the reserve starts false and becomes true
+            // only through an observed delivered press + reserved-count text
+            // (below). It is never seeded by the talent route.
             bool allocationReserved = false;
-            for (int allocationAttempt = 0; allocationAttempt < 4; allocationAttempt++)
+            for (int allocationAttempt = 0; !allocationReserved && allocationAttempt < 4; allocationAttempt++)
             {
                 // T957 (Controller10375): the pass-2 confirm re-render can leave
                 // the first-found increase button with stale geometry - the
@@ -7492,12 +7546,75 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 if (!allocationRouting.Contains("reason=target-not-live-at-press", StringComparison.Ordinal)) break;
                 await Task.Delay(750);
             }
-            assertions["sr6_power_point_reserved"] = allocationReserved;
-            if (!allocationReserved)
+            // WIN-010 gen8 review: the reservation is an adept-only surface;
+            // it is asserted only on adept legs and only from the observed
+            // reserved-count text above (never from the talent route).
+            if (talentIsMysticAdept)
+                assertions["sr6_power_point_reserved"] = allocationReserved;
+            if (talentIsMysticAdept && !allocationReserved)
                 return await fail(new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_power_point_reserved"] = false },
                     "The mystic-adept power-point split was not observed after a delivered press.",
                     "06s-sr6-power-point-missing");
-            string pickedSpellId = await PickFirstDomainCheckboxAsync(
+            // WIN-010 gen7 gate probe (non-spell-capable talent): the confirm
+            // step must NOT render tradition radios or the guided unlock note
+            // (the unlock note is the guided-catalog hint, distinct from the
+            // tradition editor; both are spell-capable-only surfaces). The probe
+            // exits the leg PASS here - no save, no sidecar - after pinning the
+            // gate evidence in the assertions dict.
+            if (gateProbeRequested)
+            {
+                // WIN-010 gen8 review: prove the intended confirmation page was
+                // reached BEFORE asserting tradition absence. Same predicate the
+                // pass-2 wait uses (the sr6-confirm-checkbox on the live page).
+                bool probeConfirmPageRendered = await WaitForConditionWithinAsync(
+                    () => Active().GetVisualDescendants().OfType<CheckBox>().Any(c => string.Equals(
+                        AutomationProperties.GetAutomationId(c),
+                        "sr6-confirm-checkbox",
+                        StringComparison.Ordinal)),
+                    ct,
+                    TimeSpan.FromSeconds(20));
+                assertions["sr6_gate_probe_confirm_page_rendered"] = probeConfirmPageRendered;
+                RecordStep(steps, "sr6 gen8 gate probe: confirm-page rendered=" + probeConfirmPageRendered.ToString());
+                if (!probeConfirmPageRendered)
+                {
+                    return await fail(
+                        new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_gate_probe_confirm_page_rendered"] = false },
+                        "Failed: the gate probe never reached the intended confirmation page before the tradition absence check.",
+                        "07s-sr6-gate-probe-confirm-page-missing");
+                }
+                (bool hasRadios, bool hasNote, int radioCount) = await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    var radios = Active().GetVisualDescendants().OfType<RadioButton>()
+                        .Where(b => (AutomationProperties.GetAutomationId(b) ?? string.Empty).StartsWith("sr6-tradition-", StringComparison.Ordinal))
+                        .ToList();
+                    bool note = Active().GetVisualDescendants().OfType<TextBlock>().Any(t =>
+                        string.Equals(AutomationProperties.GetAutomationId(t), "sr6-tradition-unlock-note", StringComparison.Ordinal));
+                    return (radios.Count > 0, note, radios.Count);
+                });
+                assertions["sr6_tradition_gate_holds"] = !hasRadios && !hasNote;
+                RecordStep(steps, "sr6 gen7 gate probe: tradition radios=" + radioCount.ToString()
+                    + "; unlock-note=" + hasNote.ToString()
+                    + "; gate-holds=" + assertions["sr6_tradition_gate_holds"].ToString());
+                if (!assertions["sr6_tradition_gate_holds"])
+                {
+                    return await fail(
+                        new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_tradition_gate_holds"] = false },
+                        "Failed: a non-spell-capable talent rendered tradition radios or the unlock note on the confirm step.",
+                        "07s-sr6-tradition-gate-broken");
+                }
+                recordPointerAction();
+                return new DesktopUserJourneyWorkflowEvidence(
+                    Id: legId,
+                    ScreenshotPaths: [],
+                    Assertions: assertions,
+                    InteractionNotes:
+                    [
+                        "SR6 non-spell-capable tradition gate probe: the confirm step rendered for talent '"
+                            + talentId + "' with NO tradition radios and NO tradition unlock note - the Core-backed "
+                            + "tradition catalog is correctly gated away from non-spell-capable talents.",
+                    ]);
+            }
+            pickedSpellId = await PickFirstDomainCheckboxAsync(
                 steps, recordPointerAction, "spells", excludeIds: []);
             assertions["sr6_spell_picked"] = pickedSpellId.Length > 0;
             RecordStep(steps, "sr6 skill leg: spell picked='" + pickedSpellId + "'");
@@ -7508,19 +7625,30 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     "Failed: the spell pick did not land via pointer delivery.",
                     "06s-sr6-spell-pick-missing");
             }
-            string pickedPowerId = await PickFirstDomainCheckboxAsync(
-                steps, recordPointerAction, "adept-powers", excludeIds: [pickedSpellId]);
-            assertions["sr6_power_picked"] = pickedPowerId.Length > 0;
-            RecordStep(steps, "sr6 skill leg: adept power picked='" + pickedPowerId + "'");
-            if (pickedPowerId.Length == 0)
+            if (talentIsMysticAdept)
             {
-                return await fail(
-                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_power_picked"] = false },
-                    "Failed: the adept power pick did not land via pointer delivery.",
-                    "06s-sr6-power-pick-missing");
+                pickedPowerId = await PickFirstDomainCheckboxAsync(
+                    steps, recordPointerAction, "adept-powers", excludeIds: [pickedSpellId]);
             }
+            // WIN-010 gen8 review: the adept power pick is an adept-only drive
+            // and observation; it is asserted only on adept legs.
+            if (talentIsMysticAdept)
+            {
+                assertions["sr6_power_picked"] = pickedPowerId.Length > 0;
+                RecordStep(steps, "sr6 skill leg: adept power picked='" + pickedPowerId + "'");
+                if (pickedPowerId.Length == 0)
+                {
+                    return await fail(
+                        new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_power_picked"] = false },
+                        "Failed: the adept power pick did not land via pointer delivery.",
+                        "06s-sr6-power-pick-missing");
+                }
+            }
+            // WIN-010 gen8 review: the rating edit starts false and becomes
+            // true only through an observed delivered press + Rating 2 text
+            // (below); never seeded by the talent route.
             bool powerRatingEdited = false;
-            for (int ratingAttempt = 0; ratingAttempt < 4; ratingAttempt++)
+            for (int ratingAttempt = 0; !powerRatingEdited && talentIsMysticAdept && ratingAttempt < 4; ratingAttempt++)
             {
                 string routing = await Dispatcher.UIThread.InvokeAsync(async () =>
                 {
@@ -7545,12 +7673,19 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 if (!routing.Contains("reason=target-not-live-at-press", StringComparison.Ordinal)) break;
                 await Task.Delay(750);
             }
-            assertions["sr6_power_rating_edited"] = powerRatingEdited;
-            if (!powerRatingEdited)
+            // WIN-010 gen7: only mystic-adept carries an adept-power pick +
+            // rating; spell-capable non-mystic talents (magician/aspected)
+            // legitimately skip it, so the assertion value is honest per-route
+            // and the fail-exit runs only when a mystic-adept rating was needed.
+            // WIN-010 gen8 review: asserted only on adept legs, only from the
+            // observed Rating 2 text above (never from the talent route).
+            if (talentIsMysticAdept)
+                assertions["sr6_power_rating_edited"] = powerRatingEdited;
+            if (talentIsMysticAdept && !powerRatingEdited)
                 return await fail(new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_power_rating_edited"] = false },
                     "The rated power did not visibly change to rating two after a delivered press.",
                     "06s-sr6-power-rating-missing");
-            string pickedTraditionId = await PickFirstTraditionRadioAsync(steps, recordPointerAction);
+            pickedTraditionId = await PickFirstTraditionRadioAsync(steps, recordPointerAction);
             assertions["sr6_tradition_picked"] = pickedTraditionId.Length > 0;
             RecordStep(steps, "sr6 skill leg: tradition picked='" + pickedTraditionId + "'");
             if (pickedTraditionId.Length == 0)
@@ -7638,6 +7773,182 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             }
             assertions["sr6_skill_rating_survived_reprepare"] = true;
             RecordStep(steps, "sr6 skill leg: driven rating " + drivenRating + " for '" + drivenSkillId + "' survived the re-prepare re-render");
+
+            // ------------------------------------------------------------------
+            // WIN-010 gen7 tradition interlude (spell-capable legs): inspect the
+            // Core-backed preview, cancel once, prove the draft unchanged, resume
+            // through the ordinary state-application seam, re-walk, prove the
+            // resumed pre-pick draft state, then re-drive the selection (pass 2).
+            // ------------------------------------------------------------------
+            if (spellCapableTraditionLeg && selectionPass == 0)
+            {
+                // (a) Preview inspection on the re-prepared confirm step: the
+                // Core-backed editor's preview surfaces are sr6-confirm-summary
+                // (rendered summary), sr6-confirm-digest (frozen rules digest)
+                // and sr6-confirm-no-preview (honest no-options note). A held
+                // preview must render the summary; digest must be non-empty.
+                (bool previewSummaryRendered, string previewDigest, bool previewNoPreviewNote) = await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    string? summary = Active().GetVisualDescendants().OfType<TextBlock>()
+                        .FirstOrDefault(b => string.Equals(AutomationProperties.GetAutomationId(b), "sr6-confirm-summary", StringComparison.Ordinal))?.Text;
+                    string? digest = Active().GetVisualDescendants().OfType<TextBlock>()
+                        .FirstOrDefault(b => string.Equals(AutomationProperties.GetAutomationId(b), "sr6-confirm-digest", StringComparison.Ordinal))?.Text;
+                    bool noPreview = Active().GetVisualDescendants().OfType<TextBlock>().Any(b => string.Equals(
+                        AutomationProperties.GetAutomationId(b), "sr6-confirm-no-preview", StringComparison.Ordinal));
+                    return (summary is { Length: > 0 }, digest ?? string.Empty, noPreview);
+                });
+                assertions["sr6_tradition_preview_summary_rendered"] = previewSummaryRendered;
+                assertions["sr6_tradition_preview_digest_nonempty"] = previewDigest.Length > 0;
+                RecordStep(steps, "sr6 gen7 tradition leg: preview inspected; summary=" + previewSummaryRendered.ToString()
+                    + "; digestLength=" + previewDigest.Length.ToString()
+                    + "; noPreviewNote=" + previewNoPreviewNote.ToString());
+                if (!previewSummaryRendered || previewDigest.Length == 0)
+                {
+                    return await fail(
+                        new Dictionary<string, bool>(StringComparer.Ordinal)
+                        {
+                            ["sr6_tradition_preview_summary_rendered"] = previewSummaryRendered,
+                            ["sr6_tradition_preview_digest_nonempty"] = previewDigest.Length > 0,
+                        },
+                        "Failed: the Core-backed tradition preview did not render a summary and digest on the confirm step.",
+                        "07s-sr6-tradition-preview-missing");
+                }
+
+                // (b) Cancel once through the ordinary mid-edit close; pin the
+                // workspace revisions before/after (draft unchanged proof).
+                CharacterOverviewState beforeInterludeCancel = await Dispatcher.UIThread.InvokeAsync(
+                    () => window.SnapshotStateForAutomation());
+                await Dispatcher.UIThread.InvokeAsync(() => Active().Close());
+                bool interludeWizardClosed = await WaitForConditionWithinAsync(
+                    () => FindVisibleSr6WizardWindow() is null,
+                    ct,
+                    TimeSpan.FromSeconds(15));
+                if (!interludeWizardClosed)
+                {
+                    return await fail(
+                        new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_tradition_cancel_closed_wizard"] = false },
+                        "Failed: the wizard did not close after the gen7 tradition-leg cancel.",
+                        "07s-sr6-tradition-cancel-close-missing");
+                }
+                assertions["sr6_tradition_cancel_closed_wizard"] = true;
+                CharacterOverviewState afterInterludeCancel = await Dispatcher.UIThread.InvokeAsync(
+                    () => window.SnapshotStateForAutomation());
+                bool interludeRevisionsUnchanged = afterInterludeCancel.ContentRevision == beforeInterludeCancel.ContentRevision
+                    && afterInterludeCancel.SavedRevision == beforeInterludeCancel.SavedRevision;
+                RecordStep(steps, "sr6 gen7 tradition leg: cancel once closed the wizard; revisions before="
+                    + beforeInterludeCancel.ContentRevision + "/" + beforeInterludeCancel.SavedRevision
+                    + " after=" + afterInterludeCancel.ContentRevision + "/" + afterInterludeCancel.SavedRevision);
+                if (!interludeRevisionsUnchanged)
+                {
+                    return await fail(
+                        new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_tradition_cancel_draft_unchanged"] = false },
+                        "Failed: the workspace revisions moved during the gen7 tradition-leg cancel (draft changed).",
+                        "07s-sr6-tradition-cancel-draft-moved");
+                }
+                assertions["sr6_tradition_cancel_draft_unchanged"] = true;
+                recordPointerAction();
+
+                // (c) Resume through the ordinary state-application seam:
+                // RefreshCreationWizardStateForAutomation -> ApplyCreationWizardState
+                // -> ApplySr6WizardState, which re-creates the SR6 wizard window
+                // from the same snapshot when the previous window is gone. The
+                // draft lives in the foundation presenter state, untouched.
+                await Dispatcher.UIThread.InvokeAsync(() => window.RefreshCreationWizardStateForAutomation());
+                bool wizardResumed = await WaitForConditionWithinAsync(
+                    () => FindVisibleSr6WizardWindow() is not null,
+                    ct,
+                    TimeSpan.FromSeconds(15));
+                if (!wizardResumed)
+                {
+                    return await fail(
+                        new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_tradition_resume_reopened_wizard"] = false },
+                        "Failed: the SR6 wizard did not re-open after the gen7 tradition-leg resume.",
+                        "07s-sr6-tradition-resume-missing");
+                }
+                assertions["sr6_tradition_resume_reopened_wizard"] = true;
+                RecordStep(steps, "sr6 gen7 tradition leg: wizard resumed through the ordinary state-application seam");
+
+                // (d) Re-walk: the re-opened wizard lands on step 0; press Next
+                // until the confirm step re-renders. Bounded re-drive mirrors the
+                // foundation-walk's honest retry shape.
+                bool resumedConfirmReady = false;
+                for (int resumedWalk = 0; resumedWalk < 8 && !resumedConfirmReady; resumedWalk++)
+                {
+                    bool nextEnabled = await Dispatcher.UIThread.InvokeAsync(() =>
+                        Active().GetVisualDescendants().OfType<Button>()
+                            .Any(b => string.Equals(
+                                AutomationProperties.GetAutomationId(b),
+                                "sr6-wizard-next",
+                                StringComparison.Ordinal)
+                                && b.IsEffectivelyEnabled));
+                    if (nextEnabled)
+                    {
+                        await ClickSr6WizardFooterAsync(Active, "sr6-wizard-next", steps, ct, recordPointerAction);
+                    }
+                    resumedConfirmReady = await WaitForConditionWithinAsync(
+                        () => Active().GetVisualDescendants().OfType<CheckBox>().Any(c => string.Equals(
+                            AutomationProperties.GetAutomationId(c),
+                            "sr6-confirm-checkbox",
+                            StringComparison.Ordinal)),
+                        ct,
+                        TimeSpan.FromSeconds(12));
+                    if (resumedConfirmReady)
+                        break;
+                    RecordStep(steps, "sr6 gen7 tradition leg: resume walk attempt " + (resumedWalk + 1) + " did not reach confirm; re-driving Next");
+                }
+                if (!resumedConfirmReady)
+                {
+                    return await fail(
+                        new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_tradition_resume_confirm_reached"] = false },
+                        "Failed: the resumed wizard never reached the confirm step within the walk bound.",
+                        "07s-sr6-tradition-resume-confirm-missing");
+                }
+                assertions["sr6_tradition_resume_confirm_reached"] = true;
+                RecordStep(steps, "sr6 gen7 tradition leg: resumed walk reached the confirm step");
+
+                // (e) Draft-unchanged proof on the resumed confirm step: the
+                // cancel closed the wizard with the workspace revisions pinned,
+                // and pending wizard edits (picks, driven rating) enter the
+                // durable draft only through the confirm tick - so the resumed
+                // confirm step must re-seed the PRE-PICK state: the tradition
+                // editor renders but no radio is checked, and the driven skill
+                // row is back at its seeded value. That pre-pick state IS the
+                // draft-unchanged proof; pass 1 re-drives the selection before
+                // the confirm tick below.
+                (bool radiosRendered, bool anyTraditionChecked, decimal resumedRating, bool drivenRowRendered) = await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    var traditionRadios = Active().GetVisualDescendants().OfType<RadioButton>()
+                        .Where(b => (AutomationProperties.GetAutomationId(b) ?? string.Empty).StartsWith("sr6-tradition-", StringComparison.Ordinal))
+                        .ToList();
+                    bool anyChecked = traditionRadios.Any(b => b.IsChecked == true);
+                    NumericUpDown? drivenRow = Active().GetVisualDescendants().OfType<NumericUpDown>()
+                        .FirstOrDefault(c => string.Equals(
+                            AutomationProperties.GetAutomationId(c),
+                            "sr6-skill-" + drivenSkillId + "-rating",
+                            StringComparison.Ordinal));
+                    return (traditionRadios.Count > 0, anyChecked, drivenRow?.Value ?? 0m, drivenRow is not null);
+                });
+                assertions["sr6_tradition_resume_radios_rendered"] = radiosRendered;
+                assertions["sr6_tradition_resume_pre_pick_state"] = radiosRendered && !anyTraditionChecked;
+                assertions["sr6_tradition_resume_rating_back_at_seed"] = drivenRowRendered && resumedRating == seededRating;
+                RecordStep(steps, "sr6 gen7 tradition leg: resumed confirm step pre-pick state; radios=" + radiosRendered.ToString()
+                    + "; anyChecked=" + anyTraditionChecked.ToString()
+                    + "; drivenRow=" + drivenRowRendered.ToString()
+                    + "; rating=" + resumedRating.ToString() + " (seed=" + seededRating.ToString() + ")");
+                if (!radiosRendered || anyTraditionChecked || !drivenRowRendered || resumedRating != seededRating)
+                {
+                    return await fail(
+                        new Dictionary<string, bool>(StringComparer.Ordinal)
+                        {
+                            ["sr6_tradition_resume_radios_rendered"] = radiosRendered,
+                            ["sr6_tradition_resume_pre_pick_state"] = radiosRendered && !anyTraditionChecked,
+                            ["sr6_tradition_resume_rating_back_at_seed"] = drivenRowRendered && resumedRating == seededRating,
+                        },
+                        "Failed: the resumed confirm step did not re-seed the pre-pick draft state (a tradition radio is still checked or the skill rating moved) - cancel unexpectedly persisted pending wizard edits.",
+                        "07s-sr6-tradition-resume-not-pre-pick");
+                }
+            }
+            }
 
             // Tick the confirm checkbox through pointer delivery (Controller9637).
             bool confirmTicked = false;
