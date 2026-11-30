@@ -22,6 +22,11 @@ public partial class SectionHostControl : UserControl
     private const string ExplainDrawerReviewBoundedFollowUpActionId = "explain_drawer.review_bounded_follow_up";
     internal static Func<string, bool>? ExplainDrawerSourceAnchorLauncherOverrideForTesting { get; set; }
     private IReadOnlyList<GearWorkbenchItem> _currentGearWorkbenchItems = Array.Empty<GearWorkbenchItem>();
+
+    // T1128: last selected tree key ("group|label"); persists across section re-renders.
+    private string? _lastGearSelectionKey;
+    private bool _suppressGearTreeSelection;
+    private IReadOnlyList<GearWorkbenchGroupNode> _currentGearWorkbenchGroups = Array.Empty<GearWorkbenchGroupNode>();
     private BuildLabConceptIntakeState? _buildLab;
     private bool _suppressNavigationTabSelectionChanged;
     private bool _suppressSectionActionSelectionChanged;
@@ -251,8 +256,10 @@ public partial class SectionHostControl : UserControl
         if (!shouldShow)
         {
             _currentGearWorkbenchItems = Array.Empty<GearWorkbenchItem>();
+            _currentGearWorkbenchGroups = Array.Empty<GearWorkbenchGroupNode>();
             GearWorkbenchBadgeStrip.Children.Clear();
-            GearWorkbenchList.ItemsSource = null;
+            GearWorkbenchTree.ItemsSource = null;
+            GearWorkbenchCommandsHost.Children.Clear();
             GearWorkbenchDetailText.Text = string.Empty;
             GearWorkbenchBorder.IsVisible = false;
             UpdateSectionRowsHeight();
@@ -270,10 +277,14 @@ public partial class SectionHostControl : UserControl
             GearWorkbenchBadgeStrip.Children.Add(badge);
         }
 
-        GearWorkbenchList.ItemsSource = _currentGearWorkbenchItems;
-        GearWorkbenchList.SelectedIndex = _currentGearWorkbenchItems.Count > 0 ? 0 : -1;
-        GearWorkbenchDetailText.Text = _currentGearWorkbenchItems.FirstOrDefault()?.Detail
-            ?? workbench.EmptyDetail;
+        _currentGearWorkbenchGroups = workbench.Groups;
+        GearWorkbenchCommandsHost.Children.Clear();
+        foreach (SectionQuickActionDisplayItem gearAction in quickActions)
+        {
+            GearWorkbenchCommandsHost.Children.Add(CreateQuickActionButton(gearAction));
+        }
+        GearWorkbenchCommandsHost.IsVisible = quickActions.Count > 0;
+        BindGearWorkbenchTree(workbench);
         GearWorkbenchBorder.IsVisible = true;
         SectionRowsBorder.IsVisible = false;
         UpdateSectionRowsHeight();
@@ -2833,11 +2844,21 @@ public partial class SectionHostControl : UserControl
         return card;
     }
 
-    private void GearWorkbenchList_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void GearWorkbenchTree_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (GearWorkbenchList.SelectedItem is GearWorkbenchItem item)
+        if (_suppressGearTreeSelection)
+        {
+            return;
+        }
+        if (GearWorkbenchTree.SelectedItem is GearWorkbenchGroupNode group)
+        {
+            GearWorkbenchDetailText.Text = group.Detail;
+            _lastGearSelectionKey = group.Key;
+        }
+        else if (GearWorkbenchTree.SelectedItem is GearWorkbenchItem item)
         {
             GearWorkbenchDetailText.Text = item.Detail;
+            _lastGearSelectionKey = FindGearLeafKey(item);
         }
         else if (_currentGearWorkbenchItems.Count > 0)
         {
@@ -2846,6 +2867,73 @@ public partial class SectionHostControl : UserControl
         else
         {
             GearWorkbenchDetailText.Text = "Select an inventory entry to inspect its current loadout details.";
+        }
+    }
+
+    private string FindGearLeafKey(GearWorkbenchItem leaf)
+    {
+        foreach (GearWorkbenchGroupNode group in _currentGearWorkbenchGroups)
+        {
+            if (group.Children.Contains(leaf))
+            {
+                return group.Key + "|" + leaf.Label;
+            }
+        }
+        return leaf.Label;
+    }
+
+    /// <summary>
+    /// T1128: bind the grouped Street Gear tree, expand groups, restore the last
+    /// selection ("group|leaf" key) when still present, else select the first entry
+    /// so the detail pane shows real item detail on first render. Selection events are suppressed while binding
+    /// so a re-render never clobbers the persisted key.
+    /// </summary>
+    private void BindGearWorkbenchTree(GearWorkbenchState workbench)
+    {
+        _suppressGearTreeSelection = true;
+        try
+        {
+            GearWorkbenchTree.ItemsSource = workbench.Groups;
+            foreach (object rootItem in GearWorkbenchTree.ItemsSource ?? Array.Empty<object>())
+            {
+                if (rootItem is TreeViewItem)
+                {
+                    // Containers not yet materialized for direct record ItemsSource.
+                }
+            }
+            GearWorkbenchDetailText.Text = workbench.EmptyDetail;
+            if (workbench.Groups.Count == 0)
+            {
+                return;
+            }
+            GearWorkbenchGroupNode? restoreGroup = null;
+            GearWorkbenchItem? restoreLeaf = null;
+            if (_lastGearSelectionKey is not null)
+            {
+                string[] parts = _lastGearSelectionKey.Split('|', 2);
+                restoreGroup = workbench.Groups.FirstOrDefault(g => g.Key == parts[0]);
+                if (restoreGroup is not null && parts.Length == 2)
+                {
+                    restoreLeaf = restoreGroup.Children.FirstOrDefault(c => c.Label == parts[1]);
+                }
+            }
+            if (restoreGroup is null && workbench.Groups.Count > 0)
+            {
+                restoreGroup = workbench.Groups[0];
+            }
+            if (restoreGroup is null)
+            {
+                return;
+            }
+            // T1128: no persisted selection -> select the first entry so the
+            // detail pane shows real item detail on first render (Chummer5a parity).
+            restoreLeaf ??= restoreGroup.Children.FirstOrDefault();
+            GearWorkbenchTree.SelectedItem = restoreLeaf ?? (object)restoreGroup;
+            GearWorkbenchDetailText.Text = restoreLeaf is not null ? restoreLeaf.Detail : restoreGroup.Detail;
+        }
+        finally
+        {
+            _suppressGearTreeSelection = false;
         }
     }
 
@@ -2886,7 +2974,8 @@ public partial class SectionHostControl : UserControl
             badges.Add((Border)CreateClassicFactCard(new ClassicSheetFactDisplayItem("Action", primaryActionLabel ?? "Inspect"), emphasizeValue: false));
         }
 
-        return new GearWorkbenchState(title, summary, items, badges, emptyDetail);
+        IReadOnlyList<GearWorkbenchGroupNode> groups = BuildStreetGearGroups(normalizedSectionId, root, rows, items);
+        return new GearWorkbenchState(title, summary, items, badges, emptyDetail, groups);
     }
 
     private IReadOnlyList<GearWorkbenchItem> BuildGearWorkbenchItems(JsonObject? root, IReadOnlyList<SectionRowDisplayItem> rows)
@@ -2930,7 +3019,7 @@ public partial class SectionHostControl : UserControl
 
         return rows
             .Where(row => row.Path.Contains("gear", StringComparison.OrdinalIgnoreCase))
-            .Select(static row => new GearWorkbenchItem(row.DisplayPath, row.DisplayValue, $"{row.DisplayPath}{Environment.NewLine}{row.DisplayValue}"))
+            .Select(static row => new GearWorkbenchItem(row.Path, row.DisplayValue, $"{row.DisplayPath}{Environment.NewLine}{row.DisplayValue}"))
             .ToArray();
     }
 
@@ -2988,6 +3077,112 @@ public partial class SectionHostControl : UserControl
                 row.DisplayPath,
                 row.DisplayValue,
                 $"{title}{Environment.NewLine}{row.DisplayPath}: {row.DisplayValue}"));
+        }
+    }
+
+    /// <summary>
+    /// T1128 Street Gear grouping (Chummer5a tabStreetGear parity): bucket the
+    /// runner's loadout into Weapons/Armor/Cyberware/Gear/Vehicles plus Other
+    /// (row-fallback entries). Groups only appear when they hold entries; each
+    /// group node exposes a scope summary/detail line for selection.
+    /// </summary>
+    private static IReadOnlyList<GearWorkbenchGroupNode> BuildStreetGearGroups(
+        string? normalizedSectionId,
+        JsonObject? root,
+        IReadOnlyList<SectionRowDisplayItem> rows,
+        IReadOnlyList<GearWorkbenchItem> fallbackItems)
+    {
+        List<GearWorkbenchGroupNode> groups = [];
+        AppendStreetGearGroup(groups, root, rows, "weapons", "Weapons", "weapon");
+        AppendStreetGearGroup(groups, root, rows, "armors", "Armor", "armor");
+        AppendStreetGearGroup(groups, root, rows, "cyberwares", "Cyberware", "cyberware");
+        AppendStreetGearGroup(groups, root, rows, "gear", "Gear", "gear");
+        AppendStreetGearGroup(groups, root, rows, "vehicles", "Vehicles", "vehicle");
+
+        var coveredPrefixes = new[] { "weapons", "armors", "cyberwares", "gear", "vehicles" };
+        List<GearWorkbenchItem> otherItems = rows
+            .Where(row => !coveredPrefixes.Any(p => row.Path.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+            .Select(static row => new GearWorkbenchItem(row.Path, row.DisplayValue, $"{row.DisplayPath}{Environment.NewLine}{row.DisplayValue}"))
+            .ToList();
+        if (groups.Count == 0 && otherItems.Count == 0 && fallbackItems.Count > 0)
+        {
+            otherItems.AddRange(fallbackItems);
+        }
+        if (otherItems.Count > 0)
+        {
+            groups.Add(new GearWorkbenchGroupNode(
+                "other",
+                "Other",
+                $"{otherItems.Count} additional entries",
+                $"Other entries ({otherItems.Count}) not covered by the primary Street Gear groups.",
+                otherItems));
+        }
+        return groups;
+    }
+
+    private static void AppendStreetGearGroup(
+        List<GearWorkbenchGroupNode> groups,
+        JsonObject? root,
+        IReadOnlyList<SectionRowDisplayItem> rows,
+        string propertyName,
+        string title,
+        string key)
+    {
+        JsonArray? array = ReadArray(root, propertyName);
+        List<GearWorkbenchItem> children = [];
+        if (array is not null)
+        {
+            for (int index = 0; index < array.Count; index++)
+            {
+                if (array[index] is not JsonObject entry)
+                {
+                    continue;
+                }
+
+                string? label = ReadScalar(entry, "name");
+                if (string.IsNullOrWhiteSpace(label))
+                {
+                    label = $"{title} {index + 1}";
+                }
+
+                string summary = BuildJoinedSummary(
+                    BuildScalarFact(ReadScalar(entry, "rating"), "Rating"),
+                    BuildScalarFact(ReadScalar(entry, "quantity"), "Qty"),
+                    ReadScalar(entry, "location") ?? string.Empty);
+                string detail = BuildJoinedLines(
+                    BuildDetailLine("Type", title),
+                    BuildDetailLine("Name", label),
+                    BuildDetailLine("Rating", ReadScalar(entry, "rating")),
+                    BuildDetailLine("Quantity", ReadScalar(entry, "quantity")),
+                    BuildDetailLine("Location", ReadScalar(entry, "location")),
+                    BuildDetailLine("Source", ReadScalar(entry, "source")),
+                    BuildDetailLine("Availability", ReadScalar(entry, "availability")));
+                children.Add(new GearWorkbenchItem(label, string.IsNullOrWhiteSpace(summary) ? title : summary, string.IsNullOrWhiteSpace(detail) ? label : detail));
+            }
+        }
+
+        // T1128: positional rows ("<prefix>[n]") are projections of the preview
+        // array — only project them when the array itself is absent/empty so a
+        // preview carrying both never double-binds the same inventory.
+        if (array is null || array.Count == 0)
+        {
+            foreach (SectionRowDisplayItem row in rows.Where(row => row.Path.StartsWith(propertyName, StringComparison.OrdinalIgnoreCase)))
+            {
+                children.Add(new GearWorkbenchItem(
+                    row.DisplayPath,
+                    row.DisplayValue,
+                    $"{title}{Environment.NewLine}{row.DisplayPath}: {row.DisplayValue}"));
+            }
+        }
+
+        if (children.Count > 0)
+        {
+            groups.Add(new GearWorkbenchGroupNode(
+                key,
+                $"{title} ({children.Count})",
+                $"{children.Count} entries in {title.ToLowerInvariant()}.",
+                $"{title}: {children.Count} entr" + (children.Count == 1 ? "y" : "ies") + ". Select an entry for details.",
+                children));
         }
     }
 
@@ -3524,4 +3719,15 @@ internal sealed record GearWorkbenchState(
     string Summary,
     IReadOnlyList<GearWorkbenchItem> Items,
     IReadOnlyList<Border> Badges,
-    string EmptyDetail);
+    string EmptyDetail,
+    IReadOnlyList<GearWorkbenchGroupNode> Groups);
+
+// T1128 Street Gear grouping: TreeView root nodes (Weapons/Armor/Cyberware/
+// Gear/Vehicles/Other); Children bind the hierarchical template. A group node
+// selection shows its scope line; a leaf selection shows the item detail.
+internal sealed record GearWorkbenchGroupNode(
+    string Key,
+    string Label,
+    string Summary,
+    string Detail,
+    IReadOnlyList<GearWorkbenchItem> Children);

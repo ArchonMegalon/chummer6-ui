@@ -5776,12 +5776,16 @@ public sealed class AvaloniaFlagshipUiGateTests
             PumpStandaloneUi();
 
             Border gearWorkbench = FindDescendant<Border>(control, "GearWorkbenchBorder");
-            ListBox gearList = FindDescendant<ListBox>(control, "GearWorkbenchList");
+            TreeView gearTree = FindDescendant<TreeView>(control, "GearWorkbenchTree");
             TextBlock detail = FindDescendant<TextBlock>(control, "GearWorkbenchDetailText");
             Border sectionRows = FindDescendant<Border>(control, "SectionRowsBorder");
 
             Assert.IsTrue(gearWorkbench.IsVisible, "Gear should now render in the native section host instead of the classic compatibility port.");
-            Assert.AreEqual(2, gearList.ItemCount);
+            // T1128 Street Gear grouping: the loadout tree shows the Gear group with
+            // the two preview entries as children; the first entry's detail renders.
+            Assert.IsNotNull(gearTree, "Grouped Street Gear tree must be present.");
+            Assert.IsTrue(((System.Collections.IEnumerable?)gearTree.ItemsSource)!.OfType<object>().Count() == 1,
+                "Preview only carries a 'gear' array so exactly one group binds.");
             StringAssert.Contains(detail.Text ?? string.Empty, "Medkit");
             Assert.IsFalse(sectionRows.IsVisible, "Native gear should not duplicate the same inventory through the generic row list.");
         });
