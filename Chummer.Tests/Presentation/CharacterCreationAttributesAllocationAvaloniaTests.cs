@@ -29,6 +29,15 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
             window.Show();
             FindAttributeControl<Button>(window, CreationAttributesAllocationWindow.PriorityUpAutomationIdPrefix + "BOD")
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var priority = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+            var karma = FindAttributeControl<Slider>(window, "creation-attributes-karma-slider-BOD");
+            Assert.AreEqual(1d, priority.Value);
+            karma.Value = 1;
+            Assert.AreEqual(1d, priority.Value);
+            Assert.AreEqual(0, service.ConfirmCalls);
+            karma.Value = 0;
+            priority.Value = 0;
+            priority.Value = 1;
             var display = FindAttributeControl<TextBlock>(window, CreationAttributesAllocationWindow.ProjectionAutomationIdPrefix + "BOD");
             Assert.Contains("Result 2", display.Text!);
             Assert.Contains("priority cost 1", display.Text!);

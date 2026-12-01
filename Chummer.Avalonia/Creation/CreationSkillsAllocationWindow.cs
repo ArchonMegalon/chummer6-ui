@@ -14,7 +14,7 @@ namespace Chummer.Avalonia.Creation
 {
     /// <summary>
     /// Modal skills-allocation editor for the desktop creation wizard. Presents
-    /// every authoritative skill and skill-group row with rating steppers,
+    /// every authoritative skill and skill-group row with rating sliders,
     /// re-previews through Core on every change
     /// (<see cref="CharacterCreationSkillsInteractionPresenter.Prepare"/>), and
     /// confirms only after an explicit click; the fresh overview is re-captured
@@ -294,7 +294,7 @@ namespace Chummer.Avalonia.Creation
             }
             _skillRatings.TryAdd(row.SourceSkillId, 0);
 
-            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("260,Auto,26,Auto") };
+            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("200,Auto,*,30,Auto"), ColumnSpacing = 5 };
             var name = new TextBlock
             {
                 Text = row.Name + (row.IsNativeLanguage ? " (native language)" : string.Empty),
@@ -304,9 +304,12 @@ namespace Chummer.Avalonia.Creation
             };
             Grid.SetColumn(name, 0);
 
+            var slider = CreationAllocationSlider.Create("creation-skills-slider-" + row.SourceSkillId, row.Name + " rating",
+                maxRating, _skillRatings[row.SourceSkillId], row.IsEnabled);
+            slider.ValueChanged += (_, _) => AdjustSkill(row.SourceSkillId, (int)slider.Value - _skillRatings[row.SourceSkillId], maxRating);
             var down = new Button { Content = "\u2212", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(down, SkillDownAutomationIdPrefix + row.SourceSkillId);
-            down.Click += (_, _) => AdjustSkill(row.SourceSkillId, -1, maxRating);
+            down.Click += (_, _) => slider.Value -= 1;
             Grid.SetColumn(down, 1);
 
             var value = new TextBlock
@@ -316,15 +319,17 @@ namespace Chummer.Avalonia.Creation
                 MinWidth = 24,
                 TextAlignment = TextAlignment.Center,
             };
-            Grid.SetColumn(value, 2);
+            Grid.SetColumn(value, 3);
 
             var up = new Button { Content = "+", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(up, SkillUpAutomationIdPrefix + row.SourceSkillId);
-            up.Click += (_, _) => AdjustSkill(row.SourceSkillId, 1, maxRating);
-            Grid.SetColumn(up, 3);
+            up.Click += (_, _) => slider.Value += 1;
+            Grid.SetColumn(up, 4);
 
             grid.Children.Add(name);
             grid.Children.Add(down);
+            Grid.SetColumn(slider, 2);
+            grid.Children.Add(slider);
             grid.Children.Add(value);
             grid.Children.Add(up);
 
@@ -390,7 +395,7 @@ namespace Chummer.Avalonia.Creation
             }
             _groupRatings.TryAdd(row.GroupId, 0);
 
-            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("260,Auto,26,Auto") };
+            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("200,Auto,*,30,Auto"), ColumnSpacing = 5 };
             var name = new TextBlock
             {
                 Text = row.Name,
@@ -400,9 +405,12 @@ namespace Chummer.Avalonia.Creation
             };
             Grid.SetColumn(name, 0);
 
+            var slider = CreationAllocationSlider.Create("creation-skills-group-slider-" + row.GroupId, row.Name + " rating",
+                maxRating, _groupRatings[row.GroupId], row.IsEnabled);
+            slider.ValueChanged += (_, _) => AdjustGroup(row.GroupId, (int)slider.Value - _groupRatings[row.GroupId], maxRating);
             var down = new Button { Content = "\u2212", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(down, GroupDownAutomationIdPrefix + row.GroupId);
-            down.Click += (_, _) => AdjustGroup(row.GroupId, -1, maxRating);
+            down.Click += (_, _) => slider.Value -= 1;
             Grid.SetColumn(down, 1);
 
             var value = new TextBlock
@@ -412,15 +420,17 @@ namespace Chummer.Avalonia.Creation
                 MinWidth = 24,
                 TextAlignment = TextAlignment.Center,
             };
-            Grid.SetColumn(value, 2);
+            Grid.SetColumn(value, 3);
 
             var up = new Button { Content = "+", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(up, GroupUpAutomationIdPrefix + row.GroupId);
-            up.Click += (_, _) => AdjustGroup(row.GroupId, 1, maxRating);
-            Grid.SetColumn(up, 3);
+            up.Click += (_, _) => slider.Value += 1;
+            Grid.SetColumn(up, 4);
 
             grid.Children.Add(name);
             grid.Children.Add(down);
+            Grid.SetColumn(slider, 2);
+            grid.Children.Add(slider);
             grid.Children.Add(value);
             grid.Children.Add(up);
 

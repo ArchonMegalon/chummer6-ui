@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Chummer.Avalonia.Creation;
 using Chummer.Application.Characters;
 using Chummer.Contracts.Characters;
 using Chummer.Presentation.Overview;
@@ -854,7 +855,10 @@ public partial class Sr6CreationWizardWindow : Window
                 }
                 StoreSkillRating(skillId, value);
             };
-            line.Children.Add(input);
+            var skillTrack = CreationAllocationSlider.WithExactInput(input,
+                $"sr6-skill-{skillId}-slider", skillId + " rating");
+            skillTrack.MinWidth = 210;
+            line.Children.Add(skillTrack);
             if (!option.Available && option.UnavailableReason is { } reason)
             {
                 line.Children.Add(new TextBlock
@@ -1046,10 +1050,19 @@ public partial class Sr6CreationWizardWindow : Window
             Text = "Distribute attribute points and adjustment points. The preview validates limits and the remaining budget on every call.",
         });
 
+        var headings = new Grid { ColumnDefinitions = new ColumnDefinitions("160,*,*"), ColumnSpacing = 8 };
+        var pointsHeading = new TextBlock { Text = "Attribute points" };
+        var adjustmentHeading = new TextBlock { Text = "Adjustment points" };
+        Grid.SetColumn(pointsHeading, 1);
+        Grid.SetColumn(adjustmentHeading, 2);
+        headings.Children.Add(pointsHeading);
+        headings.Children.Add(adjustmentHeading);
+        panel.Children.Add(headings);
+
         var spends = new List<(string AttributeId, NumericUpDown Points, NumericUpDown Adjustment)>();
         foreach (Sr6CreationAttributeOption option in options)
         {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("160,*,*,Auto"), ColumnSpacing = 8 };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("160,*,*"), ColumnSpacing = 8 };
             row.Children.Add(new TextBlock
             {
                 Text = option.AttributeId,
@@ -1088,10 +1101,14 @@ public partial class Sr6CreationWizardWindow : Window
                 _confirmedPreviewDigest = null;
                 UpdateFooterForDirtySelection();
             };
-            Grid.SetColumn(pointsInput, 1);
-            Grid.SetColumn(adjustmentInput, 2);
-            row.Children.Add(pointsInput);
-            row.Children.Add(adjustmentInput);
+            var pointsTrack = CreationAllocationSlider.WithExactInput(pointsInput,
+                $"sr6-attribute-{option.AttributeId}-points-slider", option.AttributeId + " attribute points");
+            var adjustmentTrack = CreationAllocationSlider.WithExactInput(adjustmentInput,
+                $"sr6-attribute-{option.AttributeId}-adjustment-slider", option.AttributeId + " adjustment points");
+            Grid.SetColumn(pointsTrack, 1);
+            Grid.SetColumn(adjustmentTrack, 2);
+            row.Children.Add(pointsTrack);
+            row.Children.Add(adjustmentTrack);
             spends.Add((option.AttributeId, pointsInput, adjustmentInput));
             panel.Children.Add(row);
         }

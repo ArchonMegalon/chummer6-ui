@@ -15,7 +15,7 @@ namespace Chummer.Avalonia.Creation
     /// <summary>
     /// Modal attributes-allocation editor for the desktop creation wizard. Presents
     /// every authoritative attribute row with priority-point and karma-level
-    /// steppers, re-previews through Core on every change
+    /// sliders, re-previews through Core on every change
     /// (<see cref="CharacterCreationAttributesInteractionPresenter.Prepare"/>), and
     /// confirms only after an explicit click bound to the original character,
     /// account and revision. Core owns the resulting ratings and costs.
@@ -143,7 +143,7 @@ namespace Chummer.Avalonia.Creation
         private Control BuildRow(CharacterCreationAttributeProjection row, CharacterCreationAttributesInteractionState state)
         {
             _ = state;
-            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("200,Auto,26,Auto,Auto,26,Auto") };
+            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("96,Auto,*,26,Auto,Auto,*,26,Auto"), ColumnSpacing = 4 };
             var name = new TextBlock
             {
                 Text = row.AttributeId,
@@ -153,9 +153,17 @@ namespace Chummer.Avalonia.Creation
             };
             Grid.SetColumn(name, 0);
 
+            int maxLevels = Math.Max(0, row.Maximum - row.Minimum);
+            var prioritySlider = CreationAllocationSlider.Create("creation-attributes-priority-slider-" + row.AttributeId,
+                row.AttributeId + " priority points", maxLevels, _priority[row.AttributeId], row.IsEnabled);
+            var karmaSlider = CreationAllocationSlider.Create("creation-attributes-karma-slider-" + row.AttributeId,
+                row.AttributeId + " Karma levels", maxLevels, _karma[row.AttributeId], row.IsEnabled);
+            prioritySlider.ValueChanged += (_, _) => Adjust(row, (int)prioritySlider.Value - _priority[row.AttributeId], 0);
+            karmaSlider.ValueChanged += (_, _) => Adjust(row, 0, (int)karmaSlider.Value - _karma[row.AttributeId]);
+
             var priorityDown = new Button { Content = "\u2212", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(priorityDown, PriorityDownAutomationIdPrefix + row.AttributeId);
-            priorityDown.Click += (_, _) => Adjust(row, -1, 0);
+            priorityDown.Click += (_, _) => prioritySlider.Value -= 1;
             Grid.SetColumn(priorityDown, 1);
 
             var priorityValue = new TextBlock
@@ -165,17 +173,17 @@ namespace Chummer.Avalonia.Creation
                 MinWidth = 24,
                 TextAlignment = TextAlignment.Center,
             };
-            Grid.SetColumn(priorityValue, 2);
+            Grid.SetColumn(priorityValue, 3);
 
             var priorityUp = new Button { Content = "+", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(priorityUp, PriorityUpAutomationIdPrefix + row.AttributeId);
-            priorityUp.Click += (_, _) => Adjust(row, 1, 0);
-            Grid.SetColumn(priorityUp, 3);
+            priorityUp.Click += (_, _) => prioritySlider.Value += 1;
+            Grid.SetColumn(priorityUp, 4);
 
             var karmaDown = new Button { Content = "\u2212", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(karmaDown, KarmaDownAutomationIdPrefix + row.AttributeId);
-            karmaDown.Click += (_, _) => Adjust(row, 0, -1);
-            Grid.SetColumn(karmaDown, 4);
+            karmaDown.Click += (_, _) => karmaSlider.Value -= 1;
+            Grid.SetColumn(karmaDown, 5);
 
             var karmaValue = new TextBlock
             {
@@ -184,14 +192,24 @@ namespace Chummer.Avalonia.Creation
                 MinWidth = 24,
                 TextAlignment = TextAlignment.Center,
             };
-            Grid.SetColumn(karmaValue, 5);
+            Grid.SetColumn(karmaValue, 7);
 
             var karmaUp = new Button { Content = "+", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(karmaUp, KarmaUpAutomationIdPrefix + row.AttributeId);
-            karmaUp.Click += (_, _) => Adjust(row, 0, 1);
-            Grid.SetColumn(karmaUp, 6);
+            karmaUp.Click += (_, _) => karmaSlider.Value += 1;
+            Grid.SetColumn(karmaUp, 8);
 
             grid.Children.Add(name);
+            var priorityTrack = new StackPanel();
+            priorityTrack.Children.Add(Caption("Priority points"));
+            priorityTrack.Children.Add(prioritySlider);
+            var karmaTrack = new StackPanel();
+            karmaTrack.Children.Add(Caption("Karma levels"));
+            karmaTrack.Children.Add(karmaSlider);
+            Grid.SetColumn(priorityTrack, 2);
+            Grid.SetColumn(karmaTrack, 6);
+            grid.Children.Add(priorityTrack);
+            grid.Children.Add(karmaTrack);
             grid.Children.Add(priorityDown);
             grid.Children.Add(priorityValue);
             grid.Children.Add(priorityUp);
