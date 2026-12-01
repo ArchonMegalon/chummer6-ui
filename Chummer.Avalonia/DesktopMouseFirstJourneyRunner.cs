@@ -16629,7 +16629,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         CancellationToken ct, Action recordPointerAction)
     {
         const string next = "creation-wizard-continue";
-        const string confirm = "creation-wizard-foundation-confirm";
+        const string confirm = "creation-wizard-journey-confirm";
         string moduleStep = CharacterCreationWizardStepIds.LifeModules;
         string foundation = CharacterCreationWizardStepIds.Foundation;
         var initial = wizard.StateForAutomation() ?? throw new InvalidOperationException("The wizard has no current workspace.");
@@ -16716,11 +16716,12 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         await ChooseAsync(foundation, metatype);
         await ClickOnceAsync(next);
         await ChooseAsync(moduleStep, null);
-        await WaitForAsync(steps, "foundation preview on the original revision", () =>
+        await WaitForAsync(steps, "journey preview confirmable on the original revision", () =>
             Current() is { } state && state.ActiveStepId == moduleStep && state.WorkspaceRevision == revision
-                && wizard.FoundationPreviewConfirmable, ct);
+                && wizard.JourneyPreview is { } journeyPreview && journeyPreview.CanConfirm
+                && journeyPreview.AuthorityBlockers.Count == 0, ct);
         await ClickOnceAsync(confirm);
-        await WaitForAsync(steps, "Core advanced the saved foundation revision",
+        await WaitForAsync(steps, "Core advanced the saved journey revision",
             () => Current() is { } state && state.WorkspaceRevision > revision, ct);
         if (Current()?.ActiveStepId != moduleStep)
             await ClickOnceAsync("creation-wizard-step-" + moduleStep);
