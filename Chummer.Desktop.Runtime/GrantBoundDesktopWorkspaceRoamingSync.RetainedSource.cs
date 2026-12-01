@@ -73,6 +73,9 @@ public sealed partial class GrantBoundDesktopWorkspaceRoamingSync
     private async Task<DesktopWorkspaceRoamingResult> SynchronizeSourceOutboundAsync(
         CharacterWorkspaceId id, CapturedOwnerContext context, CancellationToken ct)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(WorkspaceTransferHttpRetry.TransferBudget);
+        ct = deadline.Token;
         await _sourceOperations.WaitAsync(ct).ConfigureAwait(false);
         NotifySource(context, "Syncing runner and original rules…");
         try { return ReportSource(context, await PublishSourceAsync(id, context, ct).ConfigureAwait(false)); }
@@ -177,6 +180,9 @@ public sealed partial class GrantBoundDesktopWorkspaceRoamingSync
     private async Task<DesktopWorkspaceRoamingResult> SynchronizeSourceInboundAsync(
         RoamingWorkspaceSnapshotDto row, CapturedOwnerContext context, CancellationToken ct)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(WorkspaceTransferHttpRetry.TransferBudget);
+        ct = deadline.Token;
         var id = new CharacterWorkspaceId(row.WorkspaceId);
         await _sourceOperations.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -500,13 +506,23 @@ public sealed partial class GrantBoundDesktopWorkspaceRoamingSync
         try
         {
             if (bytes.Length > 64 * 1024) throw new InvalidDataException("The sync request is too large.");
-            using var request = new HttpRequestMessage(HttpMethod.Post, SourceBase + path)
-                { Content = new ByteArrayContent(bytes) };
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            if (!TryWithOwnerLease(context.Stamp, ct, _ => _httpClient.SendAsync(request,
-                    HttpCompletionOption.ResponseHeadersRead, ct), out Task<HttpResponseMessage> dispatched))
-                throw new InvalidOperationException("The linked account changed before sync.");
-            using var response = await dispatched.ConfigureAwait(false);
+            using var requestDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            requestDeadline.CancelAfter(WorkspaceTransferHttpRetry.RequestBudget);
+            ct = requestDeadline.Token;
+            using var response = await WorkspaceTransferHttpRetry.SendAsync(async token =>
+            {
+                RequireSourceContext(context);
+                using var request = new HttpRequestMessage(HttpMethod.Post, SourceBase + path)
+                    { Content = new ByteArrayContent(bytes) };
+                request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+                if (!TryWithOwnerLease(context.Stamp, token, _ => _httpClient.SendAsync(request,
+                        HttpCompletionOption.ResponseHeadersRead, token), out Task<HttpResponseMessage> dispatched))
+                    throw new InvalidOperationException("The linked account changed before sync.");
+                var received = await dispatched.ConfigureAwait(false);
+                try { RequireSourceContext(context); return received; }
+                catch { received.Dispose(); throw; }
+            }, ct, _ => NotifySource(context,
+                "The Hub is busy. Sync is waiting and will continue automatically. Your local runner is saved.")).ConfigureAwait(false);
             using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var buffer = new MemoryStream();
             byte[] block = new byte[8192];
