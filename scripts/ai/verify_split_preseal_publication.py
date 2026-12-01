@@ -692,6 +692,14 @@ ALLOCATION_SLIDERS_BLOBS = {
     "Chummer.Tests/Presentation/Sr6CreationWizardWindowTests.cs": "7fefd72b31a370928dccbec06021a733adea9657",
 }
 
+LINKED_TRANSFER_BASE = "88abe6f464fc9cc96bcd21139110518dee747a87"
+LINKED_TRANSFER_BLOBS = {
+    "Chummer.Desktop.Runtime/DesktopWorkspaceOriginBridge.cs": "0da8039bc51b42e20bbdcfb9bf0d08bb38f0dbfc",
+    "Chummer.Desktop.Runtime/GrantBoundDesktopWorkspaceRoamingSync.RetainedSource.cs": "f6fa3a46f6dcf787ee5c7e4c9bacd1a006fa514b",
+    "Chummer.Presentation/WorkspaceTransferHttpRetry.cs": "e83786bc03e75f96673101a75f0a95b453918650",
+    "Chummer.Tests/WorkspaceTransferHttpRetryTests.cs": "d0a48426ec17e8b265f5c46dede517a313500cd5",
+}
+
 ROAMING_REVIEW_BASE = "132db6a81a5151b7b6e78b5895de9964560426eb"
 ROAMING_REVIEW_BLOBS = {
     "Chummer.Desktop.Runtime.Tests/GrantBoundRoamingSyncLedgerTests.cs": "fd2d8358382736f4178d23ea7ed585d9050f3931",
@@ -931,6 +939,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 WINDOWS_INTEGRATION_BASE: WINDOWS_INTEGRATION_BLOBS,
                 WINDOWS_EXPORT_BASE: WINDOWS_EXPORT_BLOBS,
                 ROAMING_REVIEW_BASE: ROAMING_REVIEW_BLOBS,
+                LINKED_TRANSFER_BASE: LINKED_TRANSFER_BLOBS,
                 ALLOCATION_SLIDERS_BASE: ALLOCATION_SLIDERS_BLOBS,
                 LIFE_METHOD_BASE: LIFE_METHOD_BLOBS,
             }.get(base, {})

@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using Chummer.Presentation;
 using System.Text.Json;
 using Chummer.Application.Owners;
 using Chummer.Contracts.Workspaces;
@@ -68,10 +69,19 @@ public static class DesktopWorkspaceOriginBridge
         {
             if (action is not ("begin" or "prove" or "recover" or "snapshot")) throw new InvalidDataException();
             Check();
-            using var message = new HttpRequestMessage(HttpMethod.Post, "api/v1/install-linking/origins/" + action)
-            { Content = JsonContent.Create(new { installationId = InstallationId, request, proof, accessToken = _grant.AccessToken },
-                options: WorkspaceOriginProtocol.Json) };
-            using var response = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(WorkspaceTransferHttpRetry.RequestBudget);
+            ct = deadline.Token;
+            using var response = await WorkspaceTransferHttpRetry.SendAsync(async token =>
+            {
+                Check(); token.ThrowIfCancellationRequested();
+                using var message = new HttpRequestMessage(HttpMethod.Post, "api/v1/install-linking/origins/" + action)
+                { Content = JsonContent.Create(new { installationId = InstallationId, request, proof, accessToken = _grant.AccessToken },
+                    options: WorkspaceOriginProtocol.Json) };
+                var received = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token);
+                try { Check(); return received; }
+                catch { received.Dispose(); throw; }
+            }, ct);
             Check();
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > WorkspaceOriginProtocol.MaximumWireBytes)
                 throw new IOException("origin-authority-refused; reconcile original operation");
