@@ -36,12 +36,16 @@ public sealed class CreationLifestyleDeleteParityTests
 
         XDocument document = XDocument.Parse(updated);
         XElement root = document.Root!;
-        Assert.AreEqual(
+        // MSTest 4.x: the generic Assert.AreEqual<T> compares with
+        // EqualityComparer<T>.Default, which is reference equality for arrays
+        // (v4 breaking change). Element-wise checks go through CollectionAssert,
+        // which also prints the actual element contents on mismatch.
+        CollectionAssert.AreEqual(
             new[] { KeepId.ToString("D") },
             root.Element("lifestyles")!.Elements("lifestyle")
                 .Select(item => item.Element("guid")!.Value)
                 .ToArray());
-        Assert.AreEqual(
+        CollectionAssert.AreEqual(
             new[] { "keep-quality", "keep-custom" },
             root.Element("improvements")!.Elements("improvement")
                 .Select(item => item.Element("marker")!.Value)
@@ -62,7 +66,7 @@ public sealed class CreationLifestyleDeleteParityTests
             8);
         CharacterCreationLifestyleDeleteState selected = editor.Lifestyles[0];
 
-        Assert.ThrowsException<InvalidOperationException>(() =>
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
             WorkspaceXmlMutationCatalog.ApplyCreationLifestyleDelete(
                 creationXml,
                 new CreationLifestyleDeleteRequest(
@@ -71,7 +75,7 @@ public sealed class CreationLifestyleDeleteParityTests
                     selected.Identity,
                     selected.Revision,
                     Confirmed: false)));
-        Assert.ThrowsException<InvalidOperationException>(() =>
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
             WorkspaceXmlMutationCatalog.ApplyCreationLifestyleDelete(
                 creationXml,
                 new CreationLifestyleDeleteRequest(
@@ -87,7 +91,7 @@ public sealed class CreationLifestyleDeleteParityTests
             editor.WorkspaceId,
             9);
         Assert.IsFalse(career.Lifestyles[0].CanDelete);
-        Assert.ThrowsException<InvalidOperationException>(() =>
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
             WorkspaceXmlMutationCatalog.ApplyCreationLifestyleDelete(
                 careerXml,
                 new CreationLifestyleDeleteRequest(
@@ -105,7 +109,7 @@ public sealed class CreationLifestyleDeleteParityTests
             KeepId.ToString("D"),
             TargetId.ToString("D"),
             StringComparison.Ordinal);
-        Assert.ThrowsException<InvalidOperationException>(() =>
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
             CreationLifestyleDeleteEditorProjector.Project(
                 duplicate,
                 new CharacterWorkspaceId(WorkspaceGuid.ToString("D")),
@@ -115,7 +119,7 @@ public sealed class CreationLifestyleDeleteParityTests
             "<improvementsource>Quality</improvementsource><sourcename>",
             "<improvementsource>Quality</improvementsource><improvementsource>Quality</improvementsource><sourcename>",
             StringComparison.Ordinal);
-        Assert.ThrowsException<InvalidOperationException>(() =>
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
             CreationLifestyleDeleteEditorProjector.Project(
                 malformed,
                 new CharacterWorkspaceId(WorkspaceGuid.ToString("D")),
@@ -125,7 +129,7 @@ public sealed class CreationLifestyleDeleteParityTests
             "<improvementttype>Attribute</improvementttype><improvedname>BOD</improvedname>",
             "<improvementttype>Gear</improvementttype><improvedname>granted-gear</improvedname>",
             StringComparison.Ordinal);
-        InvalidOperationException error = Assert.ThrowsException<InvalidOperationException>(() =>
+        InvalidOperationException error = Assert.ThrowsExactly<InvalidOperationException>(() =>
             CreationLifestyleDeleteEditorProjector.Project(
                 persistedCascade,
                 new CharacterWorkspaceId(WorkspaceGuid.ToString("D")),
@@ -150,8 +154,8 @@ public sealed class CreationLifestyleDeleteParityTests
                 </lifestyle>
               </lifestyles>
               <improvements>
-                <improvement><improvementsource>Quality</improvementsource><sourcename>{TargetQualityId:D}</sourcename><marker>remove-exact</marker></improvement>
-                <improvement><improvementsource>Quality</improvementsource><sourcename>{TargetQualityId:D} selected value</sourcename><marker>remove-legacy-prefix</marker></improvement>
+                <improvement><improvementsource>Quality</improvementsource><sourcename>{TargetQualityId:D}</sourcename><improvementttype>Attribute</improvementttype><improvedname>BOD</improvedname><marker>remove-exact</marker></improvement>
+                <improvement><improvementsource>Quality</improvementsource><sourcename>{TargetQualityId:D} selected value</sourcename><improvementttype>Attribute</improvementttype><improvedname>BOD</improvedname><marker>remove-legacy-prefix</marker></improvement>
                 <improvement><improvementsource>Quality</improvementsource><sourcename>29999999-9999-9999-9999-999999999999</sourcename><marker>keep-quality</marker></improvement>
                 <improvement><improvementsource>Custom</improvementsource><sourcename>{TargetQualityId:D}</sourcename><marker>keep-custom</marker></improvement>
               </improvements>
