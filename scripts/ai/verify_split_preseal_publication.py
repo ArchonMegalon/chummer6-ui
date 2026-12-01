@@ -681,6 +681,17 @@ LIFE_METHOD_BLOBS = {
     "Chummer.Tests/Presentation/DesktopMouseFirstJourneyRuntimeTests.cs": "17e8b10ea6ca337fc05bcfb9e7111990f9ffbac6",
 }
 
+ALLOCATION_SLIDERS_BASE = "3daff73c46b8fe1816cc61cdbaa2bce1263f2ba1"
+ALLOCATION_SLIDERS_BLOBS = {
+    "Chummer.Avalonia/Controls/Sr6CreationWizardWindow.axaml.cs": "5e28750d324ad39f604922525347f2462931be9d",
+    "Chummer.Avalonia/Creation/CreationAllocationSlider.cs": "c9bd488b04f790f9e79a055c2f28ea085d36f909",
+    "Chummer.Avalonia/Creation/CreationAttributesAllocationWindow.cs": "e7d49cd366fec1927d06ed74414a1a3021dcdac7",
+    "Chummer.Avalonia/Creation/CreationSkillsAllocationWindow.cs": "94e559d0f644b701902497f341d14c2838ce7185",
+    "Chummer.Tests/Presentation/CharacterCreationAttributesAllocationAvaloniaTests.cs": "3534ea996e4ba2a4915e17dbbb39f0fc0ee05478",
+    "Chummer.Tests/Presentation/CharacterCreationSkillsAllocationAvaloniaTests.cs": "3ed66188a9adf97ca2bdc6e095416279c760b6c1",
+    "Chummer.Tests/Presentation/Sr6CreationWizardWindowTests.cs": "7fefd72b31a370928dccbec06021a733adea9657",
+}
+
 ROAMING_REVIEW_BASE = "132db6a81a5151b7b6e78b5895de9964560426eb"
 ROAMING_REVIEW_BLOBS = {
     "Chummer.Desktop.Runtime.Tests/GrantBoundRoamingSyncLedgerTests.cs": "fd2d8358382736f4178d23ea7ed585d9050f3931",
@@ -920,6 +931,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 WINDOWS_INTEGRATION_BASE: WINDOWS_INTEGRATION_BLOBS,
                 WINDOWS_EXPORT_BASE: WINDOWS_EXPORT_BLOBS,
                 ROAMING_REVIEW_BASE: ROAMING_REVIEW_BLOBS,
+                ALLOCATION_SLIDERS_BASE: ALLOCATION_SLIDERS_BLOBS,
                 LIFE_METHOD_BASE: LIFE_METHOD_BLOBS,
             }.get(base, {})
             if (relative not in reviewed_sources

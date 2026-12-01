@@ -56,11 +56,17 @@ public sealed class Sr6CreationWizardWindowTests
             lists[1].SelectedItem = "mundane";
             Click(window, "NextButton");
             var points = window.GetVisualDescendants().OfType<NumericUpDown>().ToArray();
-            points[0].Value = 2;
+            var tracks = window.GetVisualDescendants().OfType<Slider>().ToDictionary(
+                slider => global::Avalonia.Automation.AutomationProperties.GetAutomationId(slider)!);
+            tracks["sr6-attribute-Body-points-slider"].Value = 2;
+            tracks["sr6-attribute-Body-adjustment-slider"].Value = 1;
+            Assert.AreEqual(2m, points[0].Value);
+            Assert.AreEqual(1m, points[1].Value);
             Click(window, "NextButton");
             Assert.AreEqual(1, presenter.Prepares);
             Assert.AreEqual("Human", presenter.LastSelection!.MetatypeId);
             Assert.AreEqual(2, presenter.LastSelection.Attributes!.Allocations[0].AttributePoints);
+            Assert.AreEqual(1, presenter.LastSelection.Attributes.Allocations[0].AdjustmentPoints);
             Click(window, "BackButton");
             Assert.IsTrue(window.FindControl<Button>("NextButton")!.IsEnabled);
             Assert.AreEqual(2m, window.GetVisualDescendants().OfType<NumericUpDown>().First().Value);
@@ -659,7 +665,10 @@ public sealed class Sr6CreationWizardWindowTests
                 global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Astral-rating");
             Assert.AreEqual(0m, astral.Value, "no saved rating stays zero");
             // Editing a rating lands in the in-window draft and survives a re-render.
-            astral.Value = 3;
+            var astralSlider = window.GetVisualDescendants().OfType<Slider>().Single(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Astral-slider");
+            astralSlider.Value = 3;
+            Assert.AreEqual(3m, astral.Value);
             const System.Reflection.BindingFlags Priv = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             var stateObj = typeof(Sr6CreationWizardWindow).GetField("_state", Priv)!.GetValue(window)!;
             var foundationObj = stateObj.GetType().GetProperty("Foundation")!.GetValue(stateObj)!;
@@ -722,7 +731,10 @@ public sealed class Sr6CreationWizardWindowTests
             // A rating change rewrites the draft and must void the held ack.
             var athletics = window.GetVisualDescendants().OfType<NumericUpDown>().First(c =>
                 global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Athletics-rating");
-            athletics.Value = 4;
+            var slider = window.GetVisualDescendants().OfType<Slider>().Single(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Athletics-slider");
+            slider.Value = 4;
+            Assert.AreEqual(4m, athletics.Value);
             Assert.IsFalse(window.FindControl<Button>("FinishButton")!.IsEnabled,
                 "a skill edit voids the earlier acknowledgement (finish needs a fresh ack)");
         });

@@ -30,6 +30,11 @@ public sealed partial class CharacterCreationSkillsInteractionPresenterTests
             window.Show();
             FindSkillControl<Button>(window, CreationSkillsAllocationWindow.SkillUpAutomationIdPrefix + "pistols")
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var slider = FindSkillControl<Slider>(window, "creation-skills-slider-pistols");
+            Assert.AreEqual(1d, slider.Value);
+            slider.Value = 2;
+            Assert.Contains("Result 2", FindSkillControl<TextBlock>(window, "creation-skills-projection-pistols").Text!);
+            slider.Value = 1;
             var display = FindSkillControl<TextBlock>(window, "creation-skills-projection-pistols");
             Assert.Contains("Result 1", display.Text!);
             Assert.Contains("point cost 1", display.Text!);
