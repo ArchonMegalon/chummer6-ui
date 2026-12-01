@@ -860,22 +860,43 @@ public sealed class LifeModuleFoundationJourneyTests
                         true, id != step, false, id == step, [], [], [], []);
                 wizard.SetState(new(workspace, revision, "snapshot", step, [Row(foundation), Row(modules)],
                     [], choices, [], [], step == foundation, false, false, false, new(false, null), ghost,
-                    JourneyStep: advanced ? new(2, "formative-years", "Formative Years", false, false) : null));
+                    JourneyStep: advanced ? new(2, "formative-years", "Formative Years", false, false)
+                        : step == modules ? new(1, "nationality", "Nationality", false, false) : null));
             }
 
             wizard.ContinueRequested += (_, _) => { actions.Add("Next"); Bind(modules, 3); };
             wizard.FoundationOptionClickRequested += (_, request) =>
+                actions.Add(request.Option.VersionId ?? request.Option.OptionId);
+            wizard.JourneyOptionClickRequested += (_, request) =>
             {
                 actions.Add(request.Option.VersionId ?? request.Option.OptionId);
                 if (request.Option != legal) return;
                 CharacterCreationBudgetState budget = new("life-modules", "Karma", 20m, 0m, 20m, true, [], "karma");
-                var prepared = new CharacterCreationFoundationPreparedPreview("snapshot", null!, "Human", null!,
-                    null, null, [], new Dictionary<string, string>(), budget, new("life-modules", 0m, "karma"),
-                    budget, [], [], true, true, true, false, "preview");
-                wizard.SetFoundationPrepareResult(new("success", null, prepared, []));
+                var selection = new Chummer.Contracts.Characters.CharacterCreationFoundationSelection(
+                    "nationality-id", "enabled-version");
+                var preparedPreview = new Chummer.Presentation.Overview.CharacterCreationLifeModulePreparedPreview(
+                    "sha256:" + new string('f', 64),
+                    null!,
+                    1,
+                    "nationality",
+                    selection,
+                    new Chummer.Contracts.Characters.CharacterCreationLifeModuleDraftEntry(
+                        1, "nationality-id", selection, 7m,
+                        Array.Empty<Chummer.Contracts.LifeModules.LifeModuleRequirementProjectionDto>(),
+                        Array.Empty<Chummer.Contracts.LifeModules.LifeModuleEffectProjectionDto>(),
+                        new Dictionary<string, string>(), Array.Empty<string>(), "Story"),
+                    budget,
+                    budget,
+                    Array.Empty<string>(),
+                    true,
+                    true,
+                    "preview");
+                wizard.SetJourneyPrepareResult(
+                    new Chummer.Presentation.Overview.CharacterCreationLifeModuleJourneyInteractionPrepareResult(
+                        "success", null, preparedPreview, Array.Empty<string>()));
             };
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            wizard.FoundationConfirmRequested += (_, request) =>
+            wizard.JourneyConfirmRequested += (_, request) =>
             {
                 actions.Add(request.PreviewDigest);
                 Bind(modules, advanceRevision ? 4 : 3, advanced: true);
