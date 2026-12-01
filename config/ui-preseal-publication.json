@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "f102e4f9800150c2dc5d4ee903cd7d9a17326f25",
-  "baseTree": "b67be3b9f58144785576c4d469c055cdb72e1e86",
+  "baseCommit": "88abe6f464fc9cc96bcd21139110518dee747a87",
+  "baseTree": "f2f0d3de9d5ec673b7ed9857b7eef11da012698a",
   "canonicalSealedLocks": [
     {
       "blob": "8a6c20e2575b01caab60fdea5f1937e3e1d6a9f6",
@@ -44,20 +44,41 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "7d28882cc04ea823617f3e32a69b55103c7aaf45",
-      "path": "Chummer.Avalonia/DesktopMouseFirstJourneyRunner.cs",
-      "sha256": "d0341c6bec9688e660974a660fef67c96581eb494d89940476ddd8531a2efc08",
-      "sizeBytes": 1081116,
+      "blob": "0da8039bc51b42e20bbdcfb9bf0d08bb38f0dbfc",
+      "path": "Chummer.Desktop.Runtime/DesktopWorkspaceOriginBridge.cs",
+      "sha256": "113f3f19f3a9f4e83574fdc7eaf8c5320cd1de224cd69d3d3129744858f39c7d",
+      "sizeBytes": 6084,
       "status": "M"
     },
     {
-      "blob": "1e77816d246b9f54064b9eced43c86684512efbe",
-      "path": "Chummer.Tests/Presentation/CharacterCreationAiFinishGateAvaloniaTests.cs",
-      "sha256": "151dbbde8f571520ac0fe643de75befa6fc7aef191426de41a370050fdb945bb",
-      "sizeBytes": 43974,
+      "blob": "f6fa3a46f6dcf787ee5c7e4c9bacd1a006fa514b",
+      "path": "Chummer.Desktop.Runtime/GrantBoundDesktopWorkspaceRoamingSync.RetainedSource.cs",
+      "sha256": "3900a25e375dfd18e2ffd268d95fc314625956d6ecf57ce4be64df15441a7846",
+      "sizeBytes": 38597,
+      "status": "M"
+    },
+    {
+      "blob": "e83786bc03e75f96673101a75f0a95b453918650",
+      "path": "Chummer.Presentation/WorkspaceTransferHttpRetry.cs",
+      "sha256": "8c04c7ac4db69d82cc13ce0db3f27066486bffb94b17d64c58f977ae0384f5f4",
+      "sizeBytes": 2918,
+      "status": "A"
+    },
+    {
+      "blob": "d0a48426ec17e8b265f5c46dede517a313500cd5",
+      "path": "Chummer.Tests/WorkspaceTransferHttpRetryTests.cs",
+      "sha256": "b7815b8014131fc979277b85cad7b18ec62358f51726ef278f1323afc78f8f42",
+      "sizeBytes": 2302,
+      "status": "A"
+    },
+    {
+      "blob": "ffb51b13cc32ddfce8364904c1c9ca174f16ccc8",
+      "path": "scripts/ai/verify_split_preseal_publication.py",
+      "sha256": "2151a32b4547273056058d9e6b55e5a1505ca843d0f9f3b150f8d933be4499b4",
+      "sizeBytes": 86303,
       "status": "M"
     }
   ],
-  "recipeTree": "f4ed6d62df011a0923ae7502271175cc1402d793",
+  "recipeTree": "ea4587685fe330f32960a2b363ca1cfad3dd5524",
   "releaseClaim": false
 }
