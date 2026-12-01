@@ -144,12 +144,20 @@ public partial class SectionHostControl : UserControl
             : nextActions;
     }
 
+    // WIN-012 gen2: remembers the last dismissed notice text so re-renders of the SAME
+    // notice stay dismissed; a different notice text shows again.
+    private string? _dismissedNoticeText;
+
     public void SetNotice(string notice)
     {
         string normalizedNotice = notice?.Trim() ?? string.Empty;
+        string displayNotice = normalizedNotice.StartsWith("Notice:", StringComparison.OrdinalIgnoreCase)
+            ? normalizedNotice["Notice:".Length..].TrimStart()
+            : normalizedNotice;
         bool hideNotice = string.IsNullOrWhiteSpace(normalizedNotice)
             || string.Equals(normalizedNotice, "Ready.", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalizedNotice, "Notice: Ready.", StringComparison.OrdinalIgnoreCase);
+            || string.Equals(normalizedNotice, "Notice: Ready.", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(displayNotice, _dismissedNoticeText, StringComparison.Ordinal);
         if (hideNotice)
         {
             NoticeText.Text = string.Empty;
@@ -157,10 +165,14 @@ public partial class SectionHostControl : UserControl
             return;
         }
 
-        NoticeText.Text = normalizedNotice.StartsWith("Notice:", StringComparison.OrdinalIgnoreCase)
-            ? normalizedNotice["Notice:".Length..].TrimStart()
-            : normalizedNotice;
+        NoticeText.Text = displayNotice;
         NoticeBorder.IsVisible = true;
+    }
+
+    private void NoticeDismissButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        _dismissedNoticeText = NoticeText.Text;
+        NoticeBorder.IsVisible = false;
     }
 
     public void SetSectionPreview(string? sectionId, string previewJson, IEnumerable<SectionRowDisplayItem> rows)
