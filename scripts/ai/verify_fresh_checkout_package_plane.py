@@ -48,13 +48,13 @@ SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
 )
 SEALED_NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "fb2b5b077420f3fbf6704e4997d6011dcb435d8f",
+        "blob": "d0592081cca7ce8387f7d999e919ab8e95d2cbd4",
         "commit": "043d7c6682d992750e4311c77972eadfa41b1c0c",
         "path": "config/package-plane.lock.json",
         "fixturePath": SEALED_NEXT_AUTHORITY_ORACLE_PATH,
-        "rawSha256": "33934ba4083fd67376a46d51bf61e085bed562c642ed8fc8f0d1913e04ab0c09",
+        "rawSha256": "c974222bf9ec98409ded86825ca1fb6b12110242b5838ac13f9bd87f8fe4a51a",
         "rawSizeBytes": 75088,
-        "semanticCanonicalSha256": "33934ba4083fd67376a46d51bf61e085bed562c642ed8fc8f0d1913e04ab0c09",
+        "semanticCanonicalSha256": "c974222bf9ec98409ded86825ca1fb6b12110242b5838ac13f9bd87f8fe4a51a",
         "semanticCanonicalSizeBytes": 75088,
         "tree": "50e4b3ee253ab800283f41532866712a16bd8441"
     },

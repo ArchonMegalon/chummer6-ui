@@ -68,41 +68,31 @@ public partial class RunnerSummaryPaneControl : UserControl
 
     private static Control CreateFactRow(string label, string value, bool emphasized)
     {
+        // WIN-012 gen2 (150% polish): the value sits in the flexible '*' column so long
+        // values (e.g. Concept) wrap inside the row instead of clipping horizontally;
+        // rows grow vertically and groups no longer inherit a tall gap before them.
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         var labelBlock = new TextBlock
         {
             Text = label,
             Classes = { "shell-caption" },
-            VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center,
+            VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Top,
             Margin = new global::Avalonia.Thickness(0, 0, 8, 0),
         };
         Grid.SetColumn(labelBlock, 0);
         grid.Children.Add(labelBlock);
 
-        if (emphasized)
-        {
-            var valueBlock = new TextBlock
-            {
-                Text = value,
-                FontWeight = FontWeight.SemiBold,
-                VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center,
-                TextAlignment = TextAlignment.Right,
-                Margin = new global::Avalonia.Thickness(0, 0, 0, 0),
-            };
-            Grid.SetColumn(valueBlock, 2);
-            grid.Children.Add(valueBlock);
-            return grid;
-        }
-
-        var valueText = new TextBlock
+        var valueBlock = new TextBlock
         {
             Text = value,
-            VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center,
+            FontWeight = emphasized ? FontWeight.SemiBold : FontWeight.Normal,
+            VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Top,
             TextAlignment = TextAlignment.Right,
+            TextWrapping = TextWrapping.Wrap,
             Margin = new global::Avalonia.Thickness(0, 0, 0, 0),
         };
-        Grid.SetColumn(valueText, 2);
-        grid.Children.Add(valueText);
+        Grid.SetColumn(valueBlock, 1);
+        grid.Children.Add(valueBlock);
         return grid;
     }
 }

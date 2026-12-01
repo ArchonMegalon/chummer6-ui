@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Chummer.Avalonia.Controls"
              x:Class="Chummer.Avalonia.Controls.SectionHostControl">
-  <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="0">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="0">
     <Border Grid.Row="0"
             x:Name="LoadedRunnerTabStripBorder"
             Classes="shell-panel subtle"
@@ -35,27 +35,38 @@
       </TabStrip>
     </Border>
 
-    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-      <Border Padding="0">
-      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="1">
-        <Border x:Name="NoticeBorder"
-                Classes="shell-panel subtle"
-                Padding="2,1"
-                IsVisible="False"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Top"
-                Margin="6,6,6,0"
-                MaxWidth="420"
-                ZIndex="10"
-                IsHitTestVisible="False">
-      <TextBlock x:Name="NoticeText"
-                 Classes="shell-caption"
-                 Text=""
-                 TextWrapping="Wrap"
-                 MaxLines="2"
-                 TextTrimming="CharacterEllipsis" />
+    <!-- WIN-012 gen2: notice owns its own row (push-down) so it can never overlay the
+         career rewards strip or the import notice; dismissible via the inline button. -->
+    <Border Grid.Row="2"
+            x:Name="NoticeBorder"
+            Classes="shell-panel subtle"
+            Padding="4,2"
+            Margin="4,2,4,0"
+            IsVisible="False"
+            IsHitTestVisible="True">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <TextBlock x:Name="NoticeText"
+                   Classes="shell-caption"
+                   Text=""
+                   TextWrapping="Wrap"
+                   MaxLines="4"
+                   VerticalAlignment="Center" />
+        <Button x:Name="NoticeDismissButton"
+                Grid.Column="1"
+                Classes="shell-action quiet"
+                Content="Dismiss"
+                MinWidth="64"
+                MinHeight="22"
+                Padding="6,1"
+                VerticalAlignment="Center"
+                Click="NoticeDismissButton_OnClick"
+                AutomationProperties.AutomationId="notice-dismiss" />
+      </Grid>
     </Border>
 
+    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+      <Border Padding="0">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="1">
         <StackPanel Grid.Row="0" Spacing="0">
         <Border x:Name="SectionContextBorder"
                 Classes="shell-panel subtle"
@@ -249,7 +260,7 @@
       </Border>
     </ScrollViewer>
 
-    <Border Grid.Row="3" x:Name="RawXmlImportBorder" Classes="shell-panel subtle" Padding="3" IsVisible="False">
+    <Border Grid.Row="4" x:Name="RawXmlImportBorder" Classes="shell-panel subtle" Padding="3" IsVisible="False">
       <Expander Header="Raw XML Import" IsExpanded="False">
         <StackPanel Spacing="2" Margin="0,4,0,0">
           <TextBox x:Name="XmlInputBox"
