@@ -292,7 +292,50 @@ public sealed class CharacterCreationManualWorkflowSourceTests
         => DesktopRepoRootLocator.ResolveChummerPresentationRepoRootOrFallback(
             AppContext.BaseDirectory,
             Directory.GetCurrentDirectory());
+
+
+    [TestMethod]
+    public void Parameterless_main_window_composition_resolves_the_life_module_journey_presenter()
+    {
+        string root = ResolveRoot();
+        string main = File.ReadAllText(Path.Combine(root, "Chummer.Avalonia", "MainWindow.axaml.cs"));
+
+        // Gen19 item-2 native root cause: the parameterless (DI) MainWindow entry
+        // point chained every creation interaction presenter EXCEPT the life-module
+        // journey presenter, so the field stayed null and each life-module option
+        // press was silently dropped (no prepare, no preview, no confirm) while the
+        // wizard sat on the life-modules step. Pin the full chain.
+        Assert.Contains(
+            "ResolveService<ICharacterCreationLifeModuleJourneyInteractionPresenter>()",
+            main,
+            StringComparison.Ordinal);
+        int resolveIndex = main.IndexOf(
+            "ResolveService<ICharacterCreationLifeModuleJourneyInteractionPresenter>()",
+            StringComparison.Ordinal);
+        int sr6ResolveIndex = main.IndexOf(
+            "ResolveService<ISr6CreationFoundationInteractionPresenter>()",
+            StringComparison.Ordinal);
+        Assert.IsTrue(sr6ResolveIndex >= 0, "SR6 foundation presenter resolve missing");
+        Assert.IsTrue(resolveIndex > sr6ResolveIndex,
+            "the life-module journey presenter must be resolved AFTER the SR6 foundation presenter in the parameterless MainWindow chain");
+        // The resolves must be part of the parameterless ctor base-call chain,
+        // not stray strings elsewhere in the file.
+        int ctorIndex = main.IndexOf("public MainWindow()", StringComparison.Ordinal);
+        Assert.IsTrue(ctorIndex >= 0, "parameterless MainWindow ctor not found");
+        Assert.IsTrue(resolveIndex > ctorIndex && sr6ResolveIndex > ctorIndex,
+            "the journey presenter resolve must live in the parameterless MainWindow ctor chain");
+        // The full ctor must accept and assign it (wiring reaches the field).
+        Assert.Contains(
+            "ICharacterCreationLifeModuleJourneyInteractionPresenter? creationLifeModuleJourneyInteractionPresenter = null)",
+            main,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "_creationLifeModuleJourneyInteractionPresenter = creationLifeModuleJourneyInteractionPresenter;",
+            main,
+            StringComparison.Ordinal);
+    }
 }
+
 
 // Exercise the production controls, including the values sent to Core. These
 // headless interactions supplement wiring checks; they are not native Windows evidence.

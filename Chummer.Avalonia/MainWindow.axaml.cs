@@ -60,7 +60,8 @@ public partial class MainWindow : Window
             ResolveService<ICharacterCreationPrerequisiteService>(),
             ResolveService<CreationAiFinishService>(),
             ResolveService<ICharacterCreationLifestylesInteractionPresenter>(),
-            ResolveService<ISr6CreationFoundationInteractionPresenter>())
+            ResolveService<ISr6CreationFoundationInteractionPresenter>(),
+            ResolveService<ICharacterCreationLifeModuleJourneyInteractionPresenter>())
     {
     }
 

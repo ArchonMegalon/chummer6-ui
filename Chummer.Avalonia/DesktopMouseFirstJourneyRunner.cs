@@ -16716,10 +16716,41 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         await ChooseAsync(foundation, metatype);
         await ClickOnceAsync(next);
         await ChooseAsync(moduleStep, null);
-        await WaitForAsync(steps, "journey preview confirmable on the original revision", () =>
-            Current() is { } state && state.ActiveStepId == moduleStep && state.WorkspaceRevision == revision
-                && wizard.JourneyPreview is { } journeyPreview && journeyPreview.CanConfirm
-                && journeyPreview.AuthorityBlockers.Count == 0, ct);
+        try
+        {
+            await WaitForAsync(steps, "journey preview confirmable on the original revision", () =>
+                Current() is { } state && state.ActiveStepId == moduleStep && state.WorkspaceRevision == revision
+                    && wizard.JourneyPreview is { } journeyPreview && journeyPreview.CanConfirm
+                    && journeyPreview.AuthorityBlockers.Count == 0, ct);
+        }
+        catch (TimeoutException)
+        {
+            // T1146 gen19 item 2 native diagnostic: the option press delivered but
+            // the journey preview never became confirmable. Record the wizard's
+            // automation state at the parked moment so the receipt shows WHY
+            // (stage, revision, legal options with disable reasons, journey
+            // preview presence/blockers) instead of a bare timeout.
+            var parked = wizard.StateForAutomation();
+            if (parked is not null)
+            {
+                string journey = parked.JourneyStep is { } js
+                    ? $"journeyStep=stage{js.CurrentStageOrder}/{js.CurrentStageId};selectionFinished={js.SelectionFinished};canFinish={js.CanFinishSelection}"
+                    : "journeyStep=none";
+                string options = string.Join("|", parked.LegalOptions.Select(o =>
+                    $"{o.OptionId}:{o.Label}:enabled={o.IsEnabled}:reason={o.DisableReasonKey ?? "-"}"));
+                string preview = wizard.JourneyPreview is { } jp
+                    ? $"preview=digest={jp.PreviewDigest[..12]}..;canConfirm={jp.CanConfirm};authority=[{string.Join(",", jp.AuthorityBlockers)}]"
+                    : "preview=none";
+                RecordStep(steps, $"journey preview wait timed out; step={parked.ActiveStepId};"
+                    + $"revision={parked.WorkspaceRevision} (expected {revision});{journey};{preview};"
+                    + $"options[{parked.LegalOptions.Count}]={options}");
+            }
+            else
+            {
+                RecordStep(steps, "journey preview wait timed out; wizard automation state unavailable");
+            }
+            throw;
+        }
         await ClickOnceAsync(confirm);
         await WaitForAsync(steps, "Core advanced the saved journey revision",
             () => Current() is { } state && state.WorkspaceRevision > revision, ct);
