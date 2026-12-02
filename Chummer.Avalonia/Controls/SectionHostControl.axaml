@@ -94,7 +94,7 @@
                 Classes="shell-panel"
                 IsVisible="False"
                 Padding="3,2">
-          <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="4">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="4">
             <StackPanel Spacing="1">
               <TextBlock x:Name="GearWorkbenchTitleText"
                          Text="Gear"
@@ -103,14 +103,28 @@
                          Classes="shell-caption"
                          Text="Loadout summary" />
             </StackPanel>
-            <WrapPanel Grid.Row="1"
+            <!-- WIN-012 gen3: classic tabStreetGearTabs strip (CharacterCareer.Designer.cs:
+                 tabGear 'Gear', tabArmor 'Clothing & Armor', tabWeapons 'Weapons',
+                 tabDrugs 'Drugs', tabLifestyle 'Lifestyles'). Selecting a tab focuses the
+                 mapped loadout group; tabs without a mapped group are disabled. -->
+            <TabControl Grid.Row="1"
+                        x:Name="GearWorkbenchClassicTabs"
+                        Background="Transparent"
+                        SelectionChanged="GearWorkbenchClassicTabs_OnSelectionChanged">
+              <TabItem x:Name="GearWorkbenchClassicTabGear" Header="Gear" FontSize="11" Padding="10,3" />
+              <TabItem x:Name="GearWorkbenchClassicTabArmor" Header="Clothing &amp; Armor" FontSize="11" Padding="10,3" />
+              <TabItem x:Name="GearWorkbenchClassicTabWeapons" Header="Weapons" FontSize="11" Padding="10,3" />
+              <TabItem x:Name="GearWorkbenchClassicTabDrugs" Header="Drugs" FontSize="11" Padding="10,3" />
+              <TabItem x:Name="GearWorkbenchClassicTabLifestyle" Header="Lifestyles" FontSize="11" Padding="10,3" />
+            </TabControl>
+            <WrapPanel Grid.Row="2"
                        x:Name="GearWorkbenchBadgeStrip"
                        Orientation="Horizontal"
                        ItemHeight="28" />
-            <StackPanel Grid.Row="2"
+            <StackPanel Grid.Row="3"
                         x:Name="GearWorkbenchCommandsHost"
                         Orientation="Horizontal" />
-            <Grid Grid.Row="3"
+            <Grid Grid.Row="4"
                   ColumnDefinitions="1.2*,0.8*"
                   ColumnSpacing="8">
               <TreeView x:Name="GearWorkbenchTree"

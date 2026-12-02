@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Chummer.Avalonia.Controls.RunnerSummaryPaneControl">
   <Border Classes="shell-card" Padding="12,10,12,10">
-    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6">
       <!-- Row 0: header -->
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
         <TextBlock x:Name="SummaryPaneTitle"
@@ -24,14 +24,27 @@
                  Text="Tracks the active runner."
                  TextWrapping="Wrap" />
 
-      <!-- Row 2: scrollable fact groups -->
-      <ScrollViewer Grid.Row="2" Padding="0">
+      <!-- WIN-012 gen3: classic tabInfo sub-tabs (CharacterCareer.Designer.cs tabInfo:
+           tabConditionMonitor 'Condition Monitor', tabOtherInfo 'Other Info',
+           tabDefenses 'Spell Defense'). Hidden when the pane has no groups;
+           auto-selects the first populated tab. -->
+      <TabControl Grid.Row="2"
+                  x:Name="SummaryPaneInfoTabs"
+                  Background="Transparent"
+                  SelectionChanged="SummaryPaneInfoTabs_OnSelectionChanged">
+        <TabItem x:Name="SummaryPaneInfoTabConditionMonitor" Header="Condition Monitor" FontSize="11" Padding="10,3" />
+        <TabItem x:Name="SummaryPaneInfoTabOtherInfo" Header="Other Info" FontSize="11" Padding="10,3" />
+        <TabItem x:Name="SummaryPaneInfoTabSpellDefense" Header="Spell Defense" FontSize="11" Padding="10,3" />
+      </TabControl>
+
+      <!-- Row 3: scrollable fact groups (classic sub-tab page body) -->
+      <ScrollViewer Grid.Row="3" Padding="0">
         <StackPanel x:Name="SummaryPaneGroups" Spacing="10" />
       </ScrollViewer>
 
-      <!-- Row 3: footer -->
+      <!-- Row 4: footer -->
       <TextBlock x:Name="SummaryPaneFooter"
-                 Grid.Row="3"
+                 Grid.Row="4"
                  Classes="shell-caption"
                  Text=""
                  TextWrapping="Wrap"
