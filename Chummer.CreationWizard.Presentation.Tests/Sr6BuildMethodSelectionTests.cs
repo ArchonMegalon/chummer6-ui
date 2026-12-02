@@ -75,10 +75,19 @@ public sealed class Sr6BuildMethodSelectionTests
         DesktopDialogState dialog = (DesktopDialogState)continuation.Invoke(null,
             new object[] { RulesetDefaults.Sr6, "SumToTen", false, "Six", "VI" })!;
         Assert.AreEqual("dialog.new_character.priority_workflow", dialog.Id);
-        Assert.AreEqual(Sr6CharacterCreationBuildMethods.SumToTen,
+        // The dialog surface carries the caller's spelling: the "SumToTen" UI alias
+        // is preserved (f93d9866e contract; DesktopDialogFactoryTests.cs:2629) and
+        // DialogCoordinator translates it to Core's "SumtoTen" wire value at the
+        // Core boundary. Canonical "SumtoTen" must route identically.
+        Assert.AreEqual("SumToTen",
             DesktopDialogFieldValueParser.GetValue(dialog, "newCharacterWorkflowBuildMethod"));
         StringAssert.Contains(DesktopDialogFieldValueParser.GetValue(dialog, "newCharacterPriorityWorkflowSummary")!,
             "Sum-to-Ten Total | 10");
+        DesktopDialogState canonicalDialog = (DesktopDialogState)continuation.Invoke(null,
+            new object[] { RulesetDefaults.Sr6, Sr6CharacterCreationBuildMethods.SumToTen, false, "Six", "VI" })!;
+        Assert.AreEqual("dialog.new_character.priority_workflow", canonicalDialog.Id);
+        Assert.AreEqual(Sr6CharacterCreationBuildMethods.SumToTen,
+            DesktopDialogFieldValueParser.GetValue(canonicalDialog, "newCharacterWorkflowBuildMethod"));
     }
 
     [TestMethod]

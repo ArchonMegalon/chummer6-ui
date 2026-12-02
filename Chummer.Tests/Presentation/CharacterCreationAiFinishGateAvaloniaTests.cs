@@ -13,6 +13,9 @@ using Chummer.Application.Workspaces;
 using Chummer.Contracts.Owners;
 using Chummer.Avalonia.Creation;
 using Chummer.Contracts.Characters;
+using Chummer.Contracts.LifeModules;
+using Chummer.Contracts.Workspaces;
+using Chummer.Presentation.OriginBooks;
 using Chummer.Presentation;
 using Avalonia;
 using Avalonia.Automation;
@@ -184,7 +187,11 @@ public sealed class CharacterCreationAiFinishGateAvaloniaTests
             try
             {
                 session = HeadlessUnitTestSession.StartNew(typeof(AiFinishGateHeadlessAppBootstrap));
-                session.Dispatch(action, CancellationToken.None).GetAwaiter().GetResult();
+                session.Dispatch<bool>(async () =>
+                {
+                    await action();
+                    return true;
+                }, CancellationToken.None).GetAwaiter().GetResult();
             }
             finally
             {
@@ -694,4 +701,325 @@ public sealed class CharacterCreationWizardFinalizeAvailabilityAvaloniaTests
             host.Close();
         });
     }
+
+    [TestMethod]
+    public void Failed_outcome_with_empty_blockers_never_paints_finalized()
+    {
+        WithHeadlessUi(() =>
+        {
+            CharacterCreationWizardControl control = new();
+            Window host = new() { Content = control };
+            host.Show();
+
+            control.SetFinalizeAvailability(true, Array.Empty<string>());
+            var status = control.FindControl<TextBlock>("FinalizeStatusText")!;
+
+            // Gen9 Controller9338 finding 2: an invalid result with zero blockers
+            // must not paint success copy. The outcome decides, not the list.
+            control.SetFinalizeResult("invalid", Array.Empty<string>());
+            Assert.IsFalse(status.Text!.Contains("Character finalized"),
+                "invalid outcome with empty blockers painted success copy: " + status.Text);
+            Assert.IsTrue(status.Text.Contains("invalid"),
+                "empty-blocker failure must name the outcome: " + status.Text);
+
+            // Same for conflict and corrupt with zero blockers.
+            control.SetFinalizeResult("conflict", Array.Empty<string>());
+            Assert.IsFalse(status.Text.Contains("Character finalized"),
+                "conflict outcome with empty blockers painted success copy: " + status.Text);
+
+            control.SetFinalizeResult("corrupt", Array.Empty<string>());
+            Assert.IsFalse(status.Text.Contains("Character finalized"),
+                "corrupt outcome with empty blockers painted success copy: " + status.Text);
+
+            host.Close();
+        });
+    }
+
+    [TestMethod]
+    public void Known_sr5_blocker_names_shadowrun_fifth_edition_and_unknown_codes_stay_neutral()
+    {
+        WithHeadlessUi(() =>
+        {
+            CharacterCreationWizardControl control = new();
+            Window host = new() { Content = control };
+            host.Show();
+
+            var status = control.FindControl<TextBlock>("FinalizeStatusText")!;
+
+            // Controller9403 point 2: the SR5 rule-set blocker must name the
+            // edition explicitly (never "Sixth World"), and an unknown blocker
+            // code must stay a neutral actionable sentence - no raw code, no
+            // raw id, ever.
+            control.SetFinalizeAvailability(false, ["creation-finalization-ruleset-sr5-required"]);
+            string sr5 = status.Text ?? string.Empty;
+            StringAssert.Contains(sr5, "Shadowrun Fifth Edition (SR5)",
+                "the SR5 rule-set blocker must name the edition; got: " + sr5);
+            StringAssert.DoesNotMatch(sr5,
+                new System.Text.RegularExpressions.Regex("Sixth World"),
+                "the SR5 blocker must not use the Sixth World shorthand; got: " + sr5);
+
+            control.SetFinalizeAvailability(false, ["creation-finalization-unknown-definitely-not-a-real-code"]);
+            string unknown = status.Text ?? string.Empty;
+            StringAssert.DoesNotMatch(unknown,
+                new System.Text.RegularExpressions.Regex("creation-finalization-"),
+                "an unknown blocker code must never leak as a raw code; got: " + unknown);
+            StringAssert.Contains(unknown, "reopen the review step",
+                "the unknown-blocker fallback must stay actionable; got: " + unknown);
+
+            host.Close();
+        });
+    }
+
+    [TestMethod]
+    public void Unknown_finalization_outcomes_stay_neutral_and_known_ones_stay_plain()
+    {
+        WithHeadlessUi(() =>
+        {
+            CharacterCreationWizardControl control = new();
+            Window host = new() { Content = control };
+            host.Show();
+
+            var status = control.FindControl<TextBlock>("FinalizeStatusText")!;
+
+            control.SetFinalizeAvailability(true, Array.Empty<string>());
+            control.SetFinalizeResult("totally-unmade-up-outcome", Array.Empty<string>());
+            string unknownOutcome = status.Text ?? string.Empty;
+            Assert.IsFalse(unknownOutcome.Contains("Character finalized"),
+                "an unknown outcome must never paint success copy");
+            StringAssert.DoesNotMatch(unknownOutcome,
+                new System.Text.RegularExpressions.Regex("totally-unmade-up-outcome"),
+                "an unknown outcome must never leak as a raw id; got: " + unknownOutcome);
+            StringAssert.Contains(unknownOutcome, "start a fresh review",
+                "the unknown-outcome fallback must stay actionable; got: " + unknownOutcome);
+
+            // Known outcomes keep their plain-language naming (invalid keeps
+            // its natural name so the pinned gen9 assertion still holds).
+            control.SetFinalizeResult("conflict", Array.Empty<string>());
+            string conflict = status.Text ?? string.Empty;
+            StringAssert.Contains(conflict, "conflicted with this finish",
+                "conflict must keep its plain-language naming; got: " + conflict);
+
+            host.Close();
+        });
+    }
+
+    [TestMethod]
+    public void Applied_and_replayed_outcomes_paint_finalized_copy()
+    {
+        WithHeadlessUi(() =>
+        {
+            CharacterCreationWizardControl control = new();
+            Window host = new() { Content = control };
+            host.Show();
+
+            control.SetFinalizeAvailability(true, Array.Empty<string>());
+            var status = control.FindControl<TextBlock>("FinalizeStatusText")!;
+
+            control.SetFinalizeResult("applied", Array.Empty<string>());
+            Assert.IsTrue(status.Text!.Contains("Character finalized"),
+                "applied outcome must paint success copy: " + status.Text);
+
+            control.SetFinalizeResult("replayed", Array.Empty<string>());
+            Assert.IsTrue(status.Text.Contains("Character finalized"),
+                "replayed outcome must paint success copy: " + status.Text);
+
+            host.Close();
+        });
+    }
+}
+
+[TestClass]
+public sealed class LifeModuleFoundationJourneyTests
+{
+    [TestMethod]
+    public void Journey_advances_to_nationality_and_confirms_once_before_reporting_stage_two()
+        => ExerciseJourney(advanceRevision: true);
+
+    [TestMethod]
+    public void Stage_two_on_the_original_revision_does_not_accept_or_send_confirmation_again()
+        => ExerciseJourney(advanceRevision: false);
+
+    /// <summary>
+    /// T1146 gen19 item 2 (production-contract rewrite): the manual Life
+    /// Modules flow runs on the foundation contract - metatype pick on the
+    /// Foundation step, Next, nationality pick on the LifeModules step, MW
+    /// auto-prepare with follow-up values, foundation-confirm press, Core
+    /// commit (revision advance), Formative Years (stage 2). The previous
+    /// bindings used the journey prepare contract (JourneyStep pre-confirm /
+    /// SetJourneyPrepareResult), which CompleteLifeModuleFoundationAsync never
+    /// touches; those fixtures deadlocked instead of exercising the flow.
+    /// </summary>
+    /// <remarks>
+    /// Both variants exercise the full production follow-up loop: the first
+    /// nationality press carries no follow-up values (blocked on
+    /// life-module-follow-up-required), the runner answers the rendered
+    /// creation-foundation-input-* combo and re-presses, and the second
+    /// prepare is confirmable. The confirm press records the digest in both
+    /// variants; the advance variant additionally applies the receipt and
+    /// rebinds at revision 4 with the stage-2 journey header, while the
+    /// original-revision variant returns no receipt so the revision stays at
+    /// 3 and the runner's revision wait times out (cancelled, caught).
+    /// </remarks>
+    private static void ExerciseJourney(bool advanceRevision)
+        => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(async () =>
+        {
+            const string workspace = "life-module-journey";
+            const string foundation = CharacterCreationWizardStepIds.Foundation;
+            const string modules = CharacterCreationWizardStepIds.LifeModules;
+            var wizard = new CharacterCreationWizardControl();
+            var window = new Window { Content = wizard, Width = 1100, Height = 850 };
+            var actions = new List<string>();
+            List<string> steps = [];
+            var metatype = new CharacterCreationWizardDesktopOption("metatype-id", null, "Human",
+                true, null, new Dictionary<string, string>(), [], [], [], null, null);
+            var blocked = metatype with { OptionId = "nationality-id", VersionId = "blocked", Label = "Blocked", IsEnabled = false };
+            var legal = blocked with { VersionId = "enabled-version", Label = "Nationality", IsEnabled = true };
+            void Bind(string step, long revision, bool advanced = false)
+            {
+                var choices = step == foundation ? new[] { metatype } : advanced ? [] : new[] { blocked, legal };
+                var ghost = new CharacterCreationWizardBuildGhostContext("v1", workspace, revision, "snapshot", step,
+                    "sr5", "runtime", CharacterCreationBuildMethods.LifeModules, [], choices, [], []);
+                CharacterCreationWizardDesktopStep Row(string id) =>
+                    new(id, id, "available", true, id != step, false, id == step, [], [], [], []);
+                wizard.SetState(new(workspace, revision, "snapshot", step, [Row(foundation), Row(modules)],
+                    [], choices, [], [], step == foundation, false, false, false, new(false, null), ghost,
+                    JourneyStep: advanced ? new(2, "formative-years", "Formative Years", false, false) : null));
+            }
+
+            wizard.ContinueRequested += (_, _) => { actions.Add("Next"); Bind(modules, 3); };
+
+            wizard.FoundationOptionClickRequested += (_, request) =>
+            {
+                actions.Add(request.Option.VersionId ?? request.Option.OptionId);
+                if (string.Equals(request.Option.OptionId, "metatype-id", StringComparison.Ordinal))
+                {
+                    // Metatype half stored; production defers prepare until the
+                    // nationality half is present, so the fixture does too.
+                    return;
+                }
+                bool carryValues = request.FollowUpValues is { } v && v.Count > 0;
+                var followUpValues = request.FollowUpValues ?? new Dictionary<string, string>();
+                var prompt = new Chummer.Contracts.LifeModules.LifeModuleFollowUpPromptDto(
+                    "native-language", "Native language", "select", IsRequired: true,
+                    Options: [new Chummer.Contracts.LifeModules.LifeModuleFollowUpOptionDto(
+                        "sperethiel", "Sperethiel", IsEnabled: true, DisableReasonKey: null,
+                        DisableReasonArguments: new Dictionary<string, string>(),
+                        SourceValue: "Sperethiel")],
+                    SourceAnchorIds: ["lifemodules.xml#followup:native-language"],
+                    EffectId: "language-effect",
+                    ValuePath: "name");
+                var version = new Chummer.Contracts.LifeModules.LifeModuleVersionProjectionDto(
+                    "enabled-version", "Nationality", IsEnabled: true, Requirements: [], Effects: [],
+                    FollowUps: [prompt],
+                    SourceAnchorIds: ["lifemodules.xml#version:enabled-version"],
+                    StoryTemplate: "$real grew up there.",
+                    KarmaCost: 7m, KarmaRaw: "7", KarmaIsExact: true,
+                    Source: "RF", Page: 10, PageReference: "10", AuthorityBlockers: []);
+                var nationality = new Chummer.Contracts.LifeModules.LifeModuleLegalOptionDto(
+                    "nationality-id", LifeModuleJourneyStageOrders.Nationality, "Nationality",
+                    7m, "RF", 10, "$real was born there.", IsEnabled: true,
+                    Requirements: [], Versions: [version], Effects: [], FollowUps: [],
+                    SourceAnchorIds: ["lifemodules.xml#module:nationality-id"],
+                    StageId: CharacterCreationLifeModuleStageIds.Nationality, CanRepeat: false,
+                    KarmaRaw: "7", KarmaIsExact: true, PageReference: "10", AuthorityBlockers: []);
+                var selection = new Chummer.Contracts.Characters.CharacterCreationFoundationSelection(
+                    "nationality-id", "enabled-version");
+                var diff = new CharacterCreationFoundationDiffEntry(
+                    "nationality-selection", "life-module", "nationality-id",
+                    BeforeValue: null, AfterValue: "Nationality",
+                    Phase: CharacterCreationFoundationDiffPhases.DraftLedger,
+                    AppliesToCharacterDocument: false, IsAuthoritative: true, CanApply: true,
+                    Blockers: [], SourceAnchorIds: ["lifemodules.xml#module:nationality-id"]);
+                var binding = new CharacterCreationFoundationBinding(
+                    new CharacterWorkspaceId(workspace),
+                    ContentRevision: 3,
+                    SavedRevision: 3,
+                    RawCharacterXmlDigest: new string('a', 64),
+                    CharacterDigestSemantics: CharacterCreationFoundationDigestSemantics.RawCharacterXmlSha256,
+                    SourceDigest: new string('b', 64),
+                    SourceDigestSemantics: CharacterCreationFoundationDigestSemantics.RawSourceInputsSha256,
+                    SourceFilterApplied: false,
+                    EnabledSources: ["RF", "SR5"]);
+                var before = new CharacterCreationBudgetState("life-modules", "Karma", 20m, 0m, 20m, true, [], "karma");
+                var after = new CharacterCreationBudgetState("life-modules", "Karma", 20m, 7m, 13m, true, [], "karma");
+                var preview = new CharacterCreationFoundationPreparedPreview(
+                    "sha256:" + new string('f', 64),
+                    binding,
+                    "Human",
+                    selection,
+                    nationality,
+                    version,
+                    Array.Empty<Chummer.Contracts.LifeModules.LifeModuleRequirementProjectionDto>(),
+                    followUpValues,
+                    before,
+                    new CharacterCreationChoiceCost("karma", 7m, "karma"),
+                    after,
+                    new[] { diff },
+                    Array.Empty<string>(),
+                    RequiresExplicitConfirmation: true,
+                    CanConfirm: carryValues,
+                    CanApply: carryValues,
+                    CharacterEffectsApplied: false,
+                    "preview");
+                wizard.SetFoundationPrepareResult(
+                    new CharacterCreationFoundationInteractionPrepareResult(
+                        carryValues ? "prepared" : "blocked",
+                        null,
+                        preview,
+                        carryValues ? Array.Empty<string>() : new[] { "life-module-follow-up-required" }));
+            };
+
+            wizard.FoundationConfirmRequested += (_, request) =>
+            {
+                actions.Add(request.PreviewDigest);
+                if (!advanceRevision)
+                {
+                    // Original-revision variant: Core refuses the commit (no
+                    // receipt, no rebind) - the runner must not report stage 2.
+                    return;
+                }
+                wizard.SetFoundationConfirmResult(
+                    new CharacterCreationFoundationInteractionConfirmResult(
+                        "applied",
+                        null,
+                        new CharacterCreationFoundationApplyReceipt(
+                            new CharacterWorkspaceId(workspace),
+                            PreviousContentRevision: 3,
+                            ContentRevision: 4,
+                            SavedRevision: 4,
+                            RawCharacterXmlDigest: new string('a', 64),
+                            SourceDigest: new string('b', 64),
+                            PreviewDigest: request.PreviewDigest,
+                            Selection: new Chummer.Contracts.Characters.CharacterCreationFoundationSelection(
+                                "nationality-id", "enabled-version"),
+                            Metatype: "Human",
+                            DraftRevision: 1,
+                            DraftDigest: new string('d', 64),
+                            CharacterEffectsApplied: false),
+                        null,
+                        Array.Empty<string>()));
+                Bind(modules, 4, advanced: true);
+            };
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            try
+            {
+                Bind(foundation, 3);
+                window.Show();
+                try
+                {
+                    await DesktopMouseFirstJourneyRunner.CompleteLifeModuleFoundationAsync(wizard, "Human", steps, timeout.Token, () => { });
+                    Assert.IsTrue(advanceRevision, "Stage 2 was reported on the original revision.");
+                }
+                catch (OperationCanceledException) when (!advanceRevision && timeout.IsCancellationRequested) { }
+                CollectionAssert.AreEqual(
+                    new[] { "metatype-id", "Next", "enabled-version", "enabled-version", "preview" },
+                    actions);
+                Assert.AreEqual(advanceRevision, steps.Any(s => s.Contains("workspace revision 3 -> 4", StringComparison.Ordinal)));
+                Assert.AreEqual(advanceRevision, steps.Any(s => s.Contains("Life Modules reached stage 2", StringComparison.Ordinal)));
+                Assert.IsTrue(steps.Any(s => s.Contains("foundation follow-up", StringComparison.Ordinal)),
+                    "the follow-up answer + re-press loop must run in both variants");
+            }
+            finally { window.Close(); }
+        });
 }

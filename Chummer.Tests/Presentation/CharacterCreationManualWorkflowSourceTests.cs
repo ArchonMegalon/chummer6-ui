@@ -292,6 +292,94 @@ public sealed class CharacterCreationManualWorkflowSourceTests
         => DesktopRepoRootLocator.ResolveChummerPresentationRepoRootOrFallback(
             AppContext.BaseDirectory,
             Directory.GetCurrentDirectory());
+
+
+    [TestMethod]
+    public void Parameterless_main_window_composition_resolves_the_life_module_journey_presenter()
+    {
+        string root = ResolveRoot();
+        string main = File.ReadAllText(Path.Combine(root, "Chummer.Avalonia", "MainWindow.axaml.cs"));
+
+        // Gen19 item-2 native root cause: the parameterless (DI) MainWindow entry
+        // point chained every creation interaction presenter EXCEPT the life-module
+        // journey presenter, so the field stayed null and each life-module option
+        // press was silently dropped (no prepare, no preview, no confirm) while the
+        // wizard sat on the life-modules step. Pin the full chain.
+        Assert.Contains(
+            "ResolveService<ICharacterCreationLifeModuleJourneyInteractionPresenter>()",
+            main,
+            StringComparison.Ordinal);
+        int resolveIndex = main.IndexOf(
+            "ResolveService<ICharacterCreationLifeModuleJourneyInteractionPresenter>()",
+            StringComparison.Ordinal);
+        int sr6ResolveIndex = main.IndexOf(
+            "ResolveService<ISr6CreationFoundationInteractionPresenter>()",
+            StringComparison.Ordinal);
+        Assert.IsTrue(sr6ResolveIndex >= 0, "SR6 foundation presenter resolve missing");
+        Assert.IsTrue(resolveIndex > sr6ResolveIndex,
+            "the life-module journey presenter must be resolved AFTER the SR6 foundation presenter in the parameterless MainWindow chain");
+        // The resolves must be part of the parameterless ctor base-call chain,
+        // not stray strings elsewhere in the file.
+        int ctorIndex = main.IndexOf("public MainWindow()", StringComparison.Ordinal);
+        Assert.IsTrue(ctorIndex >= 0, "parameterless MainWindow ctor not found");
+        Assert.IsTrue(resolveIndex > ctorIndex && sr6ResolveIndex > ctorIndex,
+            "the journey presenter resolve must live in the parameterless MainWindow ctor chain");
+        // The full ctor must accept and assign it (wiring reaches the field).
+        Assert.Contains(
+            "ICharacterCreationLifeModuleJourneyInteractionPresenter? creationLifeModuleJourneyInteractionPresenter = null)",
+            main,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "_creationLifeModuleJourneyInteractionPresenter = creationLifeModuleJourneyInteractionPresenter;",
+            main,
+            StringComparison.Ordinal);
+    }
+}
+
+
+/// <summary>
+/// Gen19 item-2 regression pin (T1146): the manual Life Modules foundation
+/// handler must pass the metatype Label — Core's canonical echo form — into
+/// the foundation Prepare input, not the OptionId GUID. Core's foundation
+/// service resolves the requested metatype Label-first and echoes
+/// selectedMetatype.Label as preview.RequestedMetatype, so a GUID input trips
+/// the presenter's prepared-preview-mismatch echo check and the wizard parks
+/// on the Life Modules step with no confirmable preview.
+/// </summary>
+[TestClass]
+public sealed class CharacterCreationManualWorkflowFoundationLabelEchoSourceTests
+{
+    private static string ResolveRoot()
+        => DesktopRepoRootLocator.ResolveChummerPresentationRepoRootOrFallback(
+            AppContext.BaseDirectory,
+            Directory.GetCurrentDirectory());
+
+    [TestMethod]
+    public void Foundation_handler_passes_metatype_label_not_option_id()
+    {
+        string root = ResolveRoot();
+        string handler = File.ReadAllText(Path.Combine(root, "Chummer.Avalonia", "MainWindow.CreationWizard.cs"));
+
+        // The metatype classification must capture the option record.
+        Assert.Contains(
+            "CharacterCreationLegalOption? metatypeOption = foundation.MetatypeOptions",
+            handler,
+            StringComparison.Ordinal);
+        // The stored selection must be the Label (Core echoes selectedMetatype.Label
+        // as preview.RequestedMetatype; ResolveMetatypeOption resolves Label-first).
+        Assert.Contains(
+            "_creationFoundationSelectedMetatype = metatypeOption.Label;",
+            handler,
+            StringComparison.Ordinal);
+        // The GUID must never be stored as the foundation metatype selection.
+        Assert.IsFalse(
+            handler.Contains("_creationFoundationSelectedMetatype = metatypeOption.OptionId;", StringComparison.Ordinal),
+            "the foundation handler must not store the OptionId as RequestedMetatype");
+        // The old string?-typed capture is gone.
+        Assert.IsFalse(
+            handler.Contains("string? metatypeId = foundation.MetatypeOptions", StringComparison.Ordinal),
+            "the old OptionId capture must be removed");
+    }
 }
 
 // Exercise the production controls, including the values sent to Core. These
