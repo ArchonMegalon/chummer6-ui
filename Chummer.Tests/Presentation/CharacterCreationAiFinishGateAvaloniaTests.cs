@@ -13,6 +13,9 @@ using Chummer.Application.Workspaces;
 using Chummer.Contracts.Owners;
 using Chummer.Avalonia.Creation;
 using Chummer.Contracts.Characters;
+using Chummer.Contracts.LifeModules;
+using Chummer.Contracts.Workspaces;
+using Chummer.Presentation.OriginBooks;
 using Chummer.Presentation;
 using Avalonia;
 using Avalonia.Automation;
@@ -836,6 +839,27 @@ public sealed class LifeModuleFoundationJourneyTests
     public void Stage_two_on_the_original_revision_does_not_accept_or_send_confirmation_again()
         => ExerciseJourney(advanceRevision: false);
 
+    /// <summary>
+    /// T1146 gen19 item 2 (production-contract rewrite): the manual Life
+    /// Modules flow runs on the foundation contract - metatype pick on the
+    /// Foundation step, Next, nationality pick on the LifeModules step, MW
+    /// auto-prepare with follow-up values, foundation-confirm press, Core
+    /// commit (revision advance), Formative Years (stage 2). The previous
+    /// bindings used the journey prepare contract (JourneyStep pre-confirm /
+    /// SetJourneyPrepareResult), which CompleteLifeModuleFoundationAsync never
+    /// touches; those fixtures deadlocked instead of exercising the flow.
+    /// </summary>
+    /// <remarks>
+    /// Both variants exercise the full production follow-up loop: the first
+    /// nationality press carries no follow-up values (blocked on
+    /// life-module-follow-up-required), the runner answers the rendered
+    /// creation-foundation-input-* combo and re-presses, and the second
+    /// prepare is confirmable. The confirm press records the digest in both
+    /// variants; the advance variant additionally applies the receipt and
+    /// rebinds at revision 4 with the stage-2 journey header, while the
+    /// original-revision variant returns no receipt so the revision stays at
+    /// 3 and the runner's revision wait times out (cancelled, caught).
+    /// </remarks>
     private static void ExerciseJourney(bool advanceRevision)
         => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(async () =>
         {
@@ -859,48 +883,125 @@ public sealed class LifeModuleFoundationJourneyTests
                     new(id, id, "available", true, id != step, false, id == step, [], [], [], []);
                 wizard.SetState(new(workspace, revision, "snapshot", step, [Row(foundation), Row(modules)],
                     [], choices, [], [], step == foundation, false, false, false, new(false, null), ghost,
-                    JourneyStep: advanced ? new(2, "formative-years", "Formative Years", false, false)
-                        : step == modules ? new(1, "nationality", "Nationality", false, false) : null));
+                    JourneyStep: advanced ? new(2, "formative-years", "Formative Years", false, false) : null));
             }
 
             wizard.ContinueRequested += (_, _) => { actions.Add("Next"); Bind(modules, 3); };
+
             wizard.FoundationOptionClickRequested += (_, request) =>
-                actions.Add(request.Option.VersionId ?? request.Option.OptionId);
-            wizard.JourneyOptionClickRequested += (_, request) =>
             {
                 actions.Add(request.Option.VersionId ?? request.Option.OptionId);
-                if (request.Option != legal) return;
-                CharacterCreationBudgetState budget = new("life-modules", "Karma", 20m, 0m, 20m, true, [], "karma");
+                if (string.Equals(request.Option.OptionId, "metatype-id", StringComparison.Ordinal))
+                {
+                    // Metatype half stored; production defers prepare until the
+                    // nationality half is present, so the fixture does too.
+                    return;
+                }
+                bool carryValues = request.FollowUpValues is { } v && v.Count > 0;
+                var followUpValues = request.FollowUpValues ?? new Dictionary<string, string>();
+                var prompt = new Chummer.Contracts.LifeModules.LifeModuleFollowUpPromptDto(
+                    "native-language", "Native language", "select", IsRequired: true,
+                    Options: [new Chummer.Contracts.LifeModules.LifeModuleFollowUpOptionDto(
+                        "sperethiel", "Sperethiel", IsEnabled: true, DisableReasonKey: null,
+                        DisableReasonArguments: new Dictionary<string, string>(),
+                        SourceValue: "Sperethiel")],
+                    SourceAnchorIds: ["lifemodules.xml#followup:native-language"],
+                    EffectId: "language-effect",
+                    ValuePath: "name");
+                var version = new Chummer.Contracts.LifeModules.LifeModuleVersionProjectionDto(
+                    "enabled-version", "Nationality", IsEnabled: true, Requirements: [], Effects: [],
+                    FollowUps: [prompt],
+                    SourceAnchorIds: ["lifemodules.xml#version:enabled-version"],
+                    StoryTemplate: "$real grew up there.",
+                    KarmaCost: 7m, KarmaRaw: "7", KarmaIsExact: true,
+                    Source: "RF", Page: 10, PageReference: "10", AuthorityBlockers: []);
+                var nationality = new Chummer.Contracts.LifeModules.LifeModuleLegalOptionDto(
+                    "nationality-id", LifeModuleJourneyStageOrders.Nationality, "Nationality",
+                    7m, "RF", 10, "$real was born there.", IsEnabled: true,
+                    Requirements: [], Versions: [version], Effects: [], FollowUps: [],
+                    SourceAnchorIds: ["lifemodules.xml#module:nationality-id"],
+                    StageId: CharacterCreationLifeModuleStageIds.Nationality, CanRepeat: false,
+                    KarmaRaw: "7", KarmaIsExact: true, PageReference: "10", AuthorityBlockers: []);
                 var selection = new Chummer.Contracts.Characters.CharacterCreationFoundationSelection(
                     "nationality-id", "enabled-version");
-                var preparedPreview = new Chummer.Presentation.Overview.CharacterCreationLifeModulePreparedPreview(
+                var diff = new CharacterCreationFoundationDiffEntry(
+                    "nationality-selection", "life-module", "nationality-id",
+                    BeforeValue: null, AfterValue: "Nationality",
+                    Phase: CharacterCreationFoundationDiffPhases.DraftLedger,
+                    AppliesToCharacterDocument: false, IsAuthoritative: true, CanApply: true,
+                    Blockers: [], SourceAnchorIds: ["lifemodules.xml#module:nationality-id"]);
+                var binding = new CharacterCreationFoundationBinding(
+                    new CharacterWorkspaceId(workspace),
+                    ContentRevision: 3,
+                    SavedRevision: 3,
+                    RawCharacterXmlDigest: new string('a', 64),
+                    CharacterDigestSemantics: CharacterCreationFoundationDigestSemantics.RawCharacterXmlSha256,
+                    SourceDigest: new string('b', 64),
+                    SourceDigestSemantics: CharacterCreationFoundationDigestSemantics.RawSourceInputsSha256,
+                    SourceFilterApplied: false,
+                    EnabledSources: ["RF", "SR5"]);
+                var before = new CharacterCreationBudgetState("life-modules", "Karma", 20m, 0m, 20m, true, [], "karma");
+                var after = new CharacterCreationBudgetState("life-modules", "Karma", 20m, 7m, 13m, true, [], "karma");
+                var preview = new CharacterCreationFoundationPreparedPreview(
                     "sha256:" + new string('f', 64),
-                    null!,
-                    1,
-                    "nationality",
+                    binding,
+                    "Human",
                     selection,
-                    new Chummer.Contracts.Characters.CharacterCreationLifeModuleDraftEntry(
-                        1, "nationality-id", selection, 7m,
-                        Array.Empty<Chummer.Contracts.LifeModules.LifeModuleRequirementProjectionDto>(),
-                        Array.Empty<Chummer.Contracts.LifeModules.LifeModuleEffectProjectionDto>(),
-                        new Dictionary<string, string>(), Array.Empty<string>(), "Story"),
-                    budget,
-                    budget,
+                    nationality,
+                    version,
+                    Array.Empty<Chummer.Contracts.LifeModules.LifeModuleRequirementProjectionDto>(),
+                    followUpValues,
+                    before,
+                    new CharacterCreationChoiceCost("karma", 7m, "karma"),
+                    after,
+                    new[] { diff },
                     Array.Empty<string>(),
-                    true,
-                    true,
+                    RequiresExplicitConfirmation: true,
+                    CanConfirm: carryValues,
+                    CanApply: carryValues,
+                    CharacterEffectsApplied: false,
                     "preview");
-                wizard.SetJourneyPrepareResult(
-                    new Chummer.Presentation.Overview.CharacterCreationLifeModuleJourneyInteractionPrepareResult(
-                        "success", null, preparedPreview, Array.Empty<string>()));
+                wizard.SetFoundationPrepareResult(
+                    new CharacterCreationFoundationInteractionPrepareResult(
+                        carryValues ? "prepared" : "blocked",
+                        null,
+                        preview,
+                        carryValues ? Array.Empty<string>() : new[] { "life-module-follow-up-required" }));
             };
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-            wizard.JourneyConfirmRequested += (_, request) =>
+
+            wizard.FoundationConfirmRequested += (_, request) =>
             {
                 actions.Add(request.PreviewDigest);
-                Bind(modules, advanceRevision ? 4 : 3, advanced: true);
-                if (!advanceRevision) timeout.CancelAfter(TimeSpan.FromMilliseconds(600));
+                if (!advanceRevision)
+                {
+                    // Original-revision variant: Core refuses the commit (no
+                    // receipt, no rebind) - the runner must not report stage 2.
+                    return;
+                }
+                wizard.SetFoundationConfirmResult(
+                    new CharacterCreationFoundationInteractionConfirmResult(
+                        "applied",
+                        null,
+                        new CharacterCreationFoundationApplyReceipt(
+                            new CharacterWorkspaceId(workspace),
+                            PreviousContentRevision: 3,
+                            ContentRevision: 4,
+                            SavedRevision: 4,
+                            RawCharacterXmlDigest: new string('a', 64),
+                            SourceDigest: new string('b', 64),
+                            PreviewDigest: request.PreviewDigest,
+                            Selection: new Chummer.Contracts.Characters.CharacterCreationFoundationSelection(
+                                "nationality-id", "enabled-version"),
+                            Metatype: "Human",
+                            DraftRevision: 1,
+                            DraftDigest: new string('d', 64),
+                            CharacterEffectsApplied: false),
+                        null,
+                        Array.Empty<string>()));
+                Bind(modules, 4, advanced: true);
             };
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
             try
             {
                 Bind(foundation, 3);
@@ -908,11 +1009,16 @@ public sealed class LifeModuleFoundationJourneyTests
                 try
                 {
                     await DesktopMouseFirstJourneyRunner.CompleteLifeModuleFoundationAsync(wizard, "Human", steps, timeout.Token, () => { });
-                    Assert.IsTrue(advanceRevision, "Stage 2 was accepted on the original revision.");
+                    Assert.IsTrue(advanceRevision, "Stage 2 was reported on the original revision.");
                 }
                 catch (OperationCanceledException) when (!advanceRevision && timeout.IsCancellationRequested) { }
-                CollectionAssert.AreEqual(new[] { "metatype-id", "Next", "enabled-version", "preview" }, actions);
+                CollectionAssert.AreEqual(
+                    new[] { "metatype-id", "Next", "enabled-version", "enabled-version", "preview" },
+                    actions);
                 Assert.AreEqual(advanceRevision, steps.Any(s => s.Contains("workspace revision 3 -> 4", StringComparison.Ordinal)));
+                Assert.AreEqual(advanceRevision, steps.Any(s => s.Contains("Life Modules reached stage 2", StringComparison.Ordinal)));
+                Assert.IsTrue(steps.Any(s => s.Contains("foundation follow-up", StringComparison.Ordinal)),
+                    "the follow-up answer + re-press loop must run in both variants");
             }
             finally { window.Close(); }
         });

@@ -456,29 +456,57 @@ public partial class MainWindow
     {
         CharacterCreationFoundationInteractionLoadResult? load = CreationWizard_LoadFoundationState();
         if (load?.State is not { } foundation)
+        {
+            Console.Error.WriteLine("[t1146-foundation] load failed: outcome={0} blockers=[{1}]"
+                + " (presenter resolved: {2})",
+                load?.Outcome.ToString() ?? "null-load",
+                string.Join(",", load?.Blockers ?? []),
+                _creationFoundationInteractionPresenter is not null);
             return;
+        }
 
         CharacterCreationWizardDesktopOption option = request.Option;
         if (!option.IsEnabled)
+        {
+            Console.Error.WriteLine("[t1146-foundation] option disabled: {0}", option.OptionId);
             return;
+        }
 
         // Classify the clicked card against the projected authority lists.
-        string? metatypeId = foundation.MetatypeOptions
-            .FirstOrDefault(candidate => string.Equals(candidate.OptionId, option.OptionId, StringComparison.Ordinal))
-            ?.OptionId;
+        CharacterCreationLegalOption? metatypeOption = foundation.MetatypeOptions
+            .FirstOrDefault(candidate => string.Equals(candidate.OptionId, option.OptionId, StringComparison.Ordinal));
         LifeModuleLegalOptionDto? nationality = foundation.NationalityOptions
             .FirstOrDefault(candidate => string.Equals(candidate.ModuleId, option.OptionId, StringComparison.Ordinal));
-        if (metatypeId is null && nationality is null)
+        if (metatypeOption is null && nationality is null)
+        {
+            Console.Error.WriteLine("[t1146-foundation] classification miss: option {0} ({1}) matches neither metatype nor nationality list",
+                option.OptionId, option.Label);
             return;
+        }
 
-        if (metatypeId is not null)
-            _creationFoundationSelectedMetatype = metatypeId;
+        if (metatypeOption is not null)
+        {
+            // T1146 gen19 item 2 root-cause fix: the Core foundation service
+            // echoes selectedMetatype.Label as the preview's RequestedMetatype
+            // and resolves the requested metatype Label-first (OptionId only as
+            // a GUID fallback), so the handler must hand the Label to the
+            // presenter's Prepare input. Passing the OptionId GUID instead trips
+            // the presenter's prepared-preview-mismatch echo check on every
+            // nationality prepare, leaving the Life Modules journey parked with
+            // no confirmable preview.
+            _creationFoundationSelectedMetatype = metatypeOption.Label;
+        }
         if (nationality is not null)
             _creationFoundationSelectedNationality = (nationality.ModuleId, option.VersionId);
 
         // Auto-prepare once both halves of the foundation selection are present.
         if (_creationFoundationSelectedMetatype is null || _creationFoundationSelectedNationality is null)
+        {
+            Console.Error.WriteLine("[t1146-foundation] waiting for the other half: metatype={0} nationality={1}",
+                _creationFoundationSelectedMetatype ?? "null",
+                _creationFoundationSelectedNationality?.ModuleId ?? "null");
             return;
+        }
 
         CharacterCreationWizardControl.SetFoundationMutationBusy(true);
         try
@@ -489,10 +517,15 @@ public partial class MainWindow
                     new CharacterCreationFoundationSelectionInput(
                         _creationFoundationSelectedMetatype,
                         _creationFoundationSelectedNationality.Value.ModuleId,
-                        _creationFoundationSelectedNationality.Value.versionId));
+                        _creationFoundationSelectedNationality.Value.versionId,
+                        request.FollowUpValues));
             if (result.PreparedPreview is { } prepared)
                 _creationFoundationPreparedPreview = prepared;
             CharacterCreationWizardControl.SetFoundationPrepareResult(result);
+            Console.Error.WriteLine("[t1146-foundation] prepare outcome={0} blockers=[{1}] previewDigest={2}",
+                result.Outcome.ToString(),
+                string.Join(",", result.Blockers),
+                result.PreparedPreview?.PreviewDigest ?? "none");
         }
         finally
         {

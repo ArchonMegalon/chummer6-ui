@@ -337,6 +337,51 @@ public sealed class CharacterCreationManualWorkflowSourceTests
 }
 
 
+/// <summary>
+/// Gen19 item-2 regression pin (T1146): the manual Life Modules foundation
+/// handler must pass the metatype Label — Core's canonical echo form — into
+/// the foundation Prepare input, not the OptionId GUID. Core's foundation
+/// service resolves the requested metatype Label-first and echoes
+/// selectedMetatype.Label as preview.RequestedMetatype, so a GUID input trips
+/// the presenter's prepared-preview-mismatch echo check and the wizard parks
+/// on the Life Modules step with no confirmable preview.
+/// </summary>
+[TestClass]
+public sealed class CharacterCreationManualWorkflowFoundationLabelEchoSourceTests
+{
+    private static string ResolveRoot()
+        => DesktopRepoRootLocator.ResolveChummerPresentationRepoRootOrFallback(
+            AppContext.BaseDirectory,
+            Directory.GetCurrentDirectory());
+
+    [TestMethod]
+    public void Foundation_handler_passes_metatype_label_not_option_id()
+    {
+        string root = ResolveRoot();
+        string handler = File.ReadAllText(Path.Combine(root, "Chummer.Avalonia", "MainWindow.CreationWizard.cs"));
+
+        // The metatype classification must capture the option record.
+        Assert.Contains(
+            "CharacterCreationLegalOption? metatypeOption = foundation.MetatypeOptions",
+            handler,
+            StringComparison.Ordinal);
+        // The stored selection must be the Label (Core echoes selectedMetatype.Label
+        // as preview.RequestedMetatype; ResolveMetatypeOption resolves Label-first).
+        Assert.Contains(
+            "_creationFoundationSelectedMetatype = metatypeOption.Label;",
+            handler,
+            StringComparison.Ordinal);
+        // The GUID must never be stored as the foundation metatype selection.
+        Assert.IsFalse(
+            handler.Contains("_creationFoundationSelectedMetatype = metatypeOption.OptionId;", StringComparison.Ordinal),
+            "the foundation handler must not store the OptionId as RequestedMetatype");
+        // The old string?-typed capture is gone.
+        Assert.IsFalse(
+            handler.Contains("string? metatypeId = foundation.MetatypeOptions", StringComparison.Ordinal),
+            "the old OptionId capture must be removed");
+    }
+}
+
 // Exercise the production controls, including the values sent to Core. These
 // headless interactions supplement wiring checks; they are not native Windows evidence.
 [TestClass]
