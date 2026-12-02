@@ -31,8 +31,132 @@ public partial class RunnerSummaryPaneControl : UserControl
         SummaryPaneCaption.Text = string.IsNullOrWhiteSpace(state.Caption) ? DefaultCaption : state.Caption;
         SummaryPaneFooter.Text = state.FooterText ?? string.Empty;
 
+        IReadOnlyList<RunnerSummaryPaneGroup> visibleGroups = ApplyClassicInfoTabs(state.Groups);
+        RenderGroups(visibleGroups);
+    }
+
+    // ---- WIN-012 gen3: classic tabInfo sub-tabs ----
+    // CharacterCareer.Designer.cs tabInfo hosts three sub-tabs: tabConditionMonitor
+    // ("Condition Monitor"), tabOtherInfo ("Other Info") and tabDefenses ("Spell Defense").
+    // We bucket the projected groups the same way and auto-select the first populated tab;
+    // with no groups at all the strip hides (classic flat fallback, gen2 contract intact).
+
+    /// <summary>Buckets projected groups into the three classic tabInfo tabs.</summary>
+    internal IReadOnlyList<(TabItem Tab, IReadOnlyList<RunnerSummaryPaneGroup> Groups)> BuildClassicInfoTabBuckets(
+        IReadOnlyList<RunnerSummaryPaneGroup> groups)
+    {
+        var conditionMonitor = new List<RunnerSummaryPaneGroup>();
+        var otherInfo = new List<RunnerSummaryPaneGroup>();
+        var spellDefense = new List<RunnerSummaryPaneGroup>();
+
+        foreach (RunnerSummaryPaneGroup group in groups)
+        {
+            string heading = group.Heading ?? string.Empty;
+            if (string.Equals(heading, "Tracks", StringComparison.OrdinalIgnoreCase)
+                || heading.Contains("condition", StringComparison.OrdinalIgnoreCase))
+            {
+                conditionMonitor.Add(group);
+            }
+            else if (string.Equals(heading, "Defenses", StringComparison.OrdinalIgnoreCase)
+                     || heading.Contains("defense", StringComparison.OrdinalIgnoreCase))
+            {
+                spellDefense.Add(group);
+            }
+            else
+            {
+                otherInfo.Add(group);
+            }
+        }
+
+        return new (TabItem, IReadOnlyList<RunnerSummaryPaneGroup>)[]
+        {
+            (SummaryPaneInfoTabConditionMonitor, conditionMonitor),
+            (SummaryPaneInfoTabOtherInfo, otherInfo),
+            (SummaryPaneInfoTabSpellDefense, spellDefense),
+        };
+    }
+
+    /// <summary>
+    /// Wires the classic sub-tab strip: hides it when there are no groups, tags each tab with
+    /// its bucketed groups, disables empty tabs (classic tabs are always enabled; here an
+    /// empty bucket would render a blank page), and auto-selects the first populated tab.
+    /// Returns the groups of the SELECTED tab so the body renders only that page.
+    /// </summary>
+    private IReadOnlyList<RunnerSummaryPaneGroup> ApplyClassicInfoTabs(IReadOnlyList<RunnerSummaryPaneGroup> groups)
+    {
+        var buckets = BuildClassicInfoTabBuckets(groups);
+        bool anyGroups = groups.Count > 0;
+        SummaryPaneInfoTabs.IsVisible = anyGroups;
+
+        if (!anyGroups)
+        {
+            return groups;
+        }
+
+        TabItem? firstPopulated = null;
+        foreach ((TabItem tab, IReadOnlyList<RunnerSummaryPaneGroup> bucket) in buckets)
+        {
+            bool populated = bucket.Count > 0;
+            tab.Tag = bucket;
+            tab.IsEnabled = populated;
+            tab.IsVisible = populated;
+            if (populated && firstPopulated is null)
+            {
+                firstPopulated = tab;
+            }
+        }
+
+        // WIN-012 gen3 review: keep the operator's tab across refresh. The bucket
+        // lists are rebuilt on every UpdateSummary (Tag re-created), but the TabItem
+        // fields are stable control instances, so identity comparison on the tab is
+        // the right test. Facts update in place via the Tag swap above. Fall back to
+        // the first populated tab only when the selected page has disappeared (its
+        // bucket emptied).
+        TabItem? retained = SummaryPaneInfoTabs.SelectedItem as TabItem;
+        bool retainedStillPopulated = retained is not null
+            && buckets.Any(pair => ReferenceEquals(pair.Tab, retained) && pair.Groups.Count > 0);
+        if (retained is null || !retainedStillPopulated)
+        {
+            if (firstPopulated is not null && !ReferenceEquals(SummaryPaneInfoTabs.SelectedItem, firstPopulated))
+            {
+                SummaryPaneInfoTabs.SelectedItem = firstPopulated;
+            }
+        }
+
+        return SummaryPaneInfoTabs.SelectedItem is TabItem selected && selected.Tag is IReadOnlyList<RunnerSummaryPaneGroup> page
+            ? page
+            : groups;
+    }
+
+    private void SummaryPaneInfoTabs_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        // SelectionChanged fires during XAML population (selection-model init commits
+        // index 0 at EndInit, before the generated name fields are assigned) -- read
+        // from `sender` and bail while population is in flight (SummaryPaneGroups is a
+        // later sibling, still null at that point), or this NREs in the control
+        // constructor (15-test lane failure, R217).
+        if (sender is not TabControl)
+        {
+            return;
+        }
+
+        if (SummaryPaneInfoTabs is null || SummaryPaneGroups is null)
+        {
+            return;
+        }
+
+        // The pane has no DataContext binding; the selected tab carries its own
+        // bucketed page in Tag (set by ApplyClassicInfoTabs).
+        if (SummaryPaneInfoTabs.SelectedItem is TabItem selected && selected.Tag is IReadOnlyList<RunnerSummaryPaneGroup> page)
+        {
+            RenderGroups(page);
+        }
+    }
+
+    private void RenderGroups(IReadOnlyList<RunnerSummaryPaneGroup> visibleGroups)
+    {
         SummaryPaneGroups.Children.Clear();
-        foreach (RunnerSummaryPaneGroup group in state.Groups)
+        foreach (RunnerSummaryPaneGroup group in visibleGroups)
         {
             var header = new TextBlock
             {

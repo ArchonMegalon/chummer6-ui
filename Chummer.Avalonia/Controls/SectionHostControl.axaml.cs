@@ -2862,15 +2862,18 @@ public partial class SectionHostControl : UserControl
         {
             return;
         }
+        GearWorkbenchGroupNode? syncGroup = null;
         if (GearWorkbenchTree.SelectedItem is GearWorkbenchGroupNode group)
         {
             GearWorkbenchDetailText.Text = group.Detail;
             _lastGearSelectionKey = group.Key;
+            syncGroup = group;
         }
         else if (GearWorkbenchTree.SelectedItem is GearWorkbenchItem item)
         {
             GearWorkbenchDetailText.Text = item.Detail;
             _lastGearSelectionKey = FindGearLeafKey(item);
+            syncGroup = _currentGearWorkbenchGroups.FirstOrDefault(g => g.Children.Contains(item));
         }
         else if (_currentGearWorkbenchItems.Count > 0)
         {
@@ -2879,6 +2882,16 @@ public partial class SectionHostControl : UserControl
         else
         {
             GearWorkbenchDetailText.Text = "Select an inventory entry to inspect its current loadout details.";
+        }
+
+        // WIN-012 gen3 review: a direct tree selection must keep the classic strip
+        // synchronized (same direction as the strip->tree handler). The leaf detail
+        // text set above is preserved; the strip's SelectedItem assignment inside
+        // SyncGearWorkbenchClassicTabs is already gated by
+        // _suppressGearClassicTabSelection, so no re-entrant selection loop starts.
+        if (syncGroup is not null)
+        {
+            SyncGearWorkbenchClassicTabs(_currentGearWorkbenchGroups, syncGroup);
         }
     }
 
@@ -2931,7 +2944,12 @@ public partial class SectionHostControl : UserControl
             }
             if (restoreGroup is null && workbench.Groups.Count > 0)
             {
-                restoreGroup = workbench.Groups[0];
+                // WIN-012 gen3: classic chummer5a Street Gear opens on the Gear tab
+                // (tabGear default in CharacterCareer) -- default-focus the gear
+                // group when it exists so the classic strip mirrors it; otherwise
+                // fall back to the first group. T1128 parity preserved: the focused
+                // group's first entry still becomes the detail selection below.
+                restoreGroup = workbench.Groups.FirstOrDefault(g => g.Key == "gear") ?? workbench.Groups[0];
             }
             if (restoreGroup is null)
             {
@@ -2942,10 +2960,114 @@ public partial class SectionHostControl : UserControl
             restoreLeaf ??= restoreGroup.Children.FirstOrDefault();
             GearWorkbenchTree.SelectedItem = restoreLeaf ?? (object)restoreGroup;
             GearWorkbenchDetailText.Text = restoreLeaf is not null ? restoreLeaf.Detail : restoreGroup.Detail;
+            SyncGearWorkbenchClassicTabs(workbench.Groups, restoreGroup);
         }
         finally
         {
             _suppressGearTreeSelection = false;
+        }
+    }
+
+    // ---- WIN-012 gen3: classic tabStreetGearTabs strip ----
+    // CharacterCareer.Designer.cs nests tabStreetGearTabs inside tabStreetGear with the
+    // sub-tabs tabGear ("Gear"), tabArmor ("Clothing & Armor"), tabWeapons ("Weapons"),
+    // tabDrugs ("Drugs") and tabLifestyle ("Lifestyles"). The Avalonia workbench keeps the
+    // grouped tree (T1128 contract) and adds the classic strip above it: selecting a tab
+    // focuses the mapped loadout group; tabs without a mapped group are disabled.
+    private void SyncGearWorkbenchClassicTabs(IReadOnlyList<GearWorkbenchGroupNode> groups, GearWorkbenchGroupNode? selectedGroup)
+    {
+        TabItem? mapped = MapGearWorkbenchClassicTab(selectedGroup?.Key);
+        foreach ((string key, TabItem tab) in EnumerateGearWorkbenchClassicTabs())
+        {
+            bool hasGroup = groups.Any(g => string.Equals(g.Key, key, StringComparison.OrdinalIgnoreCase));
+            tab.IsEnabled = hasGroup;
+            tab.IsVisible = hasGroup;
+        }
+
+        if (!ReferenceEquals(GearWorkbenchClassicTabs.SelectedItem, mapped))
+        {
+            _suppressGearClassicTabSelection = true;
+            try
+            {
+                GearWorkbenchClassicTabs.SelectedItem = mapped ?? GearWorkbenchClassicTabGear;
+            }
+            finally
+            {
+                _suppressGearClassicTabSelection = false;
+            }
+        }
+    }
+
+    private IEnumerable<(string Key, TabItem Tab)> EnumerateGearWorkbenchClassicTabs()
+    {
+        // Keys match GearWorkbenchGroupNode.Key from BuildStreetGearGroups
+        // (singular forms there: "weapon"/"armor"/"gear"); drugs and lifestyles
+        // have no loadout group yet, so their classic tabs stay disabled.
+        yield return ("gear", GearWorkbenchClassicTabGear);
+        yield return ("armor", GearWorkbenchClassicTabArmor);
+        yield return ("weapon", GearWorkbenchClassicTabWeapons);
+        yield return ("drugs", GearWorkbenchClassicTabDrugs);
+        yield return ("lifestyles", GearWorkbenchClassicTabLifestyle);
+    }
+
+    private TabItem? MapGearWorkbenchClassicTab(string? groupKey)
+    {
+        foreach ((string key, TabItem tab) in EnumerateGearWorkbenchClassicTabs())
+        {
+            if (string.Equals(key, groupKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return tab;
+            }
+        }
+
+        return null;
+    }
+
+    private bool _suppressGearClassicTabSelection;
+
+    private void GearWorkbenchClassicTabs_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressGearClassicTabSelection)
+        {
+            return;
+        }
+
+        // SelectionChanged fires during XAML population (selection-model init commits
+        // index 0 at EndInit, before the generated name fields are assigned) -- read
+        // from `sender` and bail while population is in flight (GearWorkbenchTree is a
+        // later sibling, still null at that point), or this NREs in the control
+        // constructor (15-test lane failure, R217).
+        if (sender is not TabControl)
+        {
+            return;
+        }
+
+        if (GearWorkbenchClassicTabs is null || GearWorkbenchTree is null)
+        {
+            return;
+        }
+
+        if (GearWorkbenchClassicTabs.SelectedItem is not TabItem selected)
+        {
+            return;
+        }
+
+        string? key = EnumerateGearWorkbenchClassicTabs()
+            .FirstOrDefault(pair => ReferenceEquals(pair.Tab, selected)).Key;
+        if (key is null)
+        {
+            return;
+        }
+
+        // Selecting a classic sub-tab focuses the mapped group in the tree so the
+        // detail pane (and selection persistence) follow the classic navigation.
+        if (GearWorkbenchTree.ItemsSource is IEnumerable<GearWorkbenchGroupNode> groups)
+        {
+            GearWorkbenchGroupNode? mapped = groups.FirstOrDefault(g => string.Equals(g.Key, key, StringComparison.OrdinalIgnoreCase));
+            if (mapped is not null)
+            {
+                GearWorkbenchTree.SelectedItem = mapped;
+            }
         }
     }
 
@@ -3174,7 +3296,7 @@ public partial class SectionHostControl : UserControl
         }
 
         // T1128: positional rows ("<prefix>[n]") are projections of the preview
-        // array — only project them when the array itself is absent/empty so a
+        // array -- only project them when the array itself is absent/empty so a
         // preview carrying both never double-binds the same inventory.
         if (array is null || array.Count == 0)
         {
