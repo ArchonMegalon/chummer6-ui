@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "2d61ae8cdc9a7211a99ea939c68f0ee1b4d1dcf6",
-  "baseTree": "5fc7028a7d548d92b88b448fd19faa44bf6ad2ba",
+  "baseCommit": "09a40e434f94eb5de3e61629af4b9b83834efc11",
+  "baseTree": "6ff5051d30458c913c9e4c3959a43cf5e67b3af8",
   "canonicalSealedLocks": [
     {
       "blob": "8a6c20e2575b01caab60fdea5f1937e3e1d6a9f6",
@@ -44,69 +44,20 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "d9215c517efdd122501eedf585679c893dad6f19",
-      "path": "Chummer.Avalonia/Controls/RunnerSummaryPaneControl.axaml",
-      "sha256": "0398f52a6d8c7cebfba6f0ebc19e4a0efe9487bf32e61a38bb21c08904c6c179",
-      "sizeBytes": 2435,
+      "blob": "eaa143dd16887ec7dd586d386811b8dea311591a",
+      "path": "Chummer.Presentation/Printing/WorkspacePrintPdfComposer.cs",
+      "sha256": "7a165d8e86cade5f02eda911c52fca325823824ec38eac7a047886b6be762a46",
+      "sizeBytes": 42220,
       "status": "M"
     },
     {
-      "blob": "a763b26b4a7da00bd08f9f3f90ad2b51b407b577",
-      "path": "Chummer.Avalonia/Controls/RunnerSummaryPaneControl.axaml.cs",
-      "sha256": "f7410ae58e2db56cb33aea92786f27428efeda076fd63f2f143706ae5f2e0f6f",
-      "sizeBytes": 9216,
-      "status": "M"
-    },
-    {
-      "blob": "27ef939c5a231404d494f0bf1b57d0aa860a1d52",
-      "path": "Chummer.Avalonia/Controls/SectionHostControl.axaml",
-      "sha256": "b2880ab768883bdbb1a10b373645171c17035d9ec27cf8766effb6e608522dbd",
-      "sizeBytes": 13154,
-      "status": "M"
-    },
-    {
-      "blob": "2a7308643d95a82d6c5daa4fb1778838dc17b3f3",
-      "path": "Chummer.Avalonia/Controls/SectionHostControl.axaml.cs",
-      "sha256": "f5cd4e3fedeb2b74412447c56f75e65b4a5f392a3117329746af6959b8678dc5",
-      "sizeBytes": 157589,
-      "status": "M"
-    },
-    {
-      "blob": "da8342a30c204df9dfded64151e4653501e43c36",
-      "path": "Chummer.Tests/Presentation/Win012Gen3ClassicTabsTests.cs",
-      "sha256": "fa7e562e35e81ca76bfc422bcca20b0ef6f865a954b33ccd84566c28e9c6c26a",
-      "sizeBytes": 20212,
-      "status": "A"
-    },
-    {
-      "blob": "c3c44b49b48496298129fbceaf77f607559b478f",
-      "path": "config/ui-next-authority-oracle-v10.json",
-      "sha256": "01e3deddc52995e5d0071977f7ad894cf2cd52900ca113a63f2397357af26b46",
-      "sizeBytes": 75088,
-      "status": "M"
-    },
-    {
-      "blob": "8938e0c29aa38588cd954dc2f5ca85eb0509fb5e",
-      "path": "scripts/ai/verify_fresh_checkout_package_plane.py",
-      "sha256": "5d534dd922ffdd87854865018dca0906c8fcda920bf20a3f866d633145148c63",
-      "sizeBytes": 305700,
-      "status": "M"
-    },
-    {
-      "blob": "0cff739efaeebd8c77499233c85b0de9d01ed78f",
-      "path": "scripts/ai/verify_split_preseal_publication.py",
-      "sha256": "7f1d129add1d24a6247ac0224bf5e5294f2e7f9e78dc68f36d439dc23163d2d3",
-      "sizeBytes": 86371,
-      "status": "M"
-    },
-    {
-      "blob": "c8aa9d5045c243a507faef1e709800afda83c58f",
-      "path": "tests/test_fresh_package_plane_controls.py",
-      "sha256": "fb30295058c7c94a6f5b50ef78f5948621f75ab549f0c85cc47df7008bebfeb5",
-      "sizeBytes": 209490,
+      "blob": "ab015a42b58b9362ce06f8ffbc9a7d1c88e0f8ff",
+      "path": "Chummer.Tests/Presentation/WorkspacePrintPdfComposerTests.cs",
+      "sha256": "894a61585ec70c1e6c7f96a21f268d8b99e38e46b0bf43fbd9631d27585dec3e",
+      "sizeBytes": 45340,
       "status": "M"
     }
   ],
-  "recipeTree": "957b6da95e2884f80f9dc7e56b3c7602f2b6745b",
+  "recipeTree": "2990b8e9d3e2bd22b8c106ae98755bc4b3f09156",
   "releaseClaim": false
 }
