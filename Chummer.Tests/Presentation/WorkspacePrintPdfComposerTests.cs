@@ -89,6 +89,31 @@ public class WorkspacePrintPdfComposerTests
     }
 
     [TestMethod]
+    public void Gear_row_names_appear_in_the_PDF_before_their_details()
+    {
+        const string sheet = """
+            <html><body><h1>Runner</h1><section><h2>Gear</h2><table class="items">
+            <thead><tr><th scope="col">Name</th><th scope="col">Details</th></tr></thead>
+            <tbody><tr><th scope="row" class="text">Earbuds &amp; Case</th>
+            <td><dl><dt>Quantity</dt><dd class="text">2</dd></dl></td></tr>
+            <tr><th scope="row" class="text">Medkit</th>
+            <td><dl><dt>Rating</dt><dd class="text">6</dd></dl></td></tr></tbody>
+            </table></section></body></html>
+            """;
+        Assert.IsTrue(WorkspacePrintPdfComposer.TryCompose(sheet, out byte[] pdf, out string? error), error);
+        string content = ExtractInflatedContentStreams(Encoding.ASCII.GetString(pdf));
+        string[] labels = ["(Earbuds & Case)", "(Quantity:)", "(Medkit)", "(Rating:)"];
+        int previous = -1;
+        foreach (string label in labels)
+        {
+            int index = content.IndexOf(label, StringComparison.Ordinal);
+            Assert.IsTrue(index > previous, $"Expected {label} after the preceding sheet content.");
+            previous = index;
+        }
+        Assert.IsFalse(content.Contains("(Details)", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void TryCompose_produces_deterministic_valid_pdf_bytes()
     {
         bool first = WorkspacePrintPdfComposer.TryCompose(CoreShapedPrintHtml, out byte[] pdfA, out string? errorA);
