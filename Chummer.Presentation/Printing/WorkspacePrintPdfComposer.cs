@@ -89,6 +89,7 @@ public static class WorkspacePrintPdfComposer
         CardStart,
         CardEnd,
         SectionHeading,
+        ItemHeading,
         Field
     }
 
@@ -114,6 +115,10 @@ public static class WorkspacePrintPdfComposer
 
                 case "h2":
                     blocks.Add(new PrintBlock(BlockKind.SectionHeading, Decode(inner)));
+                    break;
+
+                case "th" when attributes.Contains("scope=\"row\"", StringComparison.OrdinalIgnoreCase):
+                    blocks.Add(new PrintBlock(BlockKind.ItemHeading, Decode(inner)));
                     break;
 
                 case "dt":
@@ -155,7 +160,7 @@ public static class WorkspacePrintPdfComposer
     {
         // Predefined tags we track; content runs until the matching close tag
         // (Core's emitted HTML never nests these).
-        string[] tracked = ["h1", "h2", "dt", "dd", "title"];
+        string[] tracked = ["h1", "h2", "th", "dt", "dd", "title"];
 
         int position = 0;
         while (position < html.Length)
@@ -518,6 +523,13 @@ public static class WorkspacePrintPdfComposer
                     y -= 4f;
                     DrawRuns([new TextRun(block.Primary, TextRunStyle.Bold, 14f)], CardPadding);
                     y -= 2f;
+                    break;
+
+                case BlockKind.ItemHeading:
+                    // Keep the item name with its first detail line across a page break.
+                    EnsureRoom(4f + 11f * 1.45f + 10f * 1.45f);
+                    y -= 4f;
+                    DrawRuns([new TextRun(block.Primary, TextRunStyle.Bold, 11f)], CardPadding);
                     break;
 
                 case BlockKind.Field:
