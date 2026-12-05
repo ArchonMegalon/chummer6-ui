@@ -15,6 +15,15 @@ public partial class MainWindow
 
     private void RefreshState()
     {
+        // Gen9 WIN-012: once shutdown has begun, a refresh that was already queued on
+        // the dispatcher must do nothing; it would re-route the creation wizard and
+        // Show a window owned by this (now closed) window. Detach unsubscribes future
+        // events, but posted callbacks are not drained, so the flag is the gate.
+        if (_isShutdownRefreshSuppressed)
+        {
+            return;
+        }
+
         CharacterOverviewState state = PrepareStateForRefresh(_adapter.State);
         ShellSurfaceState shellSurface = _shellSurfaceResolver.Resolve(state, _shellPresenter.State);
         MainWindowShellFrame shellFrame = MainWindowShellFrameProjector.Project(
