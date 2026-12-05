@@ -855,8 +855,8 @@ public partial class Sr6CreationWizardWindow : Window
                 }
                 StoreSkillRating(skillId, value);
             };
-            var skillTrack = CreationAllocationSlider.WithExactInput(input,
-                $"sr6-skill-{skillId}-slider", skillId + " rating");
+            var skillTrack = CreationAllocationComboBox.WithExactInput(input,
+                $"sr6-skill-{skillId}-rating-picker", skillId + " rating");
             skillTrack.MinWidth = 210;
             line.Children.Add(skillTrack);
             if (!option.Available && option.UnavailableReason is { } reason)
@@ -1101,10 +1101,10 @@ public partial class Sr6CreationWizardWindow : Window
                 _confirmedPreviewDigest = null;
                 UpdateFooterForDirtySelection();
             };
-            var pointsTrack = CreationAllocationSlider.WithExactInput(pointsInput,
-                $"sr6-attribute-{option.AttributeId}-points-slider", option.AttributeId + " attribute points");
-            var adjustmentTrack = CreationAllocationSlider.WithExactInput(adjustmentInput,
-                $"sr6-attribute-{option.AttributeId}-adjustment-slider", option.AttributeId + " adjustment points");
+            var pointsTrack = CreationAllocationComboBox.WithExactInput(pointsInput,
+                $"sr6-attribute-{option.AttributeId}-points-picker", option.AttributeId + " attribute points");
+            var adjustmentTrack = CreationAllocationComboBox.WithExactInput(adjustmentInput,
+                $"sr6-attribute-{option.AttributeId}-adjustment-picker", option.AttributeId + " adjustment points");
             Grid.SetColumn(pointsTrack, 1);
             Grid.SetColumn(adjustmentTrack, 2);
             row.Children.Add(pointsTrack);
