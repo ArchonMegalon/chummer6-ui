@@ -14,8 +14,8 @@ namespace Chummer.Avalonia.Creation
 {
     /// <summary>
     /// Modal skills-allocation editor for the desktop creation wizard. Presents
-    /// every authoritative skill and skill-group row with rating sliders,
-    /// re-previews through Core on every change
+    /// every authoritative skill and skill-group row with Chummer5a-style
+    /// rating combo-box value pickers, re-previews through Core on every change
     /// (<see cref="CharacterCreationSkillsInteractionPresenter.Prepare"/>), and
     /// confirms only after an explicit click; the fresh overview is re-captured
     /// at confirm time so a stale binding cannot be confirmed (Chain-B discipline).
@@ -221,6 +221,7 @@ namespace Chummer.Avalonia.Creation
             int groupMax = Math.Max(1, core.Authority.MaxSkillGroupRatingCreate);
 
             panel.Children.Add(SectionHeader("Active skills"));
+            panel.Children.Add(RatingColumnHeader());
             if (active.Count == 0)
             {
                 panel.Children.Add(Caption("No authoritative active-skill rows are available for this workspace."));
@@ -231,6 +232,7 @@ namespace Chummer.Avalonia.Creation
             }
 
             panel.Children.Add(SectionHeader("Knowledge skills"));
+            panel.Children.Add(RatingColumnHeader());
             if (knowledge.Count == 0)
             {
                 panel.Children.Add(Caption("No authoritative knowledge-skill rows are available for this workspace."));
@@ -241,6 +243,7 @@ namespace Chummer.Avalonia.Creation
             }
 
             panel.Children.Add(SectionHeader("Skill groups"));
+            panel.Children.Add(RatingColumnHeader());
             if (groupRows.Count == 0)
             {
                 panel.Children.Add(Caption("No authoritative skill-group rows are available for this workspace."));
@@ -278,6 +281,17 @@ namespace Chummer.Avalonia.Creation
             Margin = new Thickness(0, 6, 0, 0),
         };
 
+        // Chummer5a layout: a single Rating header labels the picker column
+        // for every row in the section.
+        private static Control RatingColumnHeader()
+        {
+            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("200,Auto,*,30,Auto"), ColumnSpacing = 5 };
+            var rating = new TextBlock { Text = "Rating", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(rating, 2);
+            grid.Children.Add(rating);
+            return grid;
+        }
+
         private Control BuildSkillRow(
             CharacterCreationSkillProjection row,
             int maxRating,
@@ -304,12 +318,12 @@ namespace Chummer.Avalonia.Creation
             };
             Grid.SetColumn(name, 0);
 
-            var slider = CreationAllocationSlider.Create("creation-skills-slider-" + row.SourceSkillId, row.Name + " rating",
+            var picker = CreationAllocationComboBox.Create("creation-skills-picker-" + row.SourceSkillId, row.Name + " rating",
                 maxRating, _skillRatings[row.SourceSkillId], row.IsEnabled);
-            slider.ValueChanged += (_, _) => AdjustSkill(row.SourceSkillId, (int)slider.Value - _skillRatings[row.SourceSkillId], maxRating);
+            picker.SelectionChanged += (_, _) => AdjustSkill(row.SourceSkillId, picker.SelectedIndex - _skillRatings[row.SourceSkillId], maxRating);
             var down = new Button { Content = "\u2212", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(down, SkillDownAutomationIdPrefix + row.SourceSkillId);
-            down.Click += (_, _) => slider.Value -= 1;
+            down.Click += (_, _) => picker.SelectedIndex = Math.Max(0, picker.SelectedIndex - 1);
             Grid.SetColumn(down, 1);
 
             var value = new TextBlock
@@ -323,13 +337,13 @@ namespace Chummer.Avalonia.Creation
 
             var up = new Button { Content = "+", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(up, SkillUpAutomationIdPrefix + row.SourceSkillId);
-            up.Click += (_, _) => slider.Value += 1;
+            up.Click += (_, _) => picker.SelectedIndex = Math.Min(maxRating, picker.SelectedIndex + 1);
             Grid.SetColumn(up, 4);
 
             grid.Children.Add(name);
             grid.Children.Add(down);
-            Grid.SetColumn(slider, 2);
-            grid.Children.Add(slider);
+            Grid.SetColumn(picker, 2);
+            grid.Children.Add(picker);
             grid.Children.Add(value);
             grid.Children.Add(up);
 
@@ -405,12 +419,12 @@ namespace Chummer.Avalonia.Creation
             };
             Grid.SetColumn(name, 0);
 
-            var slider = CreationAllocationSlider.Create("creation-skills-group-slider-" + row.GroupId, row.Name + " rating",
+            var picker = CreationAllocationComboBox.Create("creation-skills-group-picker-" + row.GroupId, row.Name + " rating",
                 maxRating, _groupRatings[row.GroupId], row.IsEnabled);
-            slider.ValueChanged += (_, _) => AdjustGroup(row.GroupId, (int)slider.Value - _groupRatings[row.GroupId], maxRating);
+            picker.SelectionChanged += (_, _) => AdjustGroup(row.GroupId, picker.SelectedIndex - _groupRatings[row.GroupId], maxRating);
             var down = new Button { Content = "\u2212", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(down, GroupDownAutomationIdPrefix + row.GroupId);
-            down.Click += (_, _) => slider.Value -= 1;
+            down.Click += (_, _) => picker.SelectedIndex = Math.Max(0, picker.SelectedIndex - 1);
             Grid.SetColumn(down, 1);
 
             var value = new TextBlock
@@ -424,13 +438,13 @@ namespace Chummer.Avalonia.Creation
 
             var up = new Button { Content = "+", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(up, GroupUpAutomationIdPrefix + row.GroupId);
-            up.Click += (_, _) => slider.Value += 1;
+            up.Click += (_, _) => picker.SelectedIndex = Math.Min(maxRating, picker.SelectedIndex + 1);
             Grid.SetColumn(up, 4);
 
             grid.Children.Add(name);
             grid.Children.Add(down);
-            Grid.SetColumn(slider, 2);
-            grid.Children.Add(slider);
+            Grid.SetColumn(picker, 2);
+            grid.Children.Add(picker);
             grid.Children.Add(value);
             grid.Children.Add(up);
 
