@@ -14,8 +14,8 @@ namespace Chummer.Avalonia.Creation
 {
     /// <summary>
     /// Modal skills-allocation editor for the desktop creation wizard. Presents
-    /// every authoritative skill and skill-group row with rating sliders,
-    /// re-previews through Core on every change
+    /// every authoritative skill and skill-group row with Chummer5a-style
+    /// rating combo-box value pickers, re-previews through Core on every change
     /// (<see cref="CharacterCreationSkillsInteractionPresenter.Prepare"/>), and
     /// confirms only after an explicit click; the fresh overview is re-captured
     /// at confirm time so a stale binding cannot be confirmed (Chain-B discipline).
@@ -25,6 +25,7 @@ namespace Chummer.Avalonia.Creation
         public const string ConfirmButtonAutomationId = "creation-skills-allocate-confirm";
         public const string CancelButtonAutomationId = "creation-skills-cancel";
         public const string SkillRowAutomationIdPrefix = "creation-skills-row-";
+        public const string StyleToggleAutomationId = "creation-skills-input-style-slider";
         public const string SkillUpAutomationIdPrefix = "creation-skills-up-";
         public const string SkillDownAutomationIdPrefix = "creation-skills-down-";
         public const string GroupUpAutomationIdPrefix = "creation-skills-group-up-";
@@ -45,6 +46,7 @@ namespace Chummer.Avalonia.Creation
         private readonly Dictionary<string, CharacterCreationSkillAllocation> _selections = new(StringComparer.Ordinal);
         private readonly Dictionary<string, CharacterCreationSkillGroupAllocation> _groups = new(StringComparer.Ordinal);
         private CharacterCreationSkillsAuthority _authority = null!;
+        private bool _useSliderTracks;
 
         /// <summary>True when Core accepted the final confirm.</summary>
         public bool Confirmed { get; private set; }
@@ -119,7 +121,17 @@ namespace Chummer.Avalonia.Creation
             _previewCaption = Caption(string.Empty);
             panel.Children.Add(_budgetSummary);
             panel.Children.Add(_previewCaption);
+            // Gen7: per-editor input style for skill ratings. Chummer5a pickers
+            // stay the default; sliders remain one toggle away. The style only
+            // changes which track control renders - drafts live in _skillRatings /
+            // _groups and the +/- buttons drive either track, so switching never
+            // touches the saved allocation (Cancel leaves it intact either way).
+            var styleToggle = new ToggleSwitch { Content = "Sliders", IsChecked = _useSliderTracks };
+            AutomationProperties.SetAutomationId(styleToggle, StyleToggleAutomationId);
+            panel.Children.Add(styleToggle);
             panel.Children.Add(new Separator());
+            var rowsHost = new StackPanel { Spacing = 10 }; // rows live here; the style switch clears ONLY this container
+            panel.Children.Add(rowsHost);
 
             CharacterCreationSkillsState core = state.State;
             CharacterCreationSkillsDraft? draft = core.PendingDraft;
@@ -220,35 +232,60 @@ namespace Chummer.Avalonia.Creation
             int knowledgeMax = Math.Max(1, core.Authority.MaxKnowledgeSkillRatingCreate);
             int groupMax = Math.Max(1, core.Authority.MaxSkillGroupRatingCreate);
 
-            panel.Children.Add(SectionHeader("Active skills"));
-            if (active.Count == 0)
+            // Gen7: the three section loops run in a local function so the style
+            // toggle can rebuild rows in place; row state (_skillRows/_groupRows)
+            // is reset first because Build*Row registers fresh control refs.
+            void BuildRows()
             {
-                panel.Children.Add(Caption("No authoritative active-skill rows are available for this workspace."));
-            }
-            foreach (CharacterCreationSkillProjection row in active)
-            {
-                panel.Children.Add(BuildSkillRow(row, activeMax, draft));
+                _skillRows.Clear();
+                _groupRows.Clear();
+                rowsHost.Children.Add(SectionHeader("Active skills"));
+                rowsHost.Children.Add(RatingColumnHeader());
+                if (active.Count == 0)
+                {
+                    rowsHost.Children.Add(Caption("No authoritative active-skill rows are available for this workspace."));
+                }
+                foreach (CharacterCreationSkillProjection row in active)
+                {
+                    rowsHost.Children.Add(BuildSkillRow(row, activeMax, draft));
+                }
+
+                rowsHost.Children.Add(SectionHeader("Knowledge skills"));
+                rowsHost.Children.Add(RatingColumnHeader());
+                if (knowledge.Count == 0)
+                {
+                    rowsHost.Children.Add(Caption("No authoritative knowledge-skill rows are available for this workspace."));
+                }
+                foreach (CharacterCreationSkillProjection row in knowledge)
+                {
+                    rowsHost.Children.Add(BuildSkillRow(row, knowledgeMax, draft));
+                }
+
+                rowsHost.Children.Add(SectionHeader("Skill groups"));
+                rowsHost.Children.Add(RatingColumnHeader());
+                if (groupRows.Count == 0)
+                {
+                    rowsHost.Children.Add(Caption("No authoritative skill-group rows are available for this workspace."));
+                }
+                foreach (CharacterCreationSkillGroupProjection row in groupRows)
+                {
+                    rowsHost.Children.Add(BuildGroupRow(row, groupMax, draft));
+                }
             }
 
-            panel.Children.Add(SectionHeader("Knowledge skills"));
-            if (knowledge.Count == 0)
+            BuildRows();
+            styleToggle.IsCheckedChanged += (_, _) =>
             {
-                panel.Children.Add(Caption("No authoritative knowledge-skill rows are available for this workspace."));
-            }
-            foreach (CharacterCreationSkillProjection row in knowledge)
-            {
-                panel.Children.Add(BuildSkillRow(row, knowledgeMax, draft));
-            }
-
-            panel.Children.Add(SectionHeader("Skill groups"));
-            if (groupRows.Count == 0)
-            {
-                panel.Children.Add(Caption("No authoritative skill-group rows are available for this workspace."));
-            }
-            foreach (CharacterCreationSkillGroupProjection row in groupRows)
-            {
-                panel.Children.Add(BuildGroupRow(row, groupMax, draft));
-            }
+                _useSliderTracks = styleToggle.IsChecked == true;
+                // Clear ONLY the rows container and rebuild with the other
+                // track style; _skillRatings/_groups persist, so the draft
+                // value crosses the switch. The trailing separator, status
+                // caption and Confirm/Cancel buttons are panel children
+                // outside rowsHost and must stay put.
+                rowsHost.Children.Clear();
+                BuildRows();
+                Reprepare();
+            };
 
             panel.Children.Add(new Separator());
             _statusCaption = Caption(string.Empty);
@@ -278,6 +315,70 @@ namespace Chummer.Avalonia.Creation
             Margin = new Thickness(0, 6, 0, 0),
         };
 
+        // Chummer5a layout: a single Rating header labels the picker column
+        // for every row in the section.
+        private static Control RatingColumnHeader()
+        {
+            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("200,Auto,*,30,Auto"), ColumnSpacing = 5 };
+            var rating = new TextBlock { Text = "Rating", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(rating, 2);
+            grid.Children.Add(rating);
+            return grid;
+        }
+
+        // Gen7: rating track for the current per-editor input style. The +/- buttons
+        // drive whichever track is visible through the accessor delegates; slider
+        // and picker edits both funnel through AdjustSkill/AdjustGroup, so the Core
+        // preview path is identical for both styles.
+        // Gen7: style-agnostic rating accessors. The +/- buttons must drive the
+        // visible track whatever style is active: SelectedIndex for the picker,
+        // Value for the slider. Setting the value re-fires the track's own change
+        // handler, which funnels through AdjustSkill/AdjustGroup exactly like a
+        // direct user edit.
+        private static int RatingOf(Control track)
+            => track is ComboBox p ? Math.Max(0, p.SelectedIndex) : Math.Max(0, (int)Math.Round(((Slider)track).Value));
+
+        private static int GroupRatingOf(Control track)
+            => RatingOf(track);
+
+        private static void StepRating(int target, Control track)
+        {
+            if (track is ComboBox p) p.SelectedIndex = target;
+            else ((Slider)track).Value = target;
+        }
+
+        private static void StepGroupRating(int target, Control track) => StepRating(target, track);
+
+        private Control BuildSkillTrack(string skillId, string name, int maxRating, bool enabled)
+        {
+            if (_useSliderTracks)
+            {
+                var slider = CreationAllocationSlider.Create(
+                    "creation-skills-slider-" + skillId, name, maxRating, _skillRatings[skillId], enabled);
+                slider.ValueChanged += (_, _) => AdjustSkill(skillId, (int)Math.Round(slider.Value) - _skillRatings[skillId], maxRating);
+                return slider;
+            }
+            var picker = CreationAllocationComboBox.Create(
+                "creation-skills-picker-" + skillId, name, maxRating, _skillRatings[skillId], enabled);
+            picker.SelectionChanged += (_, _) => AdjustSkill(skillId, picker.SelectedIndex - _skillRatings[skillId], maxRating);
+            return picker;
+        }
+
+        private Control BuildGroupTrack(string groupId, string name, int maxRating, bool enabled)
+        {
+            if (_useSliderTracks)
+            {
+                var slider = CreationAllocationSlider.Create(
+                    "creation-skills-group-slider-" + groupId, name, maxRating, _groupRatings[groupId], enabled);
+                slider.ValueChanged += (_, _) => AdjustGroup(groupId, (int)Math.Round(slider.Value) - _groupRatings[groupId], maxRating);
+                return slider;
+            }
+            var picker = CreationAllocationComboBox.Create(
+                "creation-skills-group-picker-" + groupId, name, maxRating, _groupRatings[groupId], enabled);
+            picker.SelectionChanged += (_, _) => AdjustGroup(groupId, picker.SelectedIndex - _groupRatings[groupId], maxRating);
+            return picker;
+        }
+
         private Control BuildSkillRow(
             CharacterCreationSkillProjection row,
             int maxRating,
@@ -304,12 +405,10 @@ namespace Chummer.Avalonia.Creation
             };
             Grid.SetColumn(name, 0);
 
-            var slider = CreationAllocationSlider.Create("creation-skills-slider-" + row.SourceSkillId, row.Name + " rating",
-                maxRating, _skillRatings[row.SourceSkillId], row.IsEnabled);
-            slider.ValueChanged += (_, _) => AdjustSkill(row.SourceSkillId, (int)slider.Value - _skillRatings[row.SourceSkillId], maxRating);
+            var track = BuildSkillTrack(row.SourceSkillId, row.Name + " rating", maxRating, row.IsEnabled);
             var down = new Button { Content = "\u2212", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(down, SkillDownAutomationIdPrefix + row.SourceSkillId);
-            down.Click += (_, _) => slider.Value -= 1;
+            down.Click += (_, _) => StepRating(Math.Max(0, RatingOf(track) - 1), track);
             Grid.SetColumn(down, 1);
 
             var value = new TextBlock
@@ -323,13 +422,13 @@ namespace Chummer.Avalonia.Creation
 
             var up = new Button { Content = "+", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(up, SkillUpAutomationIdPrefix + row.SourceSkillId);
-            up.Click += (_, _) => slider.Value += 1;
+            up.Click += (_, _) => StepRating(Math.Min(maxRating, RatingOf(track) + 1), track);
             Grid.SetColumn(up, 4);
 
             grid.Children.Add(name);
             grid.Children.Add(down);
-            Grid.SetColumn(slider, 2);
-            grid.Children.Add(slider);
+            Grid.SetColumn(track, 2);
+            grid.Children.Add(track);
             grid.Children.Add(value);
             grid.Children.Add(up);
 
@@ -405,12 +504,10 @@ namespace Chummer.Avalonia.Creation
             };
             Grid.SetColumn(name, 0);
 
-            var slider = CreationAllocationSlider.Create("creation-skills-group-slider-" + row.GroupId, row.Name + " rating",
-                maxRating, _groupRatings[row.GroupId], row.IsEnabled);
-            slider.ValueChanged += (_, _) => AdjustGroup(row.GroupId, (int)slider.Value - _groupRatings[row.GroupId], maxRating);
+            var track = BuildGroupTrack(row.GroupId, row.Name + " rating", maxRating, row.IsEnabled);
             var down = new Button { Content = "\u2212", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(down, GroupDownAutomationIdPrefix + row.GroupId);
-            down.Click += (_, _) => slider.Value -= 1;
+            down.Click += (_, _) => StepGroupRating(Math.Max(0, GroupRatingOf(track) - 1), track);
             Grid.SetColumn(down, 1);
 
             var value = new TextBlock
@@ -424,13 +521,13 @@ namespace Chummer.Avalonia.Creation
 
             var up = new Button { Content = "+", Width = 32, IsEnabled = row.IsEnabled };
             AutomationProperties.SetAutomationId(up, GroupUpAutomationIdPrefix + row.GroupId);
-            up.Click += (_, _) => slider.Value += 1;
+            up.Click += (_, _) => StepGroupRating(Math.Min(maxRating, GroupRatingOf(track) + 1), track);
             Grid.SetColumn(up, 4);
 
             grid.Children.Add(name);
             grid.Children.Add(down);
-            Grid.SetColumn(slider, 2);
-            grid.Children.Add(slider);
+            Grid.SetColumn(track, 2);
+            grid.Children.Add(track);
             grid.Children.Add(value);
             grid.Children.Add(up);
 

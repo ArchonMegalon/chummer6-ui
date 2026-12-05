@@ -30,11 +30,12 @@ public sealed partial class CharacterCreationSkillsInteractionPresenterTests
             window.Show();
             FindSkillControl<Button>(window, CreationSkillsAllocationWindow.SkillUpAutomationIdPrefix + "pistols")
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var slider = FindSkillControl<Slider>(window, "creation-skills-slider-pistols");
-            Assert.AreEqual(1d, slider.Value);
-            slider.Value = 2;
+            var picker = FindSkillControl<ComboBox>(window, "creation-skills-picker-pistols");
+            Assert.AreEqual(1, picker.SelectedIndex,
+                "the Skill-up click seeds the skills picker to one rating level");
+            picker.SelectedIndex = 2;
             Assert.Contains("Result 2", FindSkillControl<TextBlock>(window, "creation-skills-projection-pistols").Text!);
-            slider.Value = 1;
+            picker.SelectedIndex = 1;
             var display = FindSkillControl<TextBlock>(window, "creation-skills-projection-pistols");
             Assert.Contains("Result 1", display.Text!);
             Assert.Contains("point cost 1", display.Text!);
@@ -158,6 +159,47 @@ public sealed partial class CharacterCreationSkillsInteractionPresenterTests
             window.Close();
         });
     }
+
+        [TestMethod]
+        public void Gen7_skill_rows_switch_between_picker_and_slider_retaining_the_draft()
+            => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+            {
+                var fixture = CreateFixture();
+                var service = new FakeSkillsService(fixture.State);
+                CharacterOverviewState overview = CreateOverview(fixture.State, service);
+                var presenter = new CharacterCreationSkillsInteractionPresenter(service);
+                var state = presenter.Load(overview).State!;
+                var window = new CreationSkillsAllocationWindow(presenter, state, () => overview);
+                window.Show();
+                // Pickers are the default (Chummer5a layout).
+                var picker = FindSkillControl<ComboBox>(window, "creation-skills-picker-pistols");
+                Assert.IsNotNull(picker);
+                var toggle = FindSkillControl<ToggleSwitch>(
+                    window, CreationSkillsAllocationWindow.StyleToggleAutomationId);
+                Assert.IsFalse(toggle.IsChecked == true, "pickers are the default style");
+                toggle.IsChecked = true;
+                var slider = FindSkillControl<Slider>(window, "creation-skills-slider-pistols");
+                Assert.AreEqual(0, (int)Math.Round(slider.Value), "slider seeds from the same draft");
+                slider.Value = 2;
+                Assert.IsTrue(FindSkillControl<TextBlock>(window, "creation-skills-projection-pistols")
+                    .Text!.Contains("Result 2"), "slider edits funnel through the same Core preview");
+                // +/- buttons drive the active track (slider branch here).
+                FindSkillControl<Button>(window, CreationSkillsAllocationWindow.SkillUpAutomationIdPrefix + "pistols")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.AreEqual(3, (int)Math.Round(FindSkillControl<Slider>(
+                    window, "creation-skills-slider-pistols").Value));
+                // Switch back to pickers: the draft crosses the style boundary.
+                toggle.IsChecked = false;
+                var pickerAgain = FindSkillControl<ComboBox>(window, "creation-skills-picker-pistols");
+                Assert.AreEqual(3, pickerAgain.SelectedIndex,
+                    "picker adopts the draft value after switching back");
+                // Cancel leaves the saved allocation intact (nothing confirmed).
+                FindSkillControl<Button>(window, CreationSkillsAllocationWindow.CancelButtonAutomationId)
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsFalse(window.Confirmed);
+                Assert.AreEqual(0, service.ConfirmCalls);
+                window.Close();
+            });
 
     private static T FindSkillControl<T>(Control root, string id) where T : Control
         => root.GetVisualDescendants().OfType<T>().Single(control => AutomationProperties.GetAutomationId(control) == id);

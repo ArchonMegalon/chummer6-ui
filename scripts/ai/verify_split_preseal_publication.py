@@ -417,6 +417,7 @@ ALLOWED_RECIPE_PATHS = frozenset(
         "Chummer.Avalonia/DesktopPersistenceProbe.cs",
         "Chummer.Avalonia/MainWindow.CreationWizard.cs",
         "Chummer.Avalonia/Creation/CreationQualitiesReviewWindow.cs",
+        "Chummer.Avalonia/Creation/CreationAllocationComboBox.cs",
         "Chummer.Avalonia/Creation/CreationAttributesAllocationWindow.cs",
         "Chummer.Avalonia/Creation/CreationSkillsAllocationWindow.cs",
         "Chummer.Presentation/Overview/CharacterCreationSkillsInteractionPresenter.cs",
@@ -727,15 +728,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 MAX_UNSEALED_RECOVERY_DEPTH = 128
 NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "c3c44b49b48496298129fbceaf77f607559b478f",
-        "commit": "c75d4396cc863b884ac004a357c5b92839b471fb",
+        "blob": "7a231e8d18d0dfdfc4bf1ee69191426323f238ef",
+        "commit": "12f84ca2dc188f0b663e19acc286ba988837c6f8",
         "path": "config/package-plane.lock.json",
         "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "01e3deddc52995e5d0071977f7ad894cf2cd52900ca113a63f2397357af26b46",
+        "rawSha256": "23add0007bff089e5fc3774cf408d2495c7d5a2417d107eac5df0c3bae4bc8f6",
         "rawSizeBytes": 75088,
-        "semanticCanonicalSha256": "01e3deddc52995e5d0071977f7ad894cf2cd52900ca113a63f2397357af26b46",
+        "semanticCanonicalSha256": "23add0007bff089e5fc3774cf408d2495c7d5a2417d107eac5df0c3bae4bc8f6",
         "semanticCanonicalSizeBytes": 75088,
-        "tree": "89e7209ac25966d61abd521014b958b55dee02b9"
+        "tree": "dec12002f6db323e2bba9bc989a2430e9e8b98a0"
     },
     "producerLock": {
         "absentAtCommit": True,

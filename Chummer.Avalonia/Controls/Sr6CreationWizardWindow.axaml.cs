@@ -797,6 +797,31 @@ public partial class Sr6CreationWizardWindow : Window
             TextWrapping = TextWrapping.Wrap,
             Text = "Assign skill points within the published maximum per skill. At most one skill may sit at its maximum; the preview rejects over-budget allocations before anything is confirmed.",
         });
+        var skillPanel = new StackPanel { Spacing = 8 };
+        var skillStyleToggle = new ToggleSwitch
+        {
+            Content = "Sliders",
+            IsChecked = _skillUseSliderTracks,
+        };
+        global::Avalonia.Automation.AutomationProperties.SetAutomationId(skillStyleToggle, "sr6-skill-input-style-slider");
+        skillStyleToggle.IsCheckedChanged += (_, _) =>
+        {
+            _skillUseSliderTracks = skillStyleToggle.IsChecked == true;
+            // Rebuild only the skill rows: the held preview may already be voided
+            // by a rating edit, and the rest of the confirm step must stay put.
+            skillPanel.Children.Clear();
+            RenderSkillEditorRows(skillPanel);
+        };
+        panel.Children.Add(skillStyleToggle);
+        RenderSkillEditorRows(skillPanel);
+        panel.Children.Add(skillPanel);
+    }
+
+    // Gen7: skill rating rows render into their own subsection so the input-style
+    // toggle can rebuild the rows in place without re-running the confirm step.
+    private void RenderSkillEditorRows(StackPanel skillPanel)
+    {
+        Sr6CreationFoundationState foundation = _state!.Foundation;
         var savedSkills = foundation.Selection?.Selection.Skills;
         foreach (Sr6CreationSkillOption option in foundation.SkillOptions ?? [])
         {
@@ -855,8 +880,11 @@ public partial class Sr6CreationWizardWindow : Window
                 }
                 StoreSkillRating(skillId, value);
             };
-            var skillTrack = CreationAllocationSlider.WithExactInput(input,
-                $"sr6-skill-{skillId}-slider", skillId + " rating");
+            Control skillTrack = _skillUseSliderTracks
+                ? CreationAllocationSlider.WithExactInput(input,
+                    $"sr6-skill-{skillId}-rating-slider", skillId + " rating")
+                : CreationAllocationComboBox.WithExactInput(input,
+                    $"sr6-skill-{skillId}-rating-picker", skillId + " rating");
             skillTrack.MinWidth = 210;
             line.Children.Add(skillTrack);
             if (!option.Available && option.UnavailableReason is { } reason)
@@ -869,7 +897,7 @@ public partial class Sr6CreationWizardWindow : Window
                 });
             }
             row.Children.Add(line);
-            panel.Children.Add(row);
+            skillPanel.Children.Add(row);
         }
     }
 
@@ -1050,14 +1078,34 @@ public partial class Sr6CreationWizardWindow : Window
             Text = "Distribute attribute points and adjustment points. The preview validates limits and the remaining budget on every call.",
         });
 
-        var headings = new Grid { ColumnDefinitions = new ColumnDefinitions("160,*,*"), ColumnSpacing = 8 };
+        var headings = new Grid { ColumnDefinitions = new ColumnDefinitions("160,*,*,Auto"), ColumnSpacing = 8 };
         var pointsHeading = new TextBlock { Text = "Attribute points" };
         var adjustmentHeading = new TextBlock { Text = "Adjustment points" };
         Grid.SetColumn(pointsHeading, 1);
         Grid.SetColumn(adjustmentHeading, 2);
         headings.Children.Add(pointsHeading);
         headings.Children.Add(adjustmentHeading);
+        // Gen7: per-editor input style. The controller restored slider access for
+        // SR6 attribute points/adjustments, so sliders are the default here; the
+        // Chummer5a pickers stay one toggle away. Both tracks bind the SAME
+        // NumericUpDown, so a style switch keeps the draft value by construction.
+        var attributeStyleToggle = new ToggleSwitch
+        {
+            Content = "Sliders",
+            IsChecked = _attributeUseSliderTracks,
+            VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center,
+        };
+        global::Avalonia.Automation.AutomationProperties.SetAutomationId(attributeStyleToggle, "sr6-attribute-input-style-slider");
+        Grid.SetColumn(attributeStyleToggle, 3);
+        headings.Children.Add(attributeStyleToggle);
         panel.Children.Add(headings);
+        attributeStyleToggle.IsCheckedChanged += (_, _) =>
+        {
+            _attributeUseSliderTracks = attributeStyleToggle.IsChecked == true;
+            // Re-render re-seeds every track from CurrentSpendFor, which reads the
+            // live inputs first, so the draft value crosses the style switch.
+            RenderAttributesStep();
+        };
 
         var spends = new List<(string AttributeId, NumericUpDown Points, NumericUpDown Adjustment)>();
         foreach (Sr6CreationAttributeOption option in options)
@@ -1101,10 +1149,16 @@ public partial class Sr6CreationWizardWindow : Window
                 _confirmedPreviewDigest = null;
                 UpdateFooterForDirtySelection();
             };
-            var pointsTrack = CreationAllocationSlider.WithExactInput(pointsInput,
-                $"sr6-attribute-{option.AttributeId}-points-slider", option.AttributeId + " attribute points");
-            var adjustmentTrack = CreationAllocationSlider.WithExactInput(adjustmentInput,
-                $"sr6-attribute-{option.AttributeId}-adjustment-slider", option.AttributeId + " adjustment points");
+            Control pointsTrack = _attributeUseSliderTracks
+                ? CreationAllocationSlider.WithExactInput(pointsInput,
+                    $"sr6-attribute-{option.AttributeId}-points-slider", option.AttributeId + " attribute points")
+                : CreationAllocationComboBox.WithExactInput(pointsInput,
+                    $"sr6-attribute-{option.AttributeId}-points-picker", option.AttributeId + " attribute points");
+            Control adjustmentTrack = _attributeUseSliderTracks
+                ? CreationAllocationSlider.WithExactInput(adjustmentInput,
+                    $"sr6-attribute-{option.AttributeId}-adjustment-slider", option.AttributeId + " adjustment points")
+                : CreationAllocationComboBox.WithExactInput(adjustmentInput,
+                    $"sr6-attribute-{option.AttributeId}-adjustment-picker", option.AttributeId + " adjustment points");
             Grid.SetColumn(pointsTrack, 1);
             Grid.SetColumn(adjustmentTrack, 2);
             row.Children.Add(pointsTrack);
@@ -1118,6 +1172,14 @@ public partial class Sr6CreationWizardWindow : Window
         GuidanceText.Text = "Attribute points raise the base value; adjustment points move the final value within the metatype range. The preview rejects over-budget combinations without writing anything.";
         UpdateFooterForDirtySelection();
     }
+
+    // Gen7: SR6 attribute editor input style. Sliders are the default (restored
+    // per controller review 7444904525); the Chummer5a pickers remain available.
+    private bool _attributeUseSliderTracks = true;
+
+    // Gen7: SR6 skill editor input style. Pickers stay the default (Chummer5a
+    // layout); sliders remain one toggle away.
+    private bool _skillUseSliderTracks;
 
     private List<(string AttributeId, NumericUpDown Points, NumericUpDown Adjustment)>? _attributeInputs;
 

@@ -15,7 +15,8 @@ namespace Chummer.Avalonia.Creation
     /// <summary>
     /// Modal attributes-allocation editor for the desktop creation wizard. Presents
     /// every authoritative attribute row with priority-point and karma-level
-    /// sliders, re-previews through Core on every change
+    /// sliders in the Chummer5a column layout, re-previews through Core on
+    /// every change
     /// (<see cref="CharacterCreationAttributesInteractionPresenter.Prepare"/>), and
     /// confirms only after an explicit click bound to the original character,
     /// account and revision. Core owns the resulting ratings and costs.
@@ -54,15 +55,25 @@ namespace Chummer.Avalonia.Creation
 
         private sealed class RowControls
         {
-            public RowControls(string attributeId, TextBlock priorityValue, TextBlock karmaValue, TextBlock projection)
+            public RowControls(
+                string attributeId,
+                Slider prioritySlider,
+                Slider karmaSlider,
+                TextBlock priorityValue,
+                TextBlock karmaValue,
+                TextBlock projection)
             {
                 AttributeId = attributeId;
+                PrioritySlider = prioritySlider;
+                KarmaSlider = karmaSlider;
                 PriorityValue = priorityValue;
                 KarmaValue = karmaValue;
                 Projection = projection;
             }
 
             public string AttributeId { get; }
+            public Slider PrioritySlider { get; }
+            public Slider KarmaSlider { get; }
             public TextBlock PriorityValue { get; }
             public TextBlock KarmaValue { get; }
             public TextBlock Projection { get; }
@@ -95,6 +106,17 @@ namespace Chummer.Avalonia.Creation
             panel.Children.Add(_budgetSummary);
             panel.Children.Add(_previewCaption);
             panel.Children.Add(new Separator());
+
+            // Chummer5a layout: the column labels live in a single header row
+            // above the allocation rows instead of per-row captions.
+            var columnHeader = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("96,Auto,*,26,Auto,Auto,*,26,Auto"), ColumnSpacing = 4 };
+            var priorityHeader = new TextBlock { Text = "Priority points", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(priorityHeader, 2);
+            var karmaHeader = new TextBlock { Text = "Karma levels", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(karmaHeader, 6);
+            columnHeader.Children.Add(priorityHeader);
+            columnHeader.Children.Add(karmaHeader);
+            panel.Children.Add(columnHeader);
 
             if (state.Attributes.Count == 0)
             {
@@ -200,16 +222,10 @@ namespace Chummer.Avalonia.Creation
             Grid.SetColumn(karmaUp, 8);
 
             grid.Children.Add(name);
-            var priorityTrack = new StackPanel();
-            priorityTrack.Children.Add(Caption("Priority points"));
-            priorityTrack.Children.Add(prioritySlider);
-            var karmaTrack = new StackPanel();
-            karmaTrack.Children.Add(Caption("Karma levels"));
-            karmaTrack.Children.Add(karmaSlider);
-            Grid.SetColumn(priorityTrack, 2);
-            Grid.SetColumn(karmaTrack, 6);
-            grid.Children.Add(priorityTrack);
-            grid.Children.Add(karmaTrack);
+            Grid.SetColumn(prioritySlider, 2);
+            grid.Children.Add(prioritySlider);
+            Grid.SetColumn(karmaSlider, 6);
+            grid.Children.Add(karmaSlider);
             grid.Children.Add(priorityDown);
             grid.Children.Add(priorityValue);
             grid.Children.Add(priorityUp);
@@ -224,7 +240,7 @@ namespace Chummer.Avalonia.Creation
             wrapper.Children.Add(projection);
             if (!row.IsEnabled && row.DisableReasons.Count > 0)
                 wrapper.Children.Add(Caption("Disabled: " + string.Join(", ", row.DisableReasons)));
-            _rows.Add(new RowControls(row.AttributeId, priorityValue, karmaValue, projection));
+            _rows.Add(new RowControls(row.AttributeId, prioritySlider, karmaSlider, priorityValue, karmaValue, projection));
             return wrapper;
         }
 
@@ -249,6 +265,14 @@ namespace Chummer.Avalonia.Creation
             {
                 row.PriorityValue.Text = _priority[row.AttributeId].ToString(CultureInfo.InvariantCulture);
                 row.KarmaValue.Text = _karma[row.AttributeId].ToString(CultureInfo.InvariantCulture);
+                if (row.PrioritySlider.Value != _priority[row.AttributeId])
+                {
+                    row.PrioritySlider.Value = _priority[row.AttributeId];
+                }
+                if (row.KarmaSlider.Value != _karma[row.AttributeId])
+                {
+                    row.KarmaSlider.Value = _karma[row.AttributeId];
+                }
             }
 
             CharacterOverviewState overview = _overview();
