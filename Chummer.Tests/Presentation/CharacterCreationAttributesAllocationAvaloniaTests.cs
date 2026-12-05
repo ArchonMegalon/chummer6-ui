@@ -31,9 +31,11 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var priority = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
             var karma = FindAttributeControl<Slider>(window, "creation-attributes-karma-slider-BOD");
-            Assert.AreEqual(1d, priority.Value);
+            Assert.AreEqual(1d, priority.Value,
+                "the Priority-up click seeds the priority slider to one level");
             karma.Value = 1;
-            Assert.AreEqual(1d, priority.Value);
+            Assert.AreEqual(1d, priority.Value,
+                "a Karma-level change must not move the priority slider");
             Assert.AreEqual(0, service.ConfirmCalls);
             karma.Value = 0;
             priority.Value = 0;

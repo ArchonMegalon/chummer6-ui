@@ -56,10 +56,14 @@ public sealed class Sr6CreationWizardWindowTests
             lists[1].SelectedItem = "mundane";
             Click(window, "NextButton");
             var points = window.GetVisualDescendants().OfType<NumericUpDown>().ToArray();
-            var tracks = window.GetVisualDescendants().OfType<Slider>().ToDictionary(
-                slider => global::Avalonia.Automation.AutomationProperties.GetAutomationId(slider)!);
-            tracks["sr6-attribute-Body-points-slider"].Value = 2;
-            tracks["sr6-attribute-Body-adjustment-slider"].Value = 1;
+            // Gen7: SR6 attributes default to slider tracks (controller restored
+            // slider access); drive the draft through the sliders, which bind the
+            // same NumericUpDown inputs the pickers wrap. The picker path is
+            // covered by Gen7_attribute_sliders_are_default_and_picker_toggle.
+            var sliders = window.GetVisualDescendants().OfType<Slider>().ToDictionary(
+                s => global::Avalonia.Automation.AutomationProperties.GetAutomationId(s)!);
+            sliders["sr6-attribute-Body-points-slider"].Value = 2;
+            sliders["sr6-attribute-Body-adjustment-slider"].Value = 1;
             Assert.AreEqual(2m, points[0].Value);
             Assert.AreEqual(1m, points[1].Value);
             Click(window, "NextButton");
@@ -665,9 +669,9 @@ public sealed class Sr6CreationWizardWindowTests
                 global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Astral-rating");
             Assert.AreEqual(0m, astral.Value, "no saved rating stays zero");
             // Editing a rating lands in the in-window draft and survives a re-render.
-            var astralSlider = window.GetVisualDescendants().OfType<Slider>().Single(c =>
-                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Astral-slider");
-            astralSlider.Value = 3;
+            var astralPicker = window.GetVisualDescendants().OfType<ComboBox>().Single(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Astral-rating-picker");
+            astralPicker.SelectedIndex = 3;
             Assert.AreEqual(3m, astral.Value);
             const System.Reflection.BindingFlags Priv = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             var stateObj = typeof(Sr6CreationWizardWindow).GetField("_state", Priv)!.GetValue(window)!;
@@ -731,9 +735,9 @@ public sealed class Sr6CreationWizardWindowTests
             // A rating change rewrites the draft and must void the held ack.
             var athletics = window.GetVisualDescendants().OfType<NumericUpDown>().First(c =>
                 global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Athletics-rating");
-            var slider = window.GetVisualDescendants().OfType<Slider>().Single(c =>
-                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Athletics-slider");
-            slider.Value = 4;
+            var picker = window.GetVisualDescendants().OfType<ComboBox>().Single(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Athletics-rating-picker");
+            picker.SelectedIndex = 4;
             Assert.AreEqual(4m, athletics.Value);
             Assert.IsFalse(window.FindControl<Button>("FinishButton")!.IsEnabled,
                 "a skill edit voids the earlier acknowledgement (finish needs a fresh ack)");
@@ -1113,6 +1117,88 @@ public sealed class Sr6CreationWizardWindowTests
             Assert.IsTrue(window.GetVisualDescendants().OfType<CheckBox>().Any(c =>
                 global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-confirm-checkbox"),
                 "the confirm acknowledgement stays reachable");
+        });
+
+    [TestMethod]
+    public void Gen7_attribute_sliders_are_default_and_picker_toggle_retains_the_draft()
+        => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var presenter = new RecordingSr6WizardPresenter();
+            using var scope = new WizardScope(presenter);
+            var window = scope.Window;
+            var ranks = window.GetVisualDescendants().OfType<ComboBox>().ToArray();
+            string[] choices = ["A", "B", "C", "D", "E"];
+            for (int i = 0; i < ranks.Length; i++) ranks[i].SelectedItem = choices[i];
+            Click(window, "NextButton");
+            var lists = window.GetVisualDescendants().OfType<ListBox>().ToArray();
+            lists[0].SelectedItem = "Human";
+            lists[1].SelectedItem = "mundane";
+            Click(window, "NextButton");
+            // Slider tracks are the default for SR6 attributes (controller restored
+            // slider access); the NumericUpDown stays the draft holder.
+            var slider = window.GetVisualDescendants().OfType<Slider>().Single(s =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(s) == "sr6-attribute-Body-points-slider");
+            slider.Value = 2;
+            var points = window.GetVisualDescendants().OfType<NumericUpDown>().ToArray();
+            Assert.AreEqual(2m, points[0].Value, "slider edits the same draft input");
+            var toggle = window.GetVisualDescendants().OfType<ToggleSwitch>().Single(ts =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(ts) == "sr6-attribute-input-style-slider");
+            toggle.IsChecked = false;
+            var pickers = window.GetVisualDescendants().OfType<ComboBox>().ToDictionary(
+                box => global::Avalonia.Automation.AutomationProperties.GetAutomationId(box)!);
+            Assert.AreEqual(2, pickers["sr6-attribute-Body-points-picker"].SelectedIndex,
+                "the Chummer5a picker adopts the draft value after the style switch");
+            Assert.AreEqual(2m, window.GetVisualDescendants().OfType<NumericUpDown>().First().Value);
+            toggle.IsChecked = true;
+            var sliderAgain = window.GetVisualDescendants().OfType<Slider>().Single(s =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(s) == "sr6-attribute-Body-points-slider");
+            Assert.AreEqual(2, sliderAgain.Value, "switching back retains the draft value");
+        });
+
+    [TestMethod]
+    public void Gen7_skill_rows_offer_picker_default_and_slider_toggle()
+        => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var presenter = new RecordingSr6WizardPresenter();
+            var foundation = presenter.Load(CharacterOverviewState.Empty).State!.Foundation;
+            var selection = new Sr6CreationFoundationSelection("Human", "mundane", [])
+            {
+                Skills = new Sr6CreationSkillSelection([new("Athletics", 0, [])]),
+            };
+            presenter.SavedState = foundation with
+            {
+                SkillOptions = [new("Athletics", 6, true, null)],
+                TraditionOptions = [new("shinto", "Shinto", "anchor-t")],
+                Selection = new(foundation.Binding, selection, new(24, 32, 50000, 6, "E"), 0, 0, [], "saved-preview"),
+            };
+            using var scope = new WizardScope(presenter);
+            var window = scope.Window;
+            var ranks = window.GetVisualDescendants().OfType<ComboBox>().ToArray();
+            string[] choices = ["A", "B", "C", "D", "E"];
+            for (int i = 0; i < ranks.Length; i++) ranks[i].SelectedItem = choices[i];
+            Click(window, "NextButton");
+            var lists = window.GetVisualDescendants().OfType<ListBox>().ToArray();
+            lists[0].SelectedItem = "Human";
+            lists[1].SelectedItem = "mundane";
+            Click(window, "NextButton");
+            Click(window, "NextButton");
+            // The confirm step hosts the skill editor; pickers are the default.
+            Assert.IsTrue(window.GetVisualDescendants().OfType<ComboBox>().Any(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Athletics-rating-picker"),
+                "Chummer5a pickers stay the default for SR6 skill ratings");
+            var toggle = window.GetVisualDescendants().OfType<ToggleSwitch>().Single(ts =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(ts) == "sr6-skill-input-style-slider");
+            toggle.IsChecked = true;
+            var slider = window.GetVisualDescendants().OfType<Slider>().Single(s =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(s) == "sr6-skill-Athletics-rating-slider");
+            slider.Value = 3;
+            var input = window.GetVisualDescendants().OfType<NumericUpDown>().First(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Athletics-rating");
+            Assert.AreEqual(3m, input.Value, "slider edits the same rating draft");
+            toggle.IsChecked = false;
+            var picker = window.GetVisualDescendants().OfType<ComboBox>().First(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Athletics-rating-picker");
+            Assert.AreEqual(3, picker.SelectedIndex, "picker adopts the draft after switching back");
         });
 
     private static void Click(Sr6CreationWizardWindow window, string name)
