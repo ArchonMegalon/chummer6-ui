@@ -1975,6 +1975,15 @@ public partial class MainWindow
     /// </summary>
     private void ApplySr6WizardState(CharacterOverviewState overview, CharacterCreationWizardSnapshot? snapshot)
     {
+        // Gen9 WIN-012 (shutdown race): a refresh queued before the owner began
+        // closing can reach this method after OnClosed - including the SR6
+        // finalization reload continuation, which calls it directly. Showing the
+        // SR6 wizard against a closed owner throws 'Cannot show a window with a
+        // closed owner'; skip all routing once the owner is gone.
+        if (!IsVisible)
+        {
+            return;
+        }
         if (!Sr6CreationWizardGatePolicy.IsSessionEnabled())
         {
             CloseSr6WizardWindow();
@@ -2101,6 +2110,18 @@ public partial class MainWindow
     {
         // The shared bind path already ran in ApplyCreationWizardState before this
         // routing call (gen6 F02). Here only the host is chosen/wired.
+        // Gen9 WIN-012 (shutdown race): a refresh queued before the owner began
+        // closing can execute after OnClosed (posted callbacks are not drained)
+        // and must not construct and Show an owned window against the closed
+        // owner ('Cannot show a window with a closed owner'). OnClosed already
+        // closed the owned window, cleared park state and reset flags, so a
+        // plain return is safe; live refreshes on a visible owner keep routing
+        // exactly as before.
+        if (!IsVisible)
+        {
+            return;
+        }
+
         if (_creationWizardOwnedWindow is { IsVisible: true } open
             && _creationWizardOwnedWindowBound
             && _creationWizardOwnedWindowWorkspaceId == snapshot.WorkspaceId

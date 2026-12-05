@@ -44,6 +44,11 @@ public partial class MainWindow : Window
     private bool _preferPersistedPreferencesOnNextRefresh;
     private DesktopInstallLinkingState _installLinkingState;
 
+    // Gen9 WIN-012: once the window begins closing, queued dispatcher refreshes
+    // must no-op; a late refresh would otherwise re-route the creation wizard and
+    // Show it against a closed owner ('Cannot show a window with a closed owner').
+    private bool _isShutdownRefreshSuppressed;
+
     public MainWindow()
         : this(
             ResolveService<ICharacterOverviewPresenter>(),
@@ -271,6 +276,9 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        // Gen9 WIN-012: suppress refreshes BEFORE detaching so any refresh that is
+        // already queued on the dispatcher becomes inert; later posts see the same flag.
+        _isShutdownRefreshSuppressed = true;
         DetachCreationWizard();
         _adapter.Updated -= ObserveCareerDisplayContext;
         _careerDisplayContext.Invalidate();

@@ -1049,6 +1049,184 @@ public sealed class AvaloniaHeadlessSmokeTests
             => Task.FromResult(AvaloniaCoachSidecarCallResult<AiConversationTurnResponse>.Failure(0, "disabled"));
     }
 
+    [TestMethod]
+    public void Wizard_refresh_queued_before_close_does_not_show_owned_window_after_shutdown()
+    {
+        WithHeadlessUi(() =>
+        {
+            // Gen9 WIN-012 (shutdown race): the lifecycle coordinator posts RefreshState
+            // to the dispatcher for every state event; a refresh queued before the
+            // window closes still executes AFTER OnClosed (posted callbacks are not
+            // drained by Detach). Without the shutdown gate the queued refresh
+            // re-routed the creation wizard and Show'ed it against the closed owner
+            // -> 'Cannot show a window with a closed owner' (R228 crash 0xE0434352).
+            // Shape: publish a live draft (queues the refresh), then Close WITHOUT
+            // draining the dispatcher queue, then let the queued refresh run.
+            var previous = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_OWNED_WIZARD_PREVIEW");
+            Environment.SetEnvironmentVariable("CHUMMER_DESKTOP_OWNED_WIZARD_PREVIEW", null);
+            try
+            {
+                FakeCharacterOverviewPresenter presenter = new();
+                CharacterOverviewViewModelAdapter adapter = new(presenter);
+                RecordingShellPresenter shell = new(CreateShellState());
+                MainWindow window = new(
+                    presenter,
+                    shell,
+                    new DefaultCommandAvailabilityEvaluator(),
+                    new ShellSurfaceResolver(
+                        new RulesetShellCatalogResolverService(new RulesetPluginRegistry([new Sr5RulesetPlugin()])),
+                        new DefaultCommandAvailabilityEvaluator()),
+                    new StubCoachSidecarClient(),
+                    adapter);
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                Dispatcher.UIThread.RunJobs();
+
+                global::Chummer.Contracts.Characters.CharacterCreationWizardSnapshot snapshot =
+                    Chummer.CreationWizard.Presentation.Tests.CharacterCreationWizardDesktopSessionTests.CreateSnapshot();
+                // Publish raises StateChanged synchronously; the coordinator QUEUES the
+                // refresh on the dispatcher. RunJobs is NOT called before Close, so the
+                // queued refresh is still pending when the window closes.
+                presenter.Publish(CharacterOverviewState.Empty with
+                {
+                    WorkspaceId = new CharacterWorkspaceId("workspace-gen9-shutdown"),
+                    CreationWizard = snapshot
+                });
+
+                System.Reflection.FieldInfo? ownedWindowField = typeof(global::Chummer.Avalonia.MainWindow).GetField(
+                    "_creationWizardOwnedWindow",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                System.Reflection.FieldInfo? parkedField = typeof(global::Chummer.Avalonia.MainWindow).GetField(
+                    "_creationWizardParked",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+                // Close WITHOUT draining the queue: OnClosed suppresses refreshes first,
+                // then detaches; the still-queued refresh must become inert instead of
+                // re-routing the wizard against the closed owner.
+                window.Close();
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.IsFalse(window.IsVisible, "window must be closed");
+                Assert.IsNull(ownedWindowField?.GetValue(window),
+                    "queued refresh after shutdown must not construct an owned wizard window");
+                Assert.IsFalse(parkedField?.GetValue(window) as bool? ?? false,
+                    "parked flag must not be resurrected by the queued refresh");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("CHUMMER_DESKTOP_OWNED_WIZARD_PREVIEW", previous);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void Sr6_wizard_routing_after_shutdown_does_not_show_against_closed_owner()
+    {
+        WithHeadlessUi(() =>
+        {
+            // Gen9 WIN-012 (shutdown race, second entry path): the SR6 finalization
+            // reload continuation calls ApplySr6WizardState DIRECTLY from an async
+            // continuation, outside the coordinator's refresh path. After the owner
+            // has closed, that call must return silently instead of constructing and
+            // showing the SR6 wizard window against the closed owner. The live call
+            // before Close proves the route DOES open the SR6 window when the owner
+            // is alive (non-vacuous precondition).
+            Environment.SetEnvironmentVariable("CHUMMER_DESKTOP_SR6_CREATION_PREVIEW", "1");
+            var previous = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_OWNED_WIZARD_PREVIEW");
+            Environment.SetEnvironmentVariable("CHUMMER_DESKTOP_OWNED_WIZARD_PREVIEW", "0");
+            try
+            {
+                FakeCharacterOverviewPresenter presenter = new();
+                CharacterOverviewViewModelAdapter adapter = new(presenter);
+                RecordingShellPresenter shell = new(CreateShellState());
+                // App.Services is only assigned under IClassicDesktopStyleApplicationLifetime,
+                // which headless unit sessions never run, so ApplySr6WizardState's DI
+                // fallback cannot resolve there - inject the presenter directly.
+                RecordingSr6WizardPresenter sr6Presenter = new();
+                MainWindow window = new(
+                    presenter,
+                    shell,
+                    new DefaultCommandAvailabilityEvaluator(),
+                    new ShellSurfaceResolver(
+                        new RulesetShellCatalogResolverService(new RulesetPluginRegistry([new Sr5RulesetPlugin()])),
+                        new DefaultCommandAvailabilityEvaluator()),
+                    new StubCoachSidecarClient(),
+                    new DesktopAnalyticsClient(new System.Net.Http.HttpClient { BaseAddress = new Uri("http://localhost/") }),
+                    adapter,
+                    creationContactsInteractionPresenter: null,
+                    creationLifestylesInteractionPresenter: null,
+                    creationFoundationInteractionPresenter: null,
+                    creationResourcesInteractionPresenter: null,
+                    creationFinalizationService: null,
+                    creationAiFinishService: null,
+                    creationSr6FoundationInteractionPresenter: sr6Presenter);
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                Dispatcher.UIThread.RunJobs();
+
+                global::Chummer.Contracts.Characters.CharacterCreationWizardSnapshot snapshot =
+                    Chummer.CreationWizard.Presentation.Tests.CharacterCreationWizardDesktopSessionTests.CreateSnapshot()
+                    with { RulesetId = "sr6" };
+                CharacterOverviewState sr6State = CharacterOverviewState.Empty with
+                {
+                    WorkspaceId = new CharacterWorkspaceId("workspace-gen9-sr6-shutdown"),
+                    CreationWizard = snapshot,
+                    // ApplySr6WizardState requires a structurally valid displayed owner.
+                    DisplayOwnerContext = new global::Chummer.Application.Owners.OwnerContextStamp(
+                        new global::Chummer.Contracts.Owners.OwnerScope("gen9-test-owner"),
+                        "test-authority",
+                        0)
+                };
+                // Publish the SR6 state BEFORE the live-owner invoke: the adapter's
+                // context fence (ContextIsCurrent) compares against _adapter.State,
+                // which only updates through the presenter's StateChanged event.
+                // Without this the freshly shown SR6 window self-closes during
+                // RunJobs and the live-owner precondition fails (lane run 1).
+                presenter.Publish(sr6State);
+                Dispatcher.UIThread.RunJobs();
+
+                System.Reflection.MethodInfo applySr6 = typeof(global::Chummer.Avalonia.MainWindow).GetMethod(
+                    "ApplySr6WizardState",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                System.Reflection.FieldInfo? sr6WindowField = typeof(global::Chummer.Avalonia.MainWindow).GetField(
+                    "_creationSr6WizardWindow",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+                // Live owner: the route must actually construct and show the SR6 window.
+                applySr6.Invoke(window, new[] { sr6State, (object?)snapshot });
+                // Assert CONSTRUCTION before RunJobs: draining the dispatcher lets
+                // the wizard's OnOpened continuation (LoadFromAuthorityAsync ->
+                // RequireCurrentContext) race the adapter's state propagation, and
+                // a fence seen as stale self-closes the fresh wizard before the
+                // assert runs. Construction by the live route is the non-vacuous
+                // precondition; post-shutdown behavior is asserted below after the
+                // queue is drained.
+                Assert.IsTrue(
+                    sr6WindowField?.GetValue(window) is global::Chummer.Avalonia.Controls.Sr6CreationWizardWindow,
+                    "precondition: live owner must construct the SR6 wizard window");
+                Dispatcher.UIThread.RunJobs();
+
+                // Shutdown, then the continuation shape: a refresh/continuation arriving
+                // after OnClosed must not re-show against the closed owner.
+                window.Close();
+                Dispatcher.UIThread.RunJobs();
+                applySr6.Invoke(window, new[] { sr6State, (object?)snapshot });
+                Dispatcher.UIThread.RunJobs();
+                Assert.IsNull(sr6WindowField?.GetValue(window),
+                    "ApplySr6WizardState after shutdown must not re-construct the SR6 wizard window");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("CHUMMER_DESKTOP_OWNED_WIZARD_PREVIEW", previous);
+                Environment.SetEnvironmentVariable("CHUMMER_DESKTOP_SR6_CREATION_PREVIEW", null);
+            }
+        });
+    }
+
     private static ShellState CreateShellState()
     {
         AppCommandDefinition[] commands = new CatalogOnlyRulesetShellCatalogResolver()
