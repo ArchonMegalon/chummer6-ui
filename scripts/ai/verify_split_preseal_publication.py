@@ -615,6 +615,12 @@ ALLOWED_RECIPE_PATHS = frozenset(
         "Chummer.Desktop.Runtime/InProcessChummerClient.Sr6CareerAttribute.cs",
         "Chummer.Presentation/Overview/Sr6CareerAttributeAdvanceSurface.cs",
         "Chummer.Presentation/IChummerClient.cs",
+        # R232 (2026-12-07): WIN-012 gen11 controller ask 7469922790 item 3 -
+        # amended-runner export verifier hardening (marker tri-state, portable
+        # CM comparison, mandatory condition expectations): the export check and
+        # its runtime test enter the publication plane as recipe consumers.
+        "Chummer.Avalonia/AmendedRunnerExportCheck.cs",
+        "Chummer.Tests/Presentation/DesktopMouseFirstJourneyRuntimeTests.cs",
     }
 )
 # Retirement authority is separate from recipe A/M membership: only these
@@ -728,15 +734,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 MAX_UNSEALED_RECOVERY_DEPTH = 128
 NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "8728a9f0ad6c881ff02d373bc587c37cf529932a",
-        "commit": "6ec58c9d8fbb27a1ce9d07ceac9fa9cf5be74a34",
+        "blob": "a4c36c76d33a02cc94804048f7baf04bd7076bf8",
+        "commit": "ed7e5820c436dcfba14433ff0a98bad749d3e323",
         "path": "config/package-plane.lock.json",
         "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "0bc3449e4cdc7686b28bc138fefaea42bef2a1e0d7d2d7b1678fca4577ee533f",
+        "rawSha256": "04a38f9e8b15cded705e0633ed6c150a981aefa5fd556b674f383b35fb795a65",
         "rawSizeBytes": 75088,
-        "semanticCanonicalSha256": "0bc3449e4cdc7686b28bc138fefaea42bef2a1e0d7d2d7b1678fca4577ee533f",
+        "semanticCanonicalSha256": "04a38f9e8b15cded705e0633ed6c150a981aefa5fd556b674f383b35fb795a65",
         "semanticCanonicalSizeBytes": 75088,
-        "tree": "22a5832551d2a1f571bd1d489f6733f67623f44b"
+        "tree": "a731087365f0e5ae74211c71930fe03231dc7e00"
     },
     "producerLock": {
         "absentAtCommit": True,

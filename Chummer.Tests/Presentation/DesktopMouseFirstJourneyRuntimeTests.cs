@@ -47,6 +47,176 @@ public sealed class DesktopMouseFirstJourneyRuntimeTests
     }
 
     [TestMethod]
+    public void Export_check_reads_a_rigger_document_without_magician_markers()
+    {
+        // WIN-012 gen10 (controller 7461715335 item 2): the amended rigger
+        // runner carries explicit condition-monitor tracks but NO magician/
+        // adept markers and NO <spells> element. The reader must report the
+        // document's own values (absent markers parse false, absent spells
+        // count zero, CM tracks read through) instead of crashing with a
+        // NullReferenceException on Element()! access.
+        const string data = "<character><karma>7</karma><magician>False</magician><adept>False</adept>"
+            + "<name>Mouse Journey Runner</name>"
+            + "<physicalcm>10</physicalcm><physicalcmoverflow>4</physicalcmoverflow>"
+            + "<physicalcmfilled>2</physicalcmfilled><stuncm>10</stuncm><stuncmfilled>1</stuncmfilled>"
+            + "</character>";
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string saved = Path.Combine(folder, "runner.chum5");
+            string portable = Path.Combine(folder, "portable.json");
+            File.WriteAllText(saved, data, new System.Text.UTF8Encoding(false));
+            File.WriteAllText(portable, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Summary = new { Karma = 7 },
+                Progress = new { Karma = 7 },
+                Profile = new { Magician = false, Adept = false },
+                NativeWorkspace = new { RulesetId = "sr5", SchemaVersion = 1, PayloadKind = "sr5/chum5-xml", Payload = data },
+            }));
+            AmendedRunnerExportCheck check = AmendedRunnerExportCheck.Read(saved, portable);
+            Assert.AreEqual(7, check.Karma);
+            Assert.IsFalse(check.Magician);
+            Assert.IsFalse(check.Adept);
+            Assert.IsNull(check.Tradition);
+            Assert.AreEqual(0, check.SpellCount);
+            Assert.AreEqual(0, check.SustainedDurationCount);
+            Assert.AreEqual(10, check.PhysicalCm);
+            Assert.AreEqual(4, check.PhysicalCmOverflow);
+            Assert.AreEqual(2, check.PhysicalCmFilled);
+            Assert.AreEqual(10, check.StunCm);
+            Assert.AreEqual(1, check.StunCmFilled);
+            Assert.IsTrue(check.PortableProfileMatches && check.PortableBalancesMatch && check.PortablePayloadMatches);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void Export_check_reports_absent_optional_markers_as_facts()
+    {
+        // WIN-012 gen11 hardening (controller 7469922790 item 3a): a rigger
+        // document with NO magician/adept elements must still parse, and the
+        // check must record absence (Specified=false, Malformed=false) instead
+        // of silently reporting the same shape as an explicit "False" marker.
+        const string data = "<character><karma>7</karma><name>Mouse Journey Runner</name>"
+            + "<physicalcm>10</physicalcm><physicalcmoverflow>4</physicalcmoverflow>"
+            + "<physicalcmfilled>2</physicalcmfilled><stuncm>10</stuncm><stuncmfilled>1</stuncmfilled>"
+            + "</character>";
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string saved = Path.Combine(folder, "runner.chum5");
+            string portable = Path.Combine(folder, "portable.json");
+            File.WriteAllText(saved, data, new System.Text.UTF8Encoding(false));
+            File.WriteAllText(portable, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Summary = new { Karma = 7 },
+                Progress = new { Karma = 7, PhysicalCmFilled = 2, StunCmFilled = 1 },
+                Profile = new { Magician = false, Adept = false },
+                NativeWorkspace = new { RulesetId = "sr5", SchemaVersion = 1, PayloadKind = "sr5/chum5-xml", Payload = data },
+            }));
+            AmendedRunnerExportCheck check = AmendedRunnerExportCheck.Read(saved, portable);
+            Assert.IsFalse(check.Magician);
+            Assert.IsFalse(check.Adept);
+            Assert.IsFalse(check.MagicianSpecified, "absent <magician> must be reported as unspecified");
+            Assert.IsFalse(check.AdeptSpecified, "absent <adept> must be reported as unspecified");
+            Assert.IsFalse(check.MagicianValueMalformed);
+            Assert.IsFalse(check.AdeptValueMalformed);
+            Assert.IsTrue(check.PortableCmMatches, "portable CM 2/1 must equal the saved XML CM 2/1");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void Export_check_fails_closed_on_a_malformed_marker_value()
+    {
+        // WIN-012 gen11 hardening (controller 7469922790 item 3a): a PRESENT
+        // marker whose value is not a boolean is a malformed document. The old
+        // bool.TryParse shape silently mapped "trueOops" onto False and passed.
+        const string data = "<character><karma>7</karma><magician>trueOops</magician><adept>False</adept></character>";
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string saved = Path.Combine(folder, "runner.chum5");
+            string portable = Path.Combine(folder, "portable.json");
+            File.WriteAllText(saved, data, new System.Text.UTF8Encoding(false));
+            File.WriteAllText(portable, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Summary = new { Karma = 7 },
+                Progress = new { Karma = 7, PhysicalCmFilled = 0, StunCmFilled = 0 },
+                Profile = new { Magician = false, Adept = false },
+                NativeWorkspace = new { RulesetId = "sr5", SchemaVersion = 1, PayloadKind = "sr5/chum5-xml", Payload = data },
+            }));
+            InvalidDataException failure = Assert.ThrowsExactly<InvalidDataException>(
+                () => AmendedRunnerExportCheck.Read(saved, portable));
+            Assert.IsTrue(failure.Message.Contains("malformed <magician> marker"), failure.Message);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void Export_check_flags_a_portable_projection_that_disagrees_with_the_saved_counters()
+    {
+        // WIN-012 gen11 hardening (controller 7469922790 item 3b): the portable
+        // projection carries the same condition monitors as the saved XML; a
+        // bundle whose counters disagree is a broken handoff even when the
+        // native payload still matches byte-for-byte.
+        const string data = "<character><karma>7</karma><magician>False</magician><adept>False</adept>"
+            + "<physicalcm>10</physicalcm><physicalcmoverflow>4</physicalcmoverflow>"
+            + "<physicalcmfilled>2</physicalcmfilled><stuncm>10</stuncm><stuncmfilled>1</stuncmfilled>"
+            + "</character>";
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string saved = Path.Combine(folder, "runner.chum5");
+            string portable = Path.Combine(folder, "portable.json");
+            File.WriteAllText(saved, data, new System.Text.UTF8Encoding(false));
+            File.WriteAllText(portable, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Summary = new { Karma = 7 },
+                Progress = new { Karma = 7, PhysicalCmFilled = 2, StunCmFilled = 3 },
+                Profile = new { Magician = false, Adept = false },
+                NativeWorkspace = new { RulesetId = "sr5", SchemaVersion = 1, PayloadKind = "sr5/chum5-xml", Payload = data },
+            }));
+            AmendedRunnerExportCheck check = AmendedRunnerExportCheck.Read(saved, portable);
+            Assert.IsFalse(check.PortableCmMatches,
+                "stun filled 3 in the projection vs 1 in the XML must be flagged");
+            Assert.IsTrue(check.PortablePayloadMatches,
+                "the native payload comparison is independent and still holds");
+            Assert.IsTrue(check.PortableProfileMatches && check.PortableBalancesMatch,
+                "profile/balance comparisons are independent and still hold");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void Export_expectations_require_condition_monitors_when_supplied()
+    {
+        // WIN-012 gen11 hardening (controller 7469922790 item 3c/3d): when the
+        // scenario supplies an expectations document, every condition-monitor
+        // key is mandatory - a missing key must fail closed instead of
+        // degrading the leg to the vacuous-true branch.
+        using EnvironmentOverride scope = new EnvironmentOverride();
+        scope.Set(DesktopMouseFirstJourneyRuntime.AmendedRunnerExportExpectationsEnvironmentVariable,
+            "{\"karma\":7,\"magician\":false,\"adept\":false,\"physicalcm\":10,\"physicalcmoverflow\":4,\"physicalcmfilled\":2,\"stuncm\":10}");
+        InvalidOperationException failure = Assert.ThrowsExactly<InvalidOperationException>(
+            () => DesktopMouseFirstJourneyRunner.AmendedRunnerExportExpectations.FromEnvironment());
+        Assert.IsTrue(failure.Message.Contains("mandatory condition-monitor key"), failure.Message);
+        Assert.IsTrue(failure.Message.Contains("stuncmfilled"), failure.Message);
+    }
+
+    [TestMethod]
     public async Task Press_discipline_never_represses_after_a_possibly_delivered_press()
     {
         // Controller9539 regression: after a press whose delivery was observed
