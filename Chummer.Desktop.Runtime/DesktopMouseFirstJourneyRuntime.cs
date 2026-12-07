@@ -48,6 +48,7 @@ public static class DesktopMouseFirstJourneyRuntime
     // checksum and expected values on the controller intake.
     public const string AmendedRunnerExportEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_AMENDED_RUNNER_EXPORT";
     public const string AmendedRunnerExportReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_AMENDED_RUNNER_EXPORT_RECEIPT";
+    public const string AmendedRunnerExportExpectationsEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_AMENDED_RUNNER_EXPORT_EXPECTED";
     public const string WizardCancelEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_WIZARD_CANCEL";
     public const string KeyboardMatrixEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_KEYBOARD_MATRIX";
 
@@ -642,7 +643,12 @@ public static class DesktopMouseFirstJourneyRuntime
         string? characterAlias,
         int spellCount,
         int sustainedSpellCount,
-        string? karmaValue)
+        string? karmaValue,
+        int physicalCm,
+        int physicalCmOverflow,
+        int physicalCmFilled,
+        int stunCm,
+        int stunCmFilled)
     {
         string? path = Environment.GetEnvironmentVariable(AmendedRunnerExportReceiptEnvironmentVariable);
         if (string.IsNullOrWhiteSpace(path))
@@ -664,6 +670,11 @@ public static class DesktopMouseFirstJourneyRuntime
             spellCount,
             sustainedSpellCount,
             karmaValue,
+            physicalCm,
+            physicalCmOverflow,
+            physicalCmFilled,
+            stunCm,
+            stunCmFilled,
             writtenAtUtc = DateTime.UtcNow.ToString("o"),
         };
         string json = System.Text.Json.JsonSerializer.Serialize(

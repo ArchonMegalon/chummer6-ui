@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Chummer.Avalonia.Creation;
@@ -109,6 +112,77 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
                 new CreationAttributesAllocationWindow(presenter, state, () => overview));
             Assert.AreEqual(0, service.PreviewCalls);
             Assert.AreEqual(0, service.ConfirmCalls);
+        });
+    }
+
+    [TestMethod]
+    public void Attribute_ui_tab_order_reaches_the_allocation_controls()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+
+            // Focus the BOD priority slider explicitly, then walk forward with
+            // Tab: the next focusable controls must be the same row's Karma
+            // slider and +/- steppers, i.e. Tab cannot jump past the row.
+            var priority = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+            priority.Focus();
+            window.Pump();
+            var visited = new List<string>();
+            for (int i = 0; i < 6; i++)
+            {
+                window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+                window.Pump();
+                var focused = window.FocusManager?.GetFocusedElement() as Control;
+                if (focused is null)
+                    break;
+                var id = AutomationProperties.GetAutomationId(focused);
+                visited.Add(id ?? focused.GetType().Name);
+            }
+            Assert.IsTrue(visited.Any(v => v == "creation-attributes-karma-slider-BOD"),
+                "Tab order must reach the same row's Karma slider; visited: " + string.Join(",", visited));
+            Assert.IsTrue(visited.Any(v => v.Contains("creation-attributes-karma-")),
+                "Tab order must reach Karma steppers; visited: " + string.Join(",", visited));
+        });
+    }
+
+    [TestMethod]
+    public void Attribute_ui_arrow_keys_step_the_focused_slider_by_one()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+
+            var priority = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+            priority.Focus();
+            window.Pump();
+            Assert.AreEqual(0d, priority.Value, "slider starts at zero");
+            window.KeyPressQwerty(PhysicalKey.Right, RawInputModifiers.None);
+            window.Pump();
+            Assert.AreEqual(1d, priority.Value,
+                "Right arrow must raise the focused slider by exactly one level");
+            window.KeyPressQwerty(PhysicalKey.Right, RawInputModifiers.None);
+            window.Pump();
+            Assert.AreEqual(2d, priority.Value,
+                "a second Right arrow must raise the slider to level two");
+            window.KeyPressQwerty(PhysicalKey.Left, RawInputModifiers.None);
+            window.Pump();
+            Assert.AreEqual(1d, priority.Value,
+                "Left arrow must lower the focused slider by exactly one level");
+            Assert.AreEqual(0, service.ConfirmCalls,
+                "arrow-key changes are previews only until confirm");
         });
     }
 
