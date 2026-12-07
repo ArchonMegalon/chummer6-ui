@@ -163,6 +163,41 @@ public sealed class DesktopMouseFirstJourneyRuntimeTests
     }
 
     [TestMethod]
+    [DataRow("PhysicalCmFilled")]
+    [DataRow("StunCmFilled")]
+    public void Export_check_rejects_malformed_portable_counter_at_zero(string field)
+    {
+        const string data = "<character><karma>7</karma><physicalcmfilled>0</physicalcmfilled><stuncmfilled>0</stuncmfilled></character>";
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string saved = Path.Combine(folder, "runner.chum5");
+            string portable = Path.Combine(folder, "portable.json");
+            File.WriteAllText(saved, data);
+            var progress = new System.Collections.Generic.Dictionary<string, object>
+            {
+                ["Karma"] = 7,
+                ["PhysicalCmFilled"] = 0,
+                ["StunCmFilled"] = 0,
+                [field] = "zero"
+            };
+            File.WriteAllText(portable, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Summary = new { Karma = 7 },
+                Progress = progress,
+                Profile = new { Magician = false, Adept = false },
+                NativeWorkspace = new { RulesetId = "sr5", PayloadKind = "sr5/chum5-xml", SchemaVersion = 1, Payload = data }
+            }));
+
+            Assert.ThrowsExactly<InvalidDataException>(() => AmendedRunnerExportCheck.Read(saved, portable));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Export_check_flags_a_portable_projection_that_disagrees_with_the_saved_counters()
     {
         // WIN-012 gen11 hardening (controller 7469922790 item 3b): the portable

@@ -72,10 +72,8 @@ internal sealed record AmendedRunnerExportCheck(
         // An absent projection field reads as its zero/default so documents that
         // never touched a track stay equal (absent == zero in both views).
         JsonElement progressElement = root.GetProperty("Progress");
-        int portablePhysicalCmFilled = progressElement.TryGetProperty("PhysicalCmFilled", out JsonElement pPcf)
-            && pPcf.ValueKind == JsonValueKind.Number ? pPcf.GetInt32() : 0;
-        int portableStunCmFilled = progressElement.TryGetProperty("StunCmFilled", out JsonElement pScf)
-            && pScf.ValueKind == JsonValueKind.Number ? pScf.GetInt32() : 0;
+        int portablePhysicalCmFilled = ReadPortableCounter(progressElement, "PhysicalCmFilled");
+        int portableStunCmFilled = ReadPortableCounter(progressElement, "StunCmFilled");
         bool portableCmMatches = portablePhysicalCmFilled == Math.Max(0, physicalCmFilled)
             && portableStunCmFilled == Math.Max(0, stunCmFilled);
 
@@ -90,5 +88,20 @@ internal sealed record AmendedRunnerExportCheck(
             native.GetProperty("RulesetId").GetString() == "sr5"
                 && native.GetProperty("PayloadKind").GetString() == "sr5/chum5-xml"
                 && native.GetProperty("SchemaVersion").GetInt32() == 1 && XNode.DeepEquals(character, embedded));
+    }
+
+    private static int ReadPortableCounter(JsonElement progress, string name)
+    {
+        if (!progress.TryGetProperty(name, out JsonElement value))
+        {
+            return 0;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int count))
+        {
+            return count;
+        }
+
+        throw new InvalidDataException($"The portable progress counter {name} must be an integer.");
     }
 }
