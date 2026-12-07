@@ -13602,6 +13602,59 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     }
 
     /// <summary>
+    /// Condition-monitor and magic-marker expectations for the amended-runner
+    /// export leg: the legacy magician fixture by default, or the scenario's
+    /// mandatory contract from the expectations environment variable.
+    /// </summary>
+    internal sealed record AmendedRunnerExportExpectations(
+        int Karma, bool Magician, bool Adept, string? Tradition, int SpellCount, int SustainedDurationCount,
+        int? PhysicalCm, int? PhysicalCmOverflow, int? PhysicalCmFilled, int? StunCm, int? StunCmFilled)
+    {
+        // Legacy magician-fixture contract, applied when the controller does
+        // not supply explicit expected values for this run.
+        internal static AmendedRunnerExportExpectations Legacy { get; } = new(16, true, true, "Hermetic", 10, 5, null, null, null, null, null);
+
+        internal static AmendedRunnerExportExpectations FromEnvironment()
+        {
+            string json = Environment.GetEnvironmentVariable(Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.AmendedRunnerExportExpectationsEnvironmentVariable) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return Legacy;
+            }
+
+            // WIN-012 gen11 hardening (controller 7469922790 item 3): when the
+            // scenario supplies expectations, the condition-monitor values are
+            // part of the contract and must be present - a silently missing key
+            // would degrade the leg to the vacuous-true branch.
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            System.Text.Json.JsonElement root = document.RootElement;
+            int? ReadCm(string name)
+            {
+                if (!root.TryGetProperty(name, out System.Text.Json.JsonElement element))
+                {
+                    throw new InvalidOperationException(
+                        "The amended-runner export expectations are missing the mandatory condition-monitor key \"" + name + "\".");
+                }
+
+                return element.GetInt32();
+            }
+
+            return new AmendedRunnerExportExpectations(
+                Karma: root.TryGetProperty("karma", out System.Text.Json.JsonElement k) ? k.GetInt32() : Legacy.Karma,
+                Magician: root.TryGetProperty("magician", out System.Text.Json.JsonElement m) ? m.GetBoolean() : false,
+                Adept: root.TryGetProperty("adept", out System.Text.Json.JsonElement a) ? a.GetBoolean() : false,
+                Tradition: root.TryGetProperty("tradition", out System.Text.Json.JsonElement t) ? (t.ValueKind == System.Text.Json.JsonValueKind.Null ? null : t.GetString()) : null,
+                SpellCount: root.TryGetProperty("spellCount", out System.Text.Json.JsonElement s) ? s.GetInt32() : 0,
+                SustainedDurationCount: root.TryGetProperty("sustainedSpellCount", out System.Text.Json.JsonElement su) ? su.GetInt32() : 0,
+                PhysicalCm: ReadCm("physicalcm"),
+                PhysicalCmOverflow: ReadCm("physicalcmoverflow"),
+                PhysicalCmFilled: ReadCm("physicalcmfilled"),
+                StunCm: ReadCm("stuncm"),
+                StunCmFilled: ReadCm("stuncmfilled"));
+        }
+    }
+
+    /// <summary>
     /// WIN-009 gen14 T1030: amended-runner portable export checkpoint. The saved
     /// karma-amended SR5 career character (a supported amend applied through the
     /// real CareerRewardsWindow route, saved natively) is opened from the durable
@@ -13679,6 +13732,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 "amended export bundle materialized through the download override",
                 () => savedExportPath is not null && File.Exists(savedExportPath),
                 settleTimeout: TimeSpan.FromSeconds(120));
+            AmendedRunnerExportExpectations expected = AmendedRunnerExportExpectations.FromEnvironment();
             AmendedRunnerExportCheck files = AmendedRunnerExportCheck.Read(savedSaveAsPath!, savedExportPath!);
             RecordStep(steps, $"Career export verified through XML and JSON readers: Karma={files.Karma}, spells={files.SpellCount}, sustained-duration spells={files.SustainedDurationCount}");
 
@@ -13696,7 +13750,12 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 characterAlias: window.SnapshotStateForAutomation().Profile?.Alias,
                 spellCount: files.SpellCount,
                 sustainedSpellCount: files.SustainedDurationCount,
-                karmaValue: files.Karma.ToString(CultureInfo.InvariantCulture));
+                karmaValue: files.Karma.ToString(CultureInfo.InvariantCulture),
+                physicalCm: files.PhysicalCm,
+                physicalCmOverflow: files.PhysicalCmOverflow,
+                physicalCmFilled: files.PhysicalCmFilled,
+                stunCm: files.StunCm,
+                stunCmFilled: files.StunCmFilled);
             RecordStep(steps, "amended runner export receipt written");
 
             return new DesktopUserJourneyWorkflowEvidence(
@@ -13705,21 +13764,28 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
                 {
                     ["amended_save_as_materialized"] = savedSaveAsPath is not null && File.Exists(savedSaveAsPath!),
-                    ["amended_save_as_has_karma16"] = files.Karma == 16,
-                    ["amended_save_as_has_magician_marker"] = files.Magician,
-                    ["amended_save_as_has_adept_marker"] = files.Adept,
-                    ["amended_save_as_has_tradition_marker"] = files.Tradition == "Hermetic",
-                    ["amended_save_as_has_sustained_spells"] = files.SpellCount == 10 && files.SustainedDurationCount == 5,
+                    ["amended_save_as_karma_matches"] = files.Karma == expected.Karma,
+                    ["amended_save_as_magician_matches"] = files.Magician == expected.Magician,
+                    ["amended_save_as_adept_matches"] = files.Adept == expected.Adept,
+                    ["amended_save_as_tradition_matches"] = files.Tradition == expected.Tradition,
+                    ["amended_save_as_spells_match"] = files.SpellCount == expected.SpellCount && files.SustainedDurationCount == expected.SustainedDurationCount,
+                    ["amended_save_as_physical_cm_matches"] = !expected.PhysicalCm.HasValue || files.PhysicalCm == expected.PhysicalCm.Value,
+                    ["amended_save_as_physical_cm_overflow_matches"] = !expected.PhysicalCmOverflow.HasValue || files.PhysicalCmOverflow == expected.PhysicalCmOverflow.Value,
+                    ["amended_save_as_physical_cm_filled_matches"] = !expected.PhysicalCmFilled.HasValue || files.PhysicalCmFilled == expected.PhysicalCmFilled.Value,
+                    ["amended_save_as_stun_cm_matches"] = !expected.StunCm.HasValue || files.StunCm == expected.StunCm.Value,
+                    ["amended_save_as_stun_cm_filled_matches"] = !expected.StunCmFilled.HasValue || files.StunCmFilled == expected.StunCmFilled.Value,
                     ["amended_export_materialized"] = savedExportPath is not null && File.Exists(savedExportPath!),
                     ["amended_export_is_json"] = files.PortableProfileMatches,
-                    ["amended_export_has_magician_profile"] = files.PortableProfileMatches && files.Magician,
+                    ["amended_export_has_magician_profile"] = files.PortableProfileMatches && files.Magician == expected.Magician,
                     ["amended_export_has_native_payload"] = files.PortablePayloadMatches,
-                    ["amended_export_has_karma16"] = files.PortableBalancesMatch && files.Karma == 16,
+                    ["amended_export_karma_matches"] = files.PortableBalancesMatch && files.Karma == expected.Karma,
+                    ["amended_export_cm_matches"] = files.PortableCmMatches,
+                    ["amended_markers_well_formed"] = !files.MagicianValueMalformed && !files.AdeptValueMalformed,
                     ["amended_workspace_saved"] = savedRevisionAfterSave > 0,
                 },
                 InteractionNotes:
                 [
-                    $"Opened the saved karma-amended SR5 career character from the durable state root, saved it (revision {savedRevisionAfterSave}), saved-as native .chum5 ({new FileInfo(savedSaveAsPath!).Length} bytes) and exported the portable bundle ({new FileInfo(savedExportPath!).Length} bytes).",
+                    $"Opened the saved amended SR5 career character from the durable state root, saved it (revision {savedRevisionAfterSave}), saved-as native .chum5 ({new FileInfo(savedSaveAsPath!).Length} bytes) and exported the portable bundle ({new FileInfo(savedExportPath!).Length} bytes). Condition monitors: physical {files.PhysicalCm}+{files.PhysicalCmOverflow} filled {files.PhysicalCmFilled}, stun {files.StunCm} filled {files.StunCmFilled}.",
                 ]);
         }
         finally
