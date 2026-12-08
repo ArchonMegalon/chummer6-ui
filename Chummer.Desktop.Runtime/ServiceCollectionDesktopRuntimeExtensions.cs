@@ -3,6 +3,7 @@ using Chummer.Application.Characters;
 using Chummer.Application.LifeModules;
 using Chummer.Application.Workspaces;
 using Chummer.Infrastructure.DependencyInjection;
+using Chummer.Infrastructure.Workspaces;
 using Chummer.Presentation;
 using Chummer.Presentation.Overview;
 using Chummer.Presentation.OriginBooks;
@@ -21,6 +22,7 @@ public static class ServiceCollectionDesktopRuntimeExtensions
     private const string ApiBaseUrlEnvironmentVariable = "CHUMMER_API_BASE_URL";
     private const string ApiKeyEnvironmentVariable = "CHUMMER_API_KEY";
     private const string StatePathEnvironmentVariable = "CHUMMER_STATE_PATH";
+    private const string WorkspaceStorePathEnvironmentVariable = "CHUMMER_WORKSPACE_STORE_PATH";
     private const string HttpClientMode = "http";
 
     public static IServiceCollection AddChummerLocalRuntimeClient(
@@ -60,6 +62,15 @@ public static class ServiceCollectionDesktopRuntimeExtensions
             return services;
         }
 
+        // Capture the effective state root once, at registration: the override is
+        // read and normalized to an absolute path (Path.GetFullPath, old-store
+        // semantics) so any later provider resolution reuses this captured root
+        // instead of re-reading the environment and possibly picking up a
+        // different installation's state root. Relative override directories keep
+        // their historical meaning because they normalize against the startup
+        // directory, exactly like the previous plain store constructor did.
+        string effectiveStateRoot = ResolveEffectiveStateRoot();
+
         // Claimed linked route (ordinary local Windows DI): the roaming sync runs
         // under the install-bound owner lease with the real workspace store and the
         // Core-plane continuation exporter. Fail-closed on unlinked modes: without a
@@ -67,6 +78,29 @@ public static class ServiceCollectionDesktopRuntimeExtensions
         // Issuer trust stays OFF (source-only origin authority; Root proof pending).
         if (!string.IsNullOrWhiteSpace(desktopHeadId))
         {
+            // Complete workspace transfer requires the store's retained rule-source
+            // storage (frozen source bytes + settings + ordered amendment bound to the
+            // runner). The headless-core registration uses the plain store constructor,
+            // which leaves retained storage disabled and fails the closure export closed.
+            // Opt the linked route into the public retained factory; http and unlinked
+            // modes keep the plain store so fail-closed semantics are unchanged.
+            // Registration-time root resolution: the retained factory rejects relative
+            // directories while the previous plain constructor normalized them with
+            // Path.GetFullPath. Read the overrides once here (keeping the store
+            // override's precedence over the state path), normalize to absolute, and
+            // capture the effective root at registration so resolving a provider later
+            // cannot pick up a different installation's state root.
+            string effectiveWorkspaceRoot = ResolveWorkspaceStoreRoot(effectiveStateRoot);
+            services.RemoveAll<IWorkspaceStore>();
+            services.AddSingleton<IWorkspaceStore>(provider =>
+            {
+                FileWorkspaceStore store = FileWorkspaceStore.CreateWithRetainedRuleSources(
+                    effectiveWorkspaceRoot,
+                    provider.GetRequiredService<ICharacterFileQueries>(),
+                    provider.GetRequiredService<FileWorkspaceStore.OriginTrustDomain>());
+                return store.WithSessionPlaySettlementJournal5712(
+                    provider.GetService<Chummer.Application.Session.ISessionPlayStore>());
+            });
             services.TryAddSingleton<GrantBoundDesktopWorkspaceContinuationExporter>();
             services.TryAddSingleton<IDesktopWorkspaceRoamingSync>(provider => new GrantBoundDesktopWorkspaceRoamingSync(
                 desktopHeadId,
@@ -91,25 +125,15 @@ public static class ServiceCollectionDesktopRuntimeExtensions
         services.TryAddSingleton<ISr6CareerAttributeAdvancementService, Sr6CareerAttributeAdvancementService>();
         // All local desktop heads sharing the workspace store share its pending
         // map as well. Do not persist process-local owner authorization stamps.
+        // Both recovery stores reuse the state root captured at registration so a
+        // later provider resolution cannot pick up a different installation's root.
         services.TryAddSingleton<ISr6CareerAttributeRecoveryStore>(_ =>
-        {
-            string? configured = Environment.GetEnvironmentVariable(StatePathEnvironmentVariable);
-            string statePath = string.IsNullOrWhiteSpace(configured)
-                ? Path.Combine(DesktopStateRootResolver.Resolve("Chummer6", "Chummer6"), "state")
-                : configured;
-            return new FileSr6CareerAttributeRecoveryStore(Path.Combine(statePath, "sr6-attribute-recovery"));
-        });
+            new FileSr6CareerAttributeRecoveryStore(Path.Combine(effectiveStateRoot, "sr6-attribute-recovery")));
         // Career reward pending intents share the same durability contract as the SR6
         // advancement recovery ledger: one durable intent per owner/workspace, written
         // before dispatch, cleared only by confirmed resolution or explicit review.
         services.TryAddSingleton<ICareerRewardRecoveryStore>(_ =>
-        {
-            string? configured = Environment.GetEnvironmentVariable(StatePathEnvironmentVariable);
-            string statePath = string.IsNullOrWhiteSpace(configured)
-                ? Path.Combine(DesktopStateRootResolver.Resolve("Chummer6", "Chummer6"), "state")
-                : configured;
-            return new FileCareerRewardRecoveryStore(Path.Combine(statePath, "career-reward-recovery"));
-        });
+            new FileCareerRewardRecoveryStore(Path.Combine(effectiveStateRoot, "career-reward-recovery")));
         services.TryAddSingleton<WorkspaceContinuationRestoreService>(provider => new(
             provider.GetRequiredService<IWorkspaceStore>(),
             provider.GetRequiredService<IOwnerContextAccessor>(),
@@ -139,14 +163,75 @@ public static class ServiceCollectionDesktopRuntimeExtensions
             return;
         }
 
+        // The Core plane's own registration (AddChummerHeadlessCore) captures the
+        // state-directory override from the environment into a deferred
+        // OriginTrustDomain factory. A relative override reaches that factory at
+        // provider-resolution time and is rejected (RequireRetainedStateRoot),
+        // while the previous plain store constructor normalized it with
+        // Path.GetFullPath. Normalize both overrides to absolute paths right here
+        // - before AddChummerHeadlessCore runs - so every consumer (the Core
+        // deferred lambda, our captured registration root, and the retained
+        // factory) observes the same absolute root. Relative overrides keep their
+        // historical meaning by normalizing against the startup directory.
         string? configuredStatePath = Environment.GetEnvironmentVariable(StatePathEnvironmentVariable);
-        if (!string.IsNullOrWhiteSpace(configuredStatePath))
+        if (string.IsNullOrWhiteSpace(configuredStatePath))
         {
-            return;
+            string sharedDesktopRoot = DesktopStateRootResolver.Resolve("Chummer6", "Chummer6");
+            configuredStatePath = Path.Combine(sharedDesktopRoot, "state");
+            Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, configuredStatePath);
+        }
+        else
+        {
+            string absoluteStatePath = Path.GetFullPath(configuredStatePath);
+            if (!string.Equals(absoluteStatePath, configuredStatePath, StringComparison.Ordinal))
+            {
+                Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, absoluteStatePath);
+            }
         }
 
-        string sharedDesktopRoot = DesktopStateRootResolver.Resolve("Chummer6", "Chummer6");
-        Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, Path.Combine(sharedDesktopRoot, "state"));
+        // The workspace-store override keeps precedence over the state path; it is
+        // observed through the same environment by the Core plane's deferred
+        // factory, so it is normalized here as well.
+        string? workspaceStoreOverride = Environment.GetEnvironmentVariable(WorkspaceStorePathEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(workspaceStoreOverride))
+        {
+            string absoluteStorePath = Path.GetFullPath(workspaceStoreOverride);
+            if (!string.Equals(absoluteStorePath, workspaceStoreOverride, StringComparison.Ordinal))
+            {
+                Environment.SetEnvironmentVariable(WorkspaceStorePathEnvironmentVariable, absoluteStorePath);
+            }
+        }
+    }
+
+    private static string ResolveEffectiveStateRoot()
+    {
+        string? configuredStatePath = Environment.GetEnvironmentVariable(StatePathEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(configuredStatePath))
+        {
+            // ConfigureDesktopStatePath sets CHUMMER_STATE_PATH for desktop heads;
+            // headless callers without it fall back to the shared desktop root,
+            // exactly like the previous per-provider resolution did.
+            return Path.GetFullPath(Path.Combine(
+                DesktopStateRootResolver.Resolve("Chummer6", "Chummer6"), "state"));
+        }
+
+        return Path.GetFullPath(configuredStatePath);
+    }
+
+    private static string ResolveWorkspaceStoreRoot(string effectiveStateRoot)
+    {
+        // Registration-time resolution for the linked workspace store: the store
+        // override keeps precedence over the captured state root and is normalized
+        // with Path.GetFullPath exactly like the previous plain store constructor
+        // did, so a relative directory keeps its historical meaning instead of
+        // being rejected by the retained factory.
+        string? workspaceStoreOverride = Environment.GetEnvironmentVariable(WorkspaceStorePathEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(workspaceStoreOverride))
+        {
+            return Path.GetFullPath(workspaceStoreOverride);
+        }
+
+        return effectiveStateRoot;
     }
 
     private static HttpClient CreateApiHttpClient()

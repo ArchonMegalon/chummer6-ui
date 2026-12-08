@@ -48,15 +48,15 @@ SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
 )
 SEALED_NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "841d777fd138c85b8d9c2d0af727d850853cbd5d",
-        "commit": "c1e91b7caa5dfeb6bcfaa006231dbefbb5fa0587",
+        "blob": "69a5ec1035edd3f40175add11925df199a91ba32",
+        "commit": "b0591d4479705b8ec7d3ee74c6dca7e2a14b87d6",
         "path": "config/package-plane.lock.json",
         "fixturePath": SEALED_NEXT_AUTHORITY_ORACLE_PATH,
-        "rawSha256": "972fa7daaa57bfc911e76fd026950c4f2bd65057b46023b9a4fcb40f4a53cb56",
+        "rawSha256": "0e7e212cf12f922a0ca398189689e7ae8d4ee8289c7728b1f724f9f0b06bd5b7",
         "rawSizeBytes": 75088,
-        "semanticCanonicalSha256": "972fa7daaa57bfc911e76fd026950c4f2bd65057b46023b9a4fcb40f4a53cb56",
+        "semanticCanonicalSha256": "0e7e212cf12f922a0ca398189689e7ae8d4ee8289c7728b1f724f9f0b06bd5b7",
         "semanticCanonicalSizeBytes": 75088,
-        "tree": "0485c0aaaf9c31687a80d9324fb3706d36e4d023"
+        "tree": "481dba4df0a25d248c52a7e4f6fb6d0a2ae07669"
     },
     "producerLock": {
         "absentAtCommit": True,
