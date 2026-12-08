@@ -734,15 +734,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 MAX_UNSEALED_RECOVERY_DEPTH = 128
 NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "841d777fd138c85b8d9c2d0af727d850853cbd5d",
-        "commit": "c1e91b7caa5dfeb6bcfaa006231dbefbb5fa0587",
+        "blob": "804e74dab8fede72b6ce3833c5aa5de48a0157a8",
+        "commit": "c377c0f2a362db7af961e356e6a5ad79a1b70a5a",
         "path": "config/package-plane.lock.json",
         "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "972fa7daaa57bfc911e76fd026950c4f2bd65057b46023b9a4fcb40f4a53cb56",
+        "rawSha256": "0e0c522a1553acf6684415312af4479d468fec5bc6a8018e7638e7b73c1b66a8",
         "rawSizeBytes": 75088,
-        "semanticCanonicalSha256": "972fa7daaa57bfc911e76fd026950c4f2bd65057b46023b9a4fcb40f4a53cb56",
+        "semanticCanonicalSha256": "0e0c522a1553acf6684415312af4479d468fec5bc6a8018e7638e7b73c1b66a8",
         "semanticCanonicalSizeBytes": 75088,
-        "tree": "0485c0aaaf9c31687a80d9324fb3706d36e4d023"
+        "tree": "f2c3cc2961d81b239881e479d9724e9a5693a26a"
     },
     "producerLock": {
         "absentAtCommit": True,

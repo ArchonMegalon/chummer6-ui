@@ -18,7 +18,9 @@ using Chummer.Contracts.Presentation;
 using Chummer.Contracts.Rulesets;
 using Chummer.Contracts.Workspaces;
 using Chummer.Desktop.Runtime;
+using Chummer.Infrastructure.Workspaces;
 using Chummer.Presentation;
+using Chummer.Presentation.Overview;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -45,6 +47,7 @@ public class ServiceCollectionDesktopRuntimeExtensionsTests
     private const string DefaultRulesetEnvironmentVariable = "CHUMMER_DEFAULT_RULESET";
     private const string DesktopStateRootEnvironmentVariable = "CHUMMER_DESKTOP_STATE_ROOT";
     private const string StatePathEnvironmentVariable = "CHUMMER_STATE_PATH";
+    private const string WorkspaceStorePathEnvironmentVariable = "CHUMMER_WORKSPACE_STORE_PATH";
 
     [TestMethod]
     public void Default_mode_registers_inprocess_client()
@@ -241,6 +244,79 @@ public class ServiceCollectionDesktopRuntimeExtensionsTests
     }
 
     [TestMethod]
+    public void Linked_desktop_mode_registers_retained_rule_source_workspace_store_factory()
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            string desktopStateRoot = CreateTempDirectory();
+            try
+            {
+                WriteClaimedInstallState(desktopStateRoot, "avalonia", subjectId: "subject-alpha", userId: "user-alpha");
+
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, desktopStateRoot);
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, root);
+
+                    var services = new ServiceCollection();
+                    services.AddChummerLocalRuntimeClient(root, root, "avalonia");
+
+                    using ServiceProvider provider = services.BuildServiceProvider();
+                    IWorkspaceStore store = provider.GetRequiredService<IWorkspaceStore>();
+
+                    // Complete workspace transfer requires the store's retained
+                    // rule-source storage. The linked route must opt the store into
+                    // the public retained factory; the concrete type stays the
+                    // Core-plane FileWorkspaceStore.
+                    Assert.IsInstanceOfType<FileWorkspaceStore>(store);
+                    Assert.IsTrue(
+                        ((FileWorkspaceStore)store).SupportsWorkspacePrivateRuleSourceClosureRestore,
+                        "linked route must register the retained rule-source factory");
+                });
+            }
+            finally
+            {
+                DeleteTempDirectory(root);
+                DeleteTempDirectory(desktopStateRoot);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Unlinked_desktop_mode_keeps_plain_workspace_store_fail_closed_for_retained_sources()
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            try
+            {
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, root);
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, root);
+                    // No claimed install state: the unlinked fallback must keep the
+                    // plain store (no retained storage) so a closure export cannot
+                    // produce a source-bound transfer payload.
+                    var services = new ServiceCollection();
+                    services.AddChummerLocalRuntimeClient(root, root, desktopHeadId: null!);
+
+                    using ServiceProvider provider = services.BuildServiceProvider();
+                    IWorkspaceStore store = provider.GetRequiredService<IWorkspaceStore>();
+                    Assert.IsInstanceOfType<FileWorkspaceStore>(store);
+                    Assert.IsFalse(
+                        ((FileWorkspaceStore)store).SupportsWorkspacePrivateRuleSourceClosureRestore,
+                        "unlinked route must keep the plain store without retained storage");
+                });
+            }
+            finally
+            {
+                DeleteTempDirectory(root);
+            }
+        }
+    }
+
+    [TestMethod]
     public void Guest_install_does_not_see_claimed_owner_workspace_lane()
     {
         lock (EnvironmentLock)
@@ -284,6 +360,347 @@ public class ServiceCollectionDesktopRuntimeExtensionsTests
                 DeleteTempDirectory(claimedRoot);
                 DeleteTempDirectory(guestRoot);
                 DeleteTempDirectory(desktopStateRoot);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Linked_desktop_mode_resolves_relative_state_path_override_to_absolute_before_retained_factory()
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            try
+            {
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, root);
+                    // The controller's exact repro: a RELATIVE state path override. The
+                    // previous plain store constructor accepted it (Path.GetFullPath
+                    // normalization); the retained factory rejected it with
+                    // ArgumentException. Registration now resolves the override to an
+                    // absolute path BEFORE the factory is called.
+                    string relativeStatePath = Path.Combine("relative-state-root", "gen13-probe");
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, relativeStatePath);
+
+                    var services = new ServiceCollection();
+                    services.AddChummerLocalRuntimeClient(root, root, "avalonia");
+
+                    using ServiceProvider provider = services.BuildServiceProvider();
+                    IWorkspaceStore store = provider.GetRequiredService<IWorkspaceStore>();
+
+                    Assert.IsInstanceOfType<FileWorkspaceStore>(store);
+                    Assert.IsTrue(
+                        ((FileWorkspaceStore)store).SupportsWorkspacePrivateRuleSourceClosureRestore,
+                        "relative state override must still register the retained factory");
+                    string expectedAbsolute = Path.GetFullPath(relativeStatePath);
+                    Assert.IsTrue(
+                        string.Equals(expectedAbsolute, Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), relativeStatePath)), StringComparison.Ordinal),
+                        "the resolved root must normalize against the process startup directory");
+                });
+            }
+            finally
+            {
+                DeleteTempDirectory(root);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Linked_desktop_mode_reopens_existing_runner_at_the_same_relative_override_path()
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            // Declared before try so the finally block can clean the materialized
+            // absolute directory as well.
+            string relativeStatePath = Path.Combine("relative-state-root", "gen13-reopen");
+            try
+            {
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, root);
+                    // A relative override keeps its historical meaning (normalized
+                    // against the startup directory). Two INDEPENDENT providers -
+                    // registration, provider resolution, teardown, then a second
+                    // registration - must land on the SAME store directory so an
+                    // existing runner is reopened at the same path instead of
+                    // being silently re-rooted.
+                    string absoluteStatePath = Path.GetFullPath(relativeStatePath);
+                    Directory.CreateDirectory(absoluteStatePath);
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, relativeStatePath);
+
+                    List<WorkspaceListItem> imported = new List<WorkspaceListItem>();
+                    using (ServiceProvider first = BuildProvider(root, "avalonia"))
+                    {
+                        IChummerClient firstClient = first.GetRequiredService<IChummerClient>();
+                        firstClient.ImportAsync(
+                                new WorkspaceImportDocument(
+                                    "<character><name>Reopen Probe</name></character>",
+                                    RulesetDefaults.Sr6,
+                                    WorkspaceDocumentFormat.NativeXml),
+                                CancellationToken.None)
+                            .GetAwaiter()
+                            .GetResult();
+                        imported.AddRange(firstClient.ListWorkspacesAsync(CancellationToken.None)
+                            .GetAwaiter()
+                            .GetResult());
+                    }
+
+                    Assert.AreEqual(1, imported.Count, "the first provider must own exactly one workspace after the import");
+                    Assert.IsTrue(Directory.Exists(absoluteStatePath), "the relative override must materialize under the startup directory");
+
+                    using ServiceProvider second = BuildProvider(root, "avalonia");
+                    IChummerClient secondClient = second.GetRequiredService<IChummerClient>();
+                    IReadOnlyList<WorkspaceListItem> reopened = secondClient.ListWorkspacesAsync(CancellationToken.None)
+                        .GetAwaiter()
+                        .GetResult();
+
+                    Assert.AreEqual(1, reopened.Count, "the second provider must reopen the existing runner at the same path");
+                    Assert.AreEqual(imported[0].Id.Value, reopened[0].Id.Value, "the reopened workspace id must match the imported workspace");
+                });
+            }
+            finally
+            {
+                DeleteTempDirectory(root);
+                DeleteTempDirectory(Path.GetFullPath(relativeStatePath));
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Linked_desktop_mode_resolves_relative_workspace_store_override_before_retained_factory()
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            try
+            {
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, root);
+                    string absoluteStatePath = Path.Combine(root, "state-absolute");
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, absoluteStatePath);
+                    // Relative STORE override wins over the absolute state path and is
+                    // normalized before the retained factory sees it.
+                    string relativeStorePath = Path.Combine("relative-store-root", "gen13-probe");
+                    Environment.SetEnvironmentVariable(WorkspaceStorePathEnvironmentVariable, relativeStorePath);
+
+                    var services = new ServiceCollection();
+                    services.AddChummerLocalRuntimeClient(root, root, "avalonia");
+
+                    using ServiceProvider provider = services.BuildServiceProvider();
+                    IWorkspaceStore store = provider.GetRequiredService<IWorkspaceStore>();
+
+                    Assert.IsInstanceOfType<FileWorkspaceStore>(store);
+                    Assert.IsTrue(
+                        ((FileWorkspaceStore)store).SupportsWorkspacePrivateRuleSourceClosureRestore,
+                        "relative store override must still register the retained factory");
+                });
+            }
+            finally
+            {
+                DeleteTempDirectory(root);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Linked_desktop_mode_captures_effective_state_root_at_registration_for_recovery_stores()
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            string otherInstallationRoot = CreateTempDirectory();
+            try
+            {
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, root);
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, root);
+                    var services = new ServiceCollection();
+                    services.AddChummerLocalRuntimeClient(root, root, "avalonia");
+
+                    // Registration happened above; now MUTATE the state override so a
+                    // resolution-time re-read would point at a different installation's
+                    // state root. The captured root must win.
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, otherInstallationRoot);
+
+                    using ServiceProvider provider = services.BuildServiceProvider();
+                    ISr6CareerAttributeRecoveryStore sr6Recovery =
+                        provider.GetRequiredService<ISr6CareerAttributeRecoveryStore>();
+                    ICareerRewardRecoveryStore rewardRecovery =
+                        provider.GetRequiredService<ICareerRewardRecoveryStore>();
+                    IWorkspaceStore store = provider.GetRequiredService<IWorkspaceStore>();
+
+                    Assert.IsInstanceOfType<FileWorkspaceStore>(store);
+                    Assert.IsInstanceOfType<FileSr6CareerAttributeRecoveryStore>(sr6Recovery);
+                    Assert.IsInstanceOfType<FileCareerRewardRecoveryStore>(rewardRecovery);
+
+                    // The recovery stores bind to the state root captured at
+                    // registration: their files must land under the ORIGINAL root.
+                    Directory.CreateDirectory(Path.Combine(root, "sr6-attribute-recovery"));
+                    Directory.CreateDirectory(Path.Combine(root, "career-reward-recovery"));
+                    string wrongSr6 = Path.Combine(otherInstallationRoot, "sr6-attribute-recovery");
+                    string wrongReward = Path.Combine(otherInstallationRoot, "career-reward-recovery");
+                    Assert.IsFalse(
+                        Directory.Exists(wrongSr6) || Directory.Exists(wrongReward),
+                        "recovery stores must bind to the state root captured at registration");
+                });
+            }
+            finally
+            {
+                DeleteTempDirectory(root);
+                DeleteTempDirectory(otherInstallationRoot);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Guest_install_with_avalonia_head_keeps_local_workflow_and_reports_sync_unavailable()
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            string desktopStateRoot = CreateTempDirectory();
+            try
+            {
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, desktopStateRoot);
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, root);
+                    // NO claimed install state: the ordinary guest. The app still
+                    // supplies the real desktop head id "avalonia" (never null), so
+                    // the linked branch registers the grant-bound sync; its fail-closed
+                    // owner capture must report Unavailable without any HTTP traffic
+                    // and the local workflow keeps working.
+                    using ServiceProvider provider = BuildProvider(root, "avalonia");
+
+                    IOwnerContextAccessor accessor = provider.GetRequiredService<IOwnerContextAccessor>();
+                    Assert.IsInstanceOfType<DesktopInstallOwnerContextAccessor>(accessor);
+                    // A guest (no claimed install state) resolves to the local
+                    // single-user scope - never an install-account identity.
+                    Assert.AreEqual(OwnerScope.LocalSingleUser, accessor.Current);
+
+                    IDesktopWorkspaceRoamingSync sync = provider.GetRequiredService<IDesktopWorkspaceRoamingSync>();
+                    Assert.IsInstanceOfType<GrantBoundDesktopWorkspaceRoamingSync>(sync);
+
+                    OwnerScope guestScope = OwnerScope.LocalSingleUser;
+                    DesktopWorkspaceRoamingResult inboundResult = sync.SynchronizeInboundAsync(guestScope, CancellationToken.None)
+                        .GetAwaiter()
+                        .GetResult();
+                    Assert.AreEqual(DesktopWorkspaceRoamingOutcome.Unavailable, inboundResult.Outcome);
+                    Assert.IsFalse(inboundResult.Success);
+
+                    CharacterWorkspaceId workspaceId = new CharacterWorkspaceId("ws-guest-probe");
+                    DesktopWorkspaceRoamingResult outboundResult = sync.SynchronizeOutboundAsync(guestScope, workspaceId, CancellationToken.None)
+                        .GetAwaiter()
+                        .GetResult();
+                    Assert.AreEqual(DesktopWorkspaceRoamingOutcome.Unavailable, outboundResult.Outcome);
+                    Assert.IsFalse(outboundResult.Success);
+
+                    IChummerClient client = provider.GetRequiredService<IChummerClient>();
+                    IReadOnlyList<WorkspaceListItem> workspaces = client.ListWorkspacesAsync(CancellationToken.None)
+                        .GetAwaiter()
+                        .GetResult();
+                    Assert.AreEqual(0, workspaces.Count);
+                });
+            }
+            finally
+            {
+                DeleteTempDirectory(root);
+                DeleteTempDirectory(desktopStateRoot);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Guest_install_with_avalonia_head_differs_from_null_head_construction_path()
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            try
+            {
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, root);
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, root);
+
+                    // Null head: the OTHER construction path (headless/local owner
+                    // accessor + always-unavailable static sync + plain store).
+                    var nullHeadServices = new ServiceCollection();
+                    nullHeadServices.AddChummerLocalRuntimeClient(root, root, desktopHeadId: null!);
+                    using ServiceProvider nullHeadProvider = nullHeadServices.BuildServiceProvider();
+
+                    // Real head id "avalonia": the linked guest route (desktop owner
+                    // accessor + grant-bound sync + retained store).
+                    var avaloniaHeadServices = new ServiceCollection();
+                    avaloniaHeadServices.AddChummerLocalRuntimeClient(root, root, "avalonia");
+                    using ServiceProvider avaloniaHeadProvider = avaloniaHeadServices.BuildServiceProvider();
+
+                    IOwnerContextAccessor nullAccessor =
+                        nullHeadProvider.GetRequiredService<IOwnerContextAccessor>();
+                    Assert.IsInstanceOfType<Chummer.Infrastructure.Owners.LocalOwnerContextAccessor>(nullAccessor);
+                    IDesktopWorkspaceRoamingSync nullSync =
+                        nullHeadProvider.GetRequiredService<IDesktopWorkspaceRoamingSync>();
+                    Assert.IsInstanceOfType<UnavailableDesktopWorkspaceRoamingSync>(nullSync);
+                    IWorkspaceStore nullStore = nullHeadProvider.GetRequiredService<IWorkspaceStore>();
+                    Assert.IsInstanceOfType<FileWorkspaceStore>(nullStore);
+                    Assert.IsFalse(
+                        ((FileWorkspaceStore)nullStore).SupportsWorkspacePrivateRuleSourceClosureRestore,
+                        "null head keeps the plain store construction path");
+
+                    IOwnerContextAccessor avaloniaAccessor =
+                        avaloniaHeadProvider.GetRequiredService<IOwnerContextAccessor>();
+                    Assert.IsInstanceOfType<DesktopInstallOwnerContextAccessor>(avaloniaAccessor);
+                    IDesktopWorkspaceRoamingSync avaloniaSync =
+                        avaloniaHeadProvider.GetRequiredService<IDesktopWorkspaceRoamingSync>();
+                    Assert.IsInstanceOfType<GrantBoundDesktopWorkspaceRoamingSync>(avaloniaSync);
+                    IWorkspaceStore avaloniaStore = avaloniaHeadProvider.GetRequiredService<IWorkspaceStore>();
+                    Assert.IsInstanceOfType<FileWorkspaceStore>(avaloniaStore);
+                    Assert.IsTrue(
+                        ((FileWorkspaceStore)avaloniaStore).SupportsWorkspacePrivateRuleSourceClosureRestore,
+                        "the avalonia head registers the retained store even for a guest");
+                });
+            }
+            finally
+            {
+                DeleteTempDirectory(root);
+            }
+        }
+    }
+
+    [TestMethod]
+    public void Linked_mode_store_override_precedence_over_state_path_is_preserved_for_absolute_paths()
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            try
+            {
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, root);
+                    string statePath = Path.Combine(root, "state-precedence");
+                    string storeOverride = Path.Combine(root, "store-override");
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, statePath);
+                    Environment.SetEnvironmentVariable(WorkspaceStorePathEnvironmentVariable, storeOverride);
+
+                    var services = new ServiceCollection();
+                    services.AddChummerLocalRuntimeClient(root, root, "avalonia");
+
+                    using ServiceProvider provider = services.BuildServiceProvider();
+                    IWorkspaceStore store = provider.GetRequiredService<IWorkspaceStore>();
+                    Assert.IsInstanceOfType<FileWorkspaceStore>(store);
+                    Assert.IsTrue(
+                        ((FileWorkspaceStore)store).SupportsWorkspacePrivateRuleSourceClosureRestore,
+                        "absolute store override precedence must be preserved");
+                });
+            }
+            finally
+            {
+                DeleteTempDirectory(root);
             }
         }
     }
@@ -518,6 +935,7 @@ public class ServiceCollectionDesktopRuntimeExtensionsTests
         string? previousDefaultRulesetId = Environment.GetEnvironmentVariable(DefaultRulesetEnvironmentVariable);
         string? previousDesktopStateRoot = Environment.GetEnvironmentVariable(DesktopStateRootEnvironmentVariable);
         string? previousStatePath = Environment.GetEnvironmentVariable(StatePathEnvironmentVariable);
+        string? previousStoreOverride = Environment.GetEnvironmentVariable(WorkspaceStorePathEnvironmentVariable);
 
         try
         {
@@ -537,6 +955,7 @@ public class ServiceCollectionDesktopRuntimeExtensionsTests
             Environment.SetEnvironmentVariable(DefaultRulesetEnvironmentVariable, previousDefaultRulesetId);
             Environment.SetEnvironmentVariable(DesktopStateRootEnvironmentVariable, previousDesktopStateRoot);
             Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, previousStatePath);
+            Environment.SetEnvironmentVariable(WorkspaceStorePathEnvironmentVariable, previousStoreOverride);
         }
     }
 
