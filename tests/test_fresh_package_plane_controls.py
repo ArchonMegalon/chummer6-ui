@@ -538,24 +538,24 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "84597f66398eadb855d334f40d0f31fd05c01823",
-            "commit": "777facdda6708f49e4235b6a5d807d8f28ad3720",
+            "blob": "a80f06aefdac94e8e6bb7bc0a819f0424e12d179",
+            "commit": "7aa2aa94e9ac5c5517d3ebc6d034805e8bb92c67",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "2cc91324f60f09f587a6c934ce165ccb8ef95dd648cc9582837ffd3703695762",
-            "rawSizeBytes": 75088,
-            "semanticCanonicalSha256": "2cc91324f60f09f587a6c934ce165ccb8ef95dd648cc9582837ffd3703695762",
-            "semanticCanonicalSizeBytes": 75088,
-            "tree": "b326b12fa4590c9dff28d825051b1db756a0c036",
+            "rawSha256": "7ae7bf64ec737fee40c5f5197651b883b37f0719dc2e1130adaa2b20f2b8af42",
+            "rawSizeBytes": 76827,
+            "semanticCanonicalSha256": "7ae7bf64ec737fee40c5f5197651b883b37f0719dc2e1130adaa2b20f2b8af42",
+            "semanticCanonicalSizeBytes": 76827,
+            "tree": "01e6490e52640d6b36028151897bf14eb12ac3b3",
         },
         "producerLock": {
             "absentAtCommit": True,
             "path": "config/ui-owner-package-plane.lock.json",
         },
     }
-    assert len(package_plane.encoded_json(next_lock)) == 75088
+    assert len(package_plane.encoded_json(next_lock)) == 76827
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "2cc91324f60f09f587a6c934ce165ccb8ef95dd648cc9582837ffd3703695762"
+        "7ae7bf64ec737fee40c5f5197651b883b37f0719dc2e1130adaa2b20f2b8af42"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -2413,6 +2413,40 @@ def test_checked_in_locks_are_exact_retained_bytes_or_current_sealed_authority()
         package_plane.verify_source_files(REPO_ROOT, lock["consumer"]["sourceFiles"])
 
 
+def test_ui609_visibility_and_amend_sources_have_exact_membership() -> None:
+    preseal = package_plane.load_split_preseal_verifier()
+    sources = {
+        "Chummer.Avalonia/DesktopAnarchyWindow.cs",
+        "Chummer.Avalonia/DesktopBlackLedgerWindow.cs",
+        "Chummer.Avalonia/DesktopDialogWindow.axaml.cs",
+        "Chummer.Avalonia/DesktopGhostwireWindow.cs",
+        "Chummer.Avalonia/DesktopHomeWindow.cs",
+        "Chummer.Avalonia/DesktopHorizonWorkbenchLauncher.cs",
+        "Chummer.Avalonia/DesktopHorizonsWindow.cs",
+        "Chummer.Avalonia/DesktopMouseFirstJourneyRunner.cs",
+        "Chummer.Avalonia/DesktopRunControlWindow.cs",
+        "Chummer.Avalonia/DesktopRunsiteWindow.cs",
+        "Chummer.Avalonia/DesktopTablePulseWindow.cs",
+        "Chummer.CreationWizard.Presentation.Tests/Sr6BuildMethodSelectionTests.cs",
+        "Chummer.Desktop.Runtime/DesktopInstallLinkingRuntime.cs",
+        "Chummer.Desktop.Runtime/DesktopMouseFirstJourneyRuntime.cs",
+        "Chummer.Presentation/Overview/DesktopDialogFactory.cs",
+        "Chummer.Presentation/Overview/DesktopPreferenceState.cs",
+        "Chummer.Presentation/Overview/OverviewCommandPolicy.cs",
+        "Chummer.Tests/DesktopPreferenceRuntimeTests.cs",
+        "Chummer.Tests/Presentation/DesktopDialogFactoryTests.cs",
+        "Chummer.Tests/Presentation/DesktopHorizonsWindowTests.cs",
+        "Chummer.Tests/Presentation/DesktopMouseFirstJourneyRuntimeTests.cs",
+        "Chummer.Tests/Presentation/OverviewCommandPolicyTests.cs",
+    }
+    oracle = package_plane.fixed_next_authority_oracle_lock(REPO_ROOT)
+    assert sources <= set(oracle["consumer"]["sourceFiles"])
+    assert sources <= package_plane.EXPECTED_CONSUMER_SOURCE_FILES
+    assert sources <= preseal.ALLOWED_RECIPE_PATHS
+    for source in sources:
+        assert oracle["consumer"]["sourceFiles"][source] == package_plane.source_digest(REPO_ROOT / source)
+
+
 def test_linked_character_preview_and_owner_tests_are_exact_consumer_members() -> None:
     sources = {
         "Chummer.Presentation/Overview/WorkspaceLinkedCharacterMutationPreview.cs",
@@ -2431,7 +2465,7 @@ def test_linked_character_preview_and_owner_tests_are_exact_consumer_members() -
         "Chummer.Desktop.Runtime.Tests/GrantBoundRoamingSyncLedgerTests.cs",
     }
     assert desktop_export_and_roaming <= oracle_members
-    assert len(oracle_members) == 197
+    assert len(oracle_members) == 211
     assert "config/ui-owner-package-plane.lock.json" not in oracle_members
     assert package_plane.EXPECTED_CONSUMER_SOURCE_FILES == oracle_members | {"config/ui-owner-package-plane.lock.json"}
     for source in sources:

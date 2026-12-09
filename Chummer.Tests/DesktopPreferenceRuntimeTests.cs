@@ -12,6 +12,42 @@ namespace Chummer.Tests;
 public sealed class DesktopPreferenceRuntimeTests
 {
     [TestMethod]
+    public void Online_surfaces_default_off_and_roundtrip_without_losing_ai_or_settings_preferences()
+    {
+        using TestStateRootScope scope = new();
+        string path = scope.GetPreferenceStatePath("avalonia");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        // Existing installations predate the optional online-surface property.
+        File.WriteAllText(path, "{\"disableAiFeatures\":true,\"characterSettingsCatalogJson\":\"retained-catalog\"}");
+        Assert.IsTrue(DesktopPreferenceRuntime.TryLoadState("avalonia", out var old));
+        Assert.IsFalse(old.ShowOnlineCampaignRunSurfaces);
+        foreach (bool enabled in new[] { true, false })
+        {
+            DesktopPreferenceRuntime.SaveState("avalonia", old with { ShowOnlineCampaignRunSurfaces = enabled });
+            Assert.IsTrue(DesktopPreferenceRuntime.TryLoadState("avalonia", out var reopened));
+            Assert.AreEqual(enabled, reopened.ShowOnlineCampaignRunSurfaces);
+            Assert.IsTrue(reopened.DisableAiFeatures);
+            Assert.AreEqual(old.CharacterSettingsCatalogJson, reopened.CharacterSettingsCatalogJson);
+            Assert.AreEqual(enabled, DesktopInstallLinkingRuntime.IsRelativePortalVisible("/account/runsites/open", reopened));
+        }
+        Assert.IsFalse(DesktopInstallLinkingRuntime.TryOpenRelativePortal("/ledger"), "Disabled routes must stop before shell dispatch.");
+    }
+
+    [TestMethod]
+    [DataRow("/ledger")]
+    [DataRow("/ledger/map#ledger-map")]
+    [DataRow("/account/ledger?tab=validation")]
+    [DataRow("/account/runsites/open")]
+    [DataRow("/account/work/../runsites/open")]
+    public void Portal_caller_observes_online_preference(string route)
+    {
+        Assert.IsFalse(DesktopInstallLinkingRuntime.IsRelativePortalVisible(route, DesktopPreferenceState.Default));
+        Assert.IsTrue(DesktopInstallLinkingRuntime.IsRelativePortalVisible(route,
+            DesktopPreferenceState.Default with { ShowOnlineCampaignRunSurfaces = true }));
+        Assert.IsTrue(DesktopInstallLinkingRuntime.IsRelativePortalVisible("/account/support", DesktopPreferenceState.Default));
+    }
+
+    [TestMethod]
     public void LoadOrCreateState_creates_default_preferences_when_missing()
     {
         using TestStateRootScope scope = new();

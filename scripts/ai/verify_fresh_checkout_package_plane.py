@@ -48,15 +48,15 @@ SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
 )
 SEALED_NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "84597f66398eadb855d334f40d0f31fd05c01823",
-        "commit": "777facdda6708f49e4235b6a5d807d8f28ad3720",
+        "blob": "a80f06aefdac94e8e6bb7bc0a819f0424e12d179",
+        "commit": "7aa2aa94e9ac5c5517d3ebc6d034805e8bb92c67",
         "path": "config/package-plane.lock.json",
         "fixturePath": SEALED_NEXT_AUTHORITY_ORACLE_PATH,
-        "rawSha256": "2cc91324f60f09f587a6c934ce165ccb8ef95dd648cc9582837ffd3703695762",
-        "rawSizeBytes": 75088,
-        "semanticCanonicalSha256": "2cc91324f60f09f587a6c934ce165ccb8ef95dd648cc9582837ffd3703695762",
-        "semanticCanonicalSizeBytes": 75088,
-        "tree": "b326b12fa4590c9dff28d825051b1db756a0c036"
+        "rawSha256": "7ae7bf64ec737fee40c5f5197651b883b37f0719dc2e1130adaa2b20f2b8af42",
+        "rawSizeBytes": 76827,
+        "semanticCanonicalSha256": "7ae7bf64ec737fee40c5f5197651b883b37f0719dc2e1130adaa2b20f2b8af42",
+        "semanticCanonicalSizeBytes": 76827,
+        "tree": "01e6490e52640d6b36028151897bf14eb12ac3b3"
     },
     "producerLock": {
         "absentAtCommit": True,
@@ -516,6 +516,22 @@ OWNER_CONTEXT_SOURCE_FILES = frozenset(
 )
 EXPECTED_CONSUMER_SOURCE_FILES = frozenset(
     {
+        # UI #609: exact online visibility and settings integration sources.
+        "Chummer.Avalonia/DesktopAnarchyWindow.cs",
+        "Chummer.Avalonia/DesktopBlackLedgerWindow.cs",
+        "Chummer.Avalonia/DesktopDialogWindow.axaml.cs",
+        "Chummer.Avalonia/DesktopGhostwireWindow.cs",
+        "Chummer.Avalonia/DesktopHomeWindow.cs",
+        "Chummer.Avalonia/DesktopHorizonWorkbenchLauncher.cs",
+        "Chummer.Avalonia/DesktopHorizonsWindow.cs",
+        "Chummer.Avalonia/DesktopRunControlWindow.cs",
+        "Chummer.Avalonia/DesktopRunsiteWindow.cs",
+        "Chummer.Avalonia/DesktopTablePulseWindow.cs",
+        "Chummer.Presentation/Overview/DesktopPreferenceState.cs",
+        "Chummer.Presentation/Overview/OverviewCommandPolicy.cs",
+        "Chummer.Tests/Presentation/DesktopHorizonsWindowTests.cs",
+        "Chummer.Tests/Presentation/OverviewCommandPolicyTests.cs",
+
         "Chummer.Avalonia/CharacterOverviewViewModelAdapter.cs",
         "Chummer.Avalonia/DesktopCharacterFileReader.cs",
         "Chummer.Tests/Presentation/CharacterOverviewViewModelAdapterTests.cs",

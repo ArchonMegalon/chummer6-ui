@@ -1083,7 +1083,8 @@ public partial class DesktopDialogWindow : Window
 
         foreach (DesktopHorizonWorkbenchEntry entry in DesktopHorizonWorkbenchCatalog.ListEntries()
                      .Where(static item => !string.Equals(item.Id, "karma_forge", StringComparison.Ordinal))
-                     .Where(item => !OverviewCommandPolicy.IsBlockedByAiFeaturePreferenceForHorizon(item.Id, preferences)))
+                     .Where(item => !OverviewCommandPolicy.IsBlockedByAiFeaturePreferenceForHorizon(item.Id, preferences)
+                         && !OverviewCommandPolicy.IsHiddenByOnlineCampaignRunPreferenceForHorizon(item.Id, preferences)))
         {
             content.Children.Add(CreateHorizonWorkbenchRow(entry));
         }
