@@ -33,7 +33,8 @@ public sealed record CharacterCreationLifestyleConfirmRequested(
     string PreviewDigest);
 
 public sealed record CharacterCreationFoundationOptionClickRequested(
-    CharacterCreationWizardDesktopOption Option);
+    CharacterCreationWizardDesktopOption Option,
+    IReadOnlyDictionary<string, string>? FollowUpValues = null);
 
 public sealed record CharacterCreationFoundationPreviewApplied(
     string Outcome,
@@ -93,6 +94,13 @@ public partial class CharacterCreationWizardControl : UserControl
     private string? _boundContactsSnapshotDigest;
     private string? _contactMutationStatus;
     private CharacterCreationFoundationPreparedPreview? _foundationPreview;
+    // T1146 gen19 item 2: the prepared nationality's follow-up prompts plus the
+    // per-card draft/reader maps that let the foundation branch render and
+    // harvest the creation-foundation-input-* controls (mirrors the journey
+    // follow-up pattern).
+    private (string ModuleId, string? VersionId, IReadOnlyList<LifeModuleFollowUpPromptDto> Prompts)? _foundationPreparedNationality;
+    private readonly Dictionary<(string OptionId, string? VersionId), Dictionary<string, string>> _foundationFollowUpDrafts = new();
+    private readonly Dictionary<(string OptionId, string? VersionId), Dictionary<string, Func<string?>>> _foundationFollowUpReaders = new();
     private CharacterCreationResourcesPreparedPreview? _resourcesPreview;
     private string? _resourcesMutationStatus;
     private string? _qualitiesMutationStatus;
@@ -1297,6 +1305,22 @@ public partial class CharacterCreationWizardControl : UserControl
     {
         ArgumentNullException.ThrowIfNull(result);
         _foundationPreview = result.PreparedPreview;
+        // T1146 gen19 item 2: capture the prepared nationality's follow-up
+        // prompts (they are present even when the prepare blocked on
+        // life-module-follow-up-required) so the foundation branch can render
+        // the creation-foundation-input-* controls.
+        _foundationPreparedNationality = result.PreparedPreview?.Nationality is { } preparedNationality
+            ? (preparedNationality.ModuleId,
+                result.PreparedPreview.NationalityVersion?.VersionId,
+                // T1146: Core planes may carry the follow-up prompts on the
+                // version (presenter-test production truth) or the module;
+                // merge both exactly like the session option projection
+                // (module.FollowUps.Concat(version.FollowUps), DistinctBy
+                // PromptId) so the required inputs always render.
+                preparedNationality.FollowUps
+                    .Concat(result.PreparedPreview.NationalityVersion?.FollowUps ?? [])
+                    .DistinctBy(prompt => prompt.PromptId).ToArray())
+            : null;
         _foundationStatus = BuildFoundationResultStatus(result.Outcome, result.Blockers);
         RenderLegalOptions(_state?.LegalOptions ?? []);
     }
@@ -1527,7 +1551,19 @@ public partial class CharacterCreationWizardControl : UserControl
             JourneyOptionButton_OnClick(sender, e);
             return;
         }
-        FoundationOptionClickRequested?.Invoke(this, new CharacterCreationFoundationOptionClickRequested(option));
+        Dictionary<string, string>? followUpValues = null;
+        if (_foundationPreparedNationality is { } preparedNationality
+            && string.Equals(option.OptionId, preparedNationality.ModuleId, StringComparison.Ordinal))
+        {
+            var draftsKey = (option.OptionId, option.VersionId);
+            if (_foundationFollowUpReaders.TryGetValue(draftsKey, out var readers))
+            {
+                followUpValues = readers.Select(pair => (pair.Key, Value: pair.Value()))
+                    .Where(pair => !string.IsNullOrWhiteSpace(pair.Value))
+                    .ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.Ordinal);
+            }
+        }
+        FoundationOptionClickRequested?.Invoke(this, new CharacterCreationFoundationOptionClickRequested(option, followUpValues));
     }
 
     private void ResourcesConfirmButton_OnClick(object? sender, RoutedEventArgs e)
@@ -1718,7 +1754,9 @@ public partial class CharacterCreationWizardControl : UserControl
     private void RenderLegalOptions(IReadOnlyList<CharacterCreationWizardDesktopOption> options)
     {
         HarvestJourneyFollowUpDrafts();
+        HarvestFoundationFollowUpDrafts();
         _journeyFollowUpReaders.Clear();
+        _foundationFollowUpReaders.Clear();
         _journeyPreviewPanel = null;
         LegalOptionList.Children.Clear();
         LegalOptionList.IsVisible = _state?.ContactsStep is null;
@@ -1944,8 +1982,74 @@ public partial class CharacterCreationWizardControl : UserControl
             }
             else
             {
-                optionButton.Click += FoundationOptionButton_OnClick;
-                card.Child = optionButton;
+                // T1146 gen19 item 2: when this card is the prepared
+                // nationality and the prepare carried follow-up prompts,
+                // render them (creation-foundation-input-*) under the card,
+                // harvest the readers at click, and carry the values in the
+                // click record so Core's ValidateFollowUps passes and the
+                // preview becomes confirmable. Mirrors the journey follow-up
+                // pattern.
+                bool isPreparedNationality = _foundationPreparedNationality is { } prep
+                    && string.Equals(option.OptionId, prep.ModuleId, StringComparison.Ordinal)
+                    && string.Equals(option.VersionId, prep.VersionId, StringComparison.Ordinal);
+                if (isPreparedNationality && _foundationPreparedNationality!.Value.Prompts.Count > 0)
+                {
+                    var body = new StackPanel { Spacing = 4 };
+                    var readers = new Dictionary<string, Func<string?>>(StringComparer.Ordinal);
+                    var draftsKey = (option.OptionId, option.VersionId);
+                    _foundationFollowUpDrafts.TryGetValue(draftsKey, out Dictionary<string, string>? drafts);
+                    foreach (LifeModuleFollowUpPromptDto prompt in _foundationPreparedNationality!.Value.Prompts)
+                    {
+                        body.Children.Add(Caption(prompt.Label + (prompt.IsRequired ? " (required)" : "")));
+                        if (prompt.Options.Count > 0)
+                        {
+                            var choice = new ComboBox
+                            {
+                                ItemsSource = prompt.Options.Where(o => o.IsEnabled).Select(o => new ComboBoxItem
+                                { Content = o.Label, Tag = o.SourceValue }).ToArray(),
+                                HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Stretch
+                            };
+                            DesktopShellTheme.ApplyShellComboBoxTheme(choice);
+                            AutomationProperties.SetAutomationId(choice, $"creation-foundation-input-{prompt.PromptId}");
+                            if (drafts is not null && drafts.TryGetValue(prompt.PromptId, out string? draftChoice))
+                            {
+                                choice.SelectedItem = ((IEnumerable<ComboBoxItem>)choice.ItemsSource!)
+                                    .FirstOrDefault(item => string.Equals(item.Tag as string, draftChoice, StringComparison.Ordinal));
+                            }
+                            readers[prompt.PromptId] = () => (choice.SelectedItem as ComboBoxItem)?.Tag as string;
+                            body.Children.Add(choice);
+                        }
+                        else
+                        {
+                            var input = new TextBox { Watermark = prompt.Label };
+                            AutomationProperties.SetAutomationId(input, $"creation-foundation-input-{prompt.PromptId}");
+                            if (drafts is not null && drafts.TryGetValue(prompt.PromptId, out string? draftText))
+                                input.Text = draftText;
+                            readers[prompt.PromptId] = () => input.Text;
+                            DesktopShellTheme.ApplyShellTextInputTheme(input);
+                            body.Children.Add(input);
+                        }
+                    }
+                    // The readers survive the render so the click handler can
+                    // harvest typing before the inputs are rebuilt.
+                    _foundationFollowUpReaders[draftsKey] = readers;
+                    optionButton.IsEnabled = option.IsEnabled && !_foundationMutationBusy;
+                    optionButton.Click += (_, _) =>
+                    {
+                        if (_foundationMutationBusy || !option.IsEnabled) return;
+                        var values = readers.Select(pair => (pair.Key, Value: pair.Value()))
+                            .Where(pair => !string.IsNullOrWhiteSpace(pair.Value))
+                            .ToDictionary(pair => pair.Key, pair => pair.Value!, StringComparer.Ordinal);
+                        FoundationOptionClickRequested?.Invoke(this, new CharacterCreationFoundationOptionClickRequested(option, values));
+                    };
+                    body.Children.Add(optionButton);
+                    card.Child = body;
+                }
+                else
+                {
+                    optionButton.Click += FoundationOptionButton_OnClick;
+                    card.Child = optionButton;
+                }
             }
             LegalOptionList.Children.Add(card);
         }
@@ -2034,6 +2138,23 @@ public partial class CharacterCreationWizardControl : UserControl
     /// before every re-render of the legal-option cards while a journey step
     /// is active so typing survives busy/status re-renders.
     /// </summary>
+    // T1146 gen19 item 2: foundation-side twin of the journey draft harvest
+    // (the foundation follow-up inputs are rebuilt on every re-render, so the
+    // chosen values must be captured before the rebuild).
+    private void HarvestFoundationFollowUpDrafts()
+    {
+        foreach (var (key, readers) in _foundationFollowUpReaders)
+        {
+            Dictionary<string, string> captured = new(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, Func<string?>> pair in readers)
+            {
+                if (pair.Value() is { } value)
+                    captured[pair.Key] = value;
+            }
+            _foundationFollowUpDrafts[key] = captured;
+        }
+    }
+
     private void HarvestJourneyFollowUpDrafts()
     {
         foreach (var (key, readers) in _journeyFollowUpReaders)

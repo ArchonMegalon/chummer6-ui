@@ -120,6 +120,64 @@ public sealed class DesktopMouseFirstJourneyStarterAttributeBindingTests
         Assert.AreEqual(-1, result.Sum);
     }
 
+    [TestMethod]
+    [DataRow("ok")]
+    [DataRow("attributes-present")]
+    [DataRow("wrong-buildmethod")]
+    [DataRow("created-true")]
+    [DataRow("missing-created")]
+    [DataRow("missing-bootstrap")]
+    [DataRow("bootstrap-empty-stage")]
+    [DataRow("missing-buildmethod")]
+    public void Life_module_foundation_absence_is_classified_honestly(string shape)
+    {
+        XElement root = new XElement("character",
+            new XElement("gameedition", "SR5"),
+            new XElement("buildmethod", "LifeModule"),
+            new XElement("created", "False"),
+            new XElement("creationbootstrap",
+                new XElement("schema", "chummer.character_creation_bootstrap_marker.v1"),
+                new XElement("stage", "awaiting-foundation-selection")));
+        if (shape == "attributes-present") root.Add(new XElement("attributes"));
+        if (shape == "wrong-buildmethod") root.Element("buildmethod")!.Value = "Priority";
+        if (shape == "created-true") root.Element("created")!.Value = "True";
+        if (shape == "missing-created") root.Element("created")!.Remove();
+        if (shape == "missing-bootstrap") root.Element("creationbootstrap")!.Remove();
+        if (shape == "bootstrap-empty-stage") root.Element("creationbootstrap")!.Element("stage")!.Value = "";
+        if (shape == "missing-buildmethod") root.Element("buildmethod")!.Remove();
+        var result = DesktopMouseFirstJourneyRunner.ClassifyLifeModuleFoundationAbsence(root);
+        if (shape == "ok")
+        {
+            Assert.IsTrue(result.LegitimateAbsence, result.Diagnostics);
+            Assert.IsFalse(result.IsValid);
+            Assert.AreEqual(-1, result.Sum);
+            StringAssert.Contains(result.Diagnostics, "life-module foundation draft");
+        }
+        else
+        {
+            Assert.IsFalse(result.LegitimateAbsence, result.Diagnostics);
+            Assert.IsFalse(result.IsValid, "every degenerate shape stays invalid");
+        }
+    }
+
+    [TestMethod]
+    public void Priority_shape_still_requires_full_attribute_set_despite_foundation_classifier()
+    {
+        // A Priority document with a partial attribute set must NOT be
+        // reclassified as a Life-Module foundation absence: the classifier
+        // only fires on the zero-attributes LifeModule shape; anything else
+        // falls through to the strict parse.
+        XElement root = CharacterRoot("5", AllEight(3));
+        root.Element("attributes")!.Elements("attribute").Last().Remove();
+        root.Add(new XElement("buildmethod", "LifeModule"),
+                 new XElement("created", "False"),
+                 new XElement("creationbootstrap", new XElement("stage", "awaiting-foundation-selection")));
+        var absence = DesktopMouseFirstJourneyRunner.ClassifyLifeModuleFoundationAbsence(root);
+        Assert.IsFalse(absence.LegitimateAbsence, absence.Diagnostics);
+        var strict = DesktopMouseFirstJourneyRunner.SumNaturalAttributes(root);
+        Assert.IsFalse(strict.IsValid, strict.Diagnostics);
+    }
+
     private const string CharacterTemplate =
         "<character><gameedition>{edition}</gameedition><attributes>{rows}</attributes></character>";
 
