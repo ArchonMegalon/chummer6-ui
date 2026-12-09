@@ -889,8 +889,16 @@ public sealed class Sr6CreationWizardWindowTests
             Assert.AreEqual(3, ReadDraft().Skills!.Allocations.Single(r => r.SkillId == "Conjuring").Rating,
                 "the unavailable skill keeps exactly the legacy rating");
 
+            var picker = window.GetVisualDescendants().OfType<ComboBox>().Single(c =>
+                global::Avalonia.Automation.AutomationProperties.GetAutomationId(c) == "sr6-skill-Conjuring-rating-picker");
+            picker.SelectedIndex = 1;
+            Assert.AreEqual(3m, conjuring.Value, "positive edits to an unavailable skill are rejected");
+            Assert.AreEqual(3, picker.SelectedIndex, "the picker must read back the accepted numeric value");
+            Assert.AreEqual(3, ReadDraft().Skills!.Allocations.Single(r => r.SkillId == "Conjuring").Rating);
+
             // Clearing to zero is the permitted direction and lands in the draft.
-            conjuring.Value = 0;
+            picker.SelectedIndex = 0;
+            Assert.AreEqual(0m, conjuring.Value);
             Assert.IsFalse(ReadDraft().Skills!.Allocations.Any(r => r.SkillId == "Conjuring"),
                 "clearing the legacy row drops it from the draft (the permitted direction)");
         });

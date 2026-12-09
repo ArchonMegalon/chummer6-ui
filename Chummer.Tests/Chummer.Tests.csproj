@@ -18,6 +18,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFrameworks Condition="'$(RunDesktopUpdateTestsOnly)' == 'true'">net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(RunAllocationUiTestsOnly)' == 'true' or '$(RunDesktopAuditTestsOnly)' == 'true'">net10.0</TargetFrameworks>
     <IncludeWindowsTargetFramework Condition="'$(IncludeWindowsTargetFramework)' == ''">false</IncludeWindowsTargetFramework>
     <TargetFrameworks Condition="'$(IncludeWindowsTargetFramework)' == 'true' and '$(TargetFrameworks)' == ''">net10.0;net10.0-windows</TargetFrameworks>
     <TargetFrameworks Condition="'$(OS)' == 'Windows_NT' and '$(TargetFrameworks)' == ''">net10.0;net10.0-windows</TargetFrameworks>
@@ -30,6 +31,8 @@
 	    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
 	    <RunDesktopUpdateTestsOnly Condition="'$(RunDesktopUpdateTestsOnly)' == ''">false</RunDesktopUpdateTestsOnly>
 	    <RunCharacterOverviewPresenterTestsOnly Condition="'$(RunCharacterOverviewPresenterTestsOnly)' == ''">false</RunCharacterOverviewPresenterTestsOnly>
+	    <FocusedTestCompileFiles Condition="'$(RunAllocationUiTestsOnly)' == 'true'">Presentation/CharacterCreationAttributesAllocationAvaloniaTests.cs|Presentation/CharacterCreationSkillsAllocationAvaloniaTests.cs|../Chummer.CreationWizard.Presentation.Tests/CharacterCreationAttributesInteractionPresenterTests.cs|../Chummer.CreationWizard.Presentation.Tests/CharacterCreationSkillsInteractionPresenterTests.cs|Presentation/CharacterCreationAiFinishGateAvaloniaTests.cs|Presentation/Sr6CreationWizardWindowTests.cs</FocusedTestCompileFiles>
+	    <FocusedTestCompileFiles Condition="'$(RunDesktopAuditTestsOnly)' == 'true'">Presentation/CharacterCreationAttributesAllocationAvaloniaTests.cs|Presentation/CharacterCreationSkillsAllocationAvaloniaTests.cs|../Chummer.CreationWizard.Presentation.Tests/CharacterCreationAttributesInteractionPresenterTests.cs|../Chummer.CreationWizard.Presentation.Tests/CharacterCreationSkillsInteractionPresenterTests.cs|Presentation/CharacterCreationAiFinishGateAvaloniaTests.cs|Presentation/Sr6CreationWizardWindowTests.cs|Presentation/Win012Gen3ClassicTabsTests.cs|Presentation/DesktopMouseFirstJourneyRuntimeTests.cs|ServiceCollectionDesktopRuntimeExtensionsTests.cs|InProcessChummerClientRulesetPluginTests.cs|WorkspaceTransferHttpRetryTests.cs|GrantBoundDesktopWorkspaceRoamingSyncTests.cs</FocusedTestCompileFiles>
 	    <FocusedTestCompileFiles Condition="'$(FocusedTestCompileFiles)' == '' and '$(RunCharacterOverviewPresenterTestsOnly)' == 'true'">Presentation\CharacterOverviewPresenterTests.cs</FocusedTestCompileFiles>
 	    <ResolvedFocusedTestCompileFiles Condition="'$(FocusedTestCompileFiles)' != ''">$([System.String]::Copy('$(FocusedTestCompileFiles)').Replace('|', ';'))</ResolvedFocusedTestCompileFiles>
 	    <FocusedTestSupportFiles Condition="'$(FocusedTestSupportFiles)' == ''"></FocusedTestSupportFiles>

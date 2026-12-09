@@ -9,6 +9,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
 using Chummer.Avalonia.Creation;
 using Chummer.Presentation.Overview;
 using Chummer.Tests.Presentation;
@@ -133,12 +134,12 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
             // slider and +/- steppers, i.e. Tab cannot jump past the row.
             var priority = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
             priority.Focus();
-            window.Pump();
+            Dispatcher.UIThread.RunJobs();
             var visited = new List<string>();
             for (int i = 0; i < 6; i++)
             {
                 window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
-                window.Pump();
+                Dispatcher.UIThread.RunJobs();
                 var focused = window.FocusManager?.GetFocusedElement() as Control;
                 if (focused is null)
                     break;
@@ -167,18 +168,18 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
 
             var priority = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
             priority.Focus();
-            window.Pump();
+            Dispatcher.UIThread.RunJobs();
             Assert.AreEqual(0d, priority.Value, "slider starts at zero");
-            window.KeyPressQwerty(PhysicalKey.Right, RawInputModifiers.None);
-            window.Pump();
+            window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
             Assert.AreEqual(1d, priority.Value,
                 "Right arrow must raise the focused slider by exactly one level");
-            window.KeyPressQwerty(PhysicalKey.Right, RawInputModifiers.None);
-            window.Pump();
+            window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
             Assert.AreEqual(2d, priority.Value,
                 "a second Right arrow must raise the slider to level two");
-            window.KeyPressQwerty(PhysicalKey.Left, RawInputModifiers.None);
-            window.Pump();
+            window.KeyPressQwerty(PhysicalKey.ArrowLeft, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
             Assert.AreEqual(1d, priority.Value,
                 "Left arrow must lower the focused slider by exactly one level");
             Assert.AreEqual(0, service.ConfirmCalls,

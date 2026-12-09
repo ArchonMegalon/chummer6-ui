@@ -915,7 +915,7 @@ public sealed class InProcessChummerClientRulesetPluginTests
         {
             NeverCompleteOutbound = true
         };
-        InProcessChummerClient client = new(
+        using InProcessChummerClient client = new(
             workspaceService,
             CreateRuntimeShellCatalogResolver(),
             workspaceRoamingSync: roamingSync,
@@ -935,6 +935,9 @@ public sealed class InProcessChummerClientRulesetPluginTests
         WorkspaceImportResult result = await pending.WaitAsync(TimeSpan.FromSeconds(2));
         elapsed.Stop();
 
+        Assert.IsFalse(roamingSync.LastOutboundCancellationToken.IsCancellationRequested,
+            "returning the committed import must not cancel a server backoff");
+        client.Dispose();
         await roamingSync.OutboundCancellationObserved.WaitAsync(TimeSpan.FromSeconds(1));
         Assert.IsLessThan(
             TimeSpan.FromSeconds(2),

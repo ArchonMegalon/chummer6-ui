@@ -48,15 +48,15 @@ SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
 )
 SEALED_NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "91e4cabb160188f6695902f8f65ad5b02b35f1f9",
-        "commit": "996f928efa846d03f6c370a579ca31bbc8c7d0d1",
+        "blob": "84597f66398eadb855d334f40d0f31fd05c01823",
+        "commit": "777facdda6708f49e4235b6a5d807d8f28ad3720",
         "path": "config/package-plane.lock.json",
         "fixturePath": SEALED_NEXT_AUTHORITY_ORACLE_PATH,
-        "rawSha256": "1fe0db64db175735c768dba40b96503ca75d711568ad5be20d0157e1a9cec1be",
+        "rawSha256": "2cc91324f60f09f587a6c934ce165ccb8ef95dd648cc9582837ffd3703695762",
         "rawSizeBytes": 75088,
-        "semanticCanonicalSha256": "1fe0db64db175735c768dba40b96503ca75d711568ad5be20d0157e1a9cec1be",
+        "semanticCanonicalSha256": "2cc91324f60f09f587a6c934ce165ccb8ef95dd648cc9582837ffd3703695762",
         "semanticCanonicalSizeBytes": 75088,
-        "tree": "763a6cddf0a13bd38ee47739ecf74d5d453445a2"
+        "tree": "b326b12fa4590c9dff28d825051b1db756a0c036"
     },
     "producerLock": {
         "absentAtCommit": True,

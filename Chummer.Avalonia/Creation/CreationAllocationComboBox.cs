@@ -45,6 +45,7 @@ internal static class CreationAllocationComboBox
             try
             {
                 input.Value = picker.SelectedIndex;
+                picker.SelectedIndex = (int)(input.Value ?? 0);
             }
             finally
             {

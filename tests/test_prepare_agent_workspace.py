@@ -86,7 +86,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertFalse(report["build_executed"])
         self.assertFalse(report["sdk_installed"])
         self.assertTrue(report["package_setup"]["available"])
-        self.assertTrue(report["package_setup"]["download_manifest_complete"])
+        self.assertFalse(report["package_setup"]["download_manifest_complete"], "the locked Campaign archive requires exact local input")
         # Production manifest is validated against actual repo files, not a synthetic copy of its pins.
         production = json.loads((ROOT / "config/agent-workspace.windows.json").read_text())
         packages = workspace.package_pins(ROOT, production)
@@ -394,7 +394,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(path.read_text(), "active operation")
         self.assertFalse((self.cache / "feed").exists())
 
-    def mock_dotnet(self, calls, *, failed_stage=None):
+    def mock_dotnet(self, calls, *, failed_stage=None, failed_project="Chummer.Avalonia/Chummer.Avalonia.csproj"):
         original_run = subprocess.run
 
         def run(command, **kwargs):
@@ -405,7 +405,7 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaisesRegex(workspace.SetupError, "lock exists"):
                 with workspace.local_build_lock(self.root):
                     self.fail("concurrent build lock acquired")
-            return subprocess.CompletedProcess(command, 1 if command[1] == failed_stage else 0,
+            return subprocess.CompletedProcess(command, 1 if command[1] == failed_stage and (command[2] == failed_project or failed_stage == "restore") else 0,
                                                "fixture output test-token-never-log", "fixture stderr")
         return patch.object(workspace.subprocess, "run", side_effect=run)
 
@@ -418,20 +418,32 @@ class WorkspaceTests(unittest.TestCase):
         self.assertTrue(report["build_succeeded"])
         self.assertTrue(report["restore_succeeded"])
         self.assertFalse(report["native_runtime_validated"])
-        self.assertEqual([c[0][1] for c in calls], ["restore", "build"])
+        self.assertEqual([c[0][1] for c in calls], ["restore", "build", "restore", "build"])
         for command, options in calls:
-            self.assertEqual(command[2], "Chummer.Avalonia/Chummer.Avalonia.csproj")
+            self.assertIn(command[2], ("Chummer.Avalonia/Chummer.Avalonia.csproj", "Chummer.Tests/Chummer.Tests.csproj"))
             self.assertIn("-p:ChummerUseLocalCompatibilityTree=false", command)
             self.assertNotIn("test-token-never-log", json.dumps(command))
             self.assertNotIn("TEABLE_API_KEY", options["env"])
             self.assertNotIn("RestoreSources", options["env"])
             self.assertEqual(options["env"]["NUGET_PACKAGES"], str(self.cache / "nuget-packages"))
             self.assertFalse(options.get("shell", False))
-        self.assertIn("--no-restore", calls[1][0])
-        self.assertIn("-m:1", calls[1][0])
+        self.assertIn("--no-restore", calls[-1][0])
+        self.assertIn("-m:1", calls[-1][0])
         self.assertIn(str(self.cache / "NuGet.Config"), calls[0][0])
         self.assertNotIn("test-token-never-log", (self.cache / "build.log").read_text())
         self.assertFalse((self.cache / "build.lock").exists())
+
+    def test_mocked_allocation_compilation_failure_prevents_primary_build(self):
+        self.seed_exact_fixture_assets()
+        workspace.setup_workspace(self.root, self.manifest)
+        calls = []
+        with self.sdk(), self.mock_dotnet(calls, failed_stage="build", failed_project="Chummer.Tests/Chummer.Tests.csproj"):
+            report = workspace.build_desktop(self.root, self.manifest)
+        self.assertEqual(report["failed_stage"], "allocation_test_build")
+        self.assertFalse(report["build_executed"])
+        self.assertFalse(report["build_succeeded"])
+        self.assertEqual(len(calls), 2)
+        self.assertIn("-p:RunAllocationUiTestsOnly=true", calls[-1][0])
 
     def test_mocked_restore_failure_skips_build_and_compatibility_is_explicit(self):
         self.seed_exact_fixture_assets()
@@ -466,7 +478,7 @@ class WorkspaceTests(unittest.TestCase):
                 report = workspace.build_desktop(self.root, self.manifest)
             self.assertFalse(report["build_executed"])
             self.assertFalse(report["restore_succeeded"])
-            self.assertEqual(report["restore_executed"], isinstance(failure, subprocess.TimeoutExpired))
+            self.assertEqual(report.get("allocation_test_restore_executed", False), isinstance(failure, subprocess.TimeoutExpired))
             self.assertEqual((self.cache / "build.lock").exists(),
                              isinstance(failure, subprocess.TimeoutExpired))
             if isinstance(failure, subprocess.TimeoutExpired):

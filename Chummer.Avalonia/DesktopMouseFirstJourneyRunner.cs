@@ -1256,49 +1256,15 @@ internal static class DesktopMouseFirstJourneyRunner
                 // the skill-reopen sidecar after a successful save; the
                 // fresh-process reopen leg verifies the retained document
                 // carries the same rating, document-backed.
-                string skillReopenSidecar = Environment.GetEnvironmentVariable(
-                    DesktopMouseFirstJourneyRuntime.SkillReopenSidecarEnvironmentVariable) ?? string.Empty;
-                if (skillReopenSidecar.Length > 0)
+                bool savedReceiptIsSr6SkillEditor = IsSkillEditorReceipt(saved.RootElement);
+                SkillSelectionExpectations? skillExpectations = ReadSkillReopenExpectations(
+                    saved.RootElement, Environment.GetEnvironmentVariable(
+                        DesktopMouseFirstJourneyRuntime.SkillReopenSidecarEnvironmentVariable) ?? string.Empty);
+                if (skillExpectations is not null)
                 {
-                    if (!File.Exists(skillReopenSidecar))
-                    {
-                        throw new InvalidOperationException(
-                            "reopen skill-selection check: the skill-reopen sidecar does not exist: " + skillReopenSidecar);
-                    }
-                    SkillSelectionExpectations skillExpectations = ParseSkillReopenSidecar(skillReopenSidecar);
                     SkillSelectionEvidence reopenedSkills = await ReadWorkspaceSkillSelectionEvidenceAsync(
-                        window,
-                        restoredWorkspaceId.Value,
-                        journeyTimeout.Token);
-                    if (!string.Equals(reopenedSkills.WorkspaceId, restoredWorkspaceId.Value, StringComparison.Ordinal))
-                    {
-                        throw new InvalidOperationException(
-                            "reopen skill-selection check failed against the retained document: " + reopenedSkills.Diagnostics);
-                    }
-                    foreach ((string skillId, int skillRating) in skillExpectations.Skills)
-                    {
-                        List<int> retainedRatings = reopenedSkills.Skills
-                            .Where(sr => string.Equals(sr.SkillId, skillId, StringComparison.OrdinalIgnoreCase))
-                            .Select(sr => sr.Rating)
-                            .ToList();
-                        if (retainedRatings.Count == 0)
-                        {
-                            throw new InvalidOperationException(
-                                "reopen skill-selection check: retained document is missing skill suid '" + skillId + "'");
-                        }
-                        if (retainedRatings.Count > 1)
-                        {
-                            throw new InvalidOperationException(
-                                "reopen skill-selection check: retained document carries "
-                                + retainedRatings.Count + " skill entries for '" + skillId + "'");
-                        }
-                        if (retainedRatings[0] != skillRating)
-                        {
-                            throw new InvalidOperationException(
-                                "reopen skill-selection check: skill '" + skillId + "' retained rating "
-                                + retainedRatings[0] + " but the saved selection was rating " + skillRating);
-                        }
-                    }
+                        window, restoredWorkspaceId.Value, journeyTimeout.Token);
+                    VerifyReopenedSkills(restoredWorkspaceId.Value, skillExpectations, reopenedSkills);
                     RecordStep(steps, "reopen skill ratings verified: "
                         + string.Join("; ", reopenedSkills.Skills.Select(sr => sr.SkillId + "=r" + sr.Rating)));
                 }
@@ -1380,18 +1346,12 @@ internal static class DesktopMouseFirstJourneyRunner
                 // editor) drives the changed creation wizard to finalize and
                 // save, but runs no advance legs - demanding an SR6 advance
                 // receipt here is the same category error T888 fixed for the
-                // magic editor. The skill-reopen sidecar verification below is
+                // magic editor. The required skill-reopen sidecar verification above is
                 // the reopen contract for that scenario; the advance-receipt
                 // demand stays scoped to advance journeys (the T673 pattern).
-                // The discriminator reads the saved receipt itself: the skill
-                // legs write a verification note whose prefix no other scenario
-                // produces ("SR6 skill-editor save/cancel route completed in
-                // this process"), so a crafted scenarioId cannot fake it.
-                bool savedReceiptIsSr6SkillEditor = saved.RootElement.TryGetProperty("verificationNotes", out System.Text.Json.JsonElement savedNotesElement)
-                    && savedNotesElement.ValueKind == System.Text.Json.JsonValueKind.Array
-                    && savedNotesElement.EnumerateArray().Any(noteElement =>
-                        noteElement.ValueKind == System.Text.Json.JsonValueKind.String
-                        && (noteElement.GetString() ?? string.Empty).StartsWith("SR6 skill-editor ", StringComparison.Ordinal));
+                // The discriminator reads the saved receipt. Either its scenario
+                // or skill-editor note requires expectations and the document
+                // comparison above before this exemption can be reached.
                 if (savedReceiptIsSr6 && savedReceiptIsSr6MagicEditor)
                 {
                     RecordStep(steps, "sr6 advance receipt verification skipped: the saved receipt is the SR6 magic-editor scenario (no advance legs; the magic sidecar verification covers the changed-editor reopen contract)");
@@ -10272,6 +10232,58 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     WriteIndented = true,
                 });
             File.WriteAllText(path, json);
+        }
+
+        internal static bool IsSkillEditorReceipt(JsonElement receipt)
+            => (receipt.TryGetProperty("scenarioId", out var scenario)
+                    && scenario.ValueKind == JsonValueKind.String
+                    && (scenario.GetString() ?? string.Empty).Contains("skill-editor", StringComparison.Ordinal))
+                || (receipt.TryGetProperty("verificationNotes", out var notes)
+                    && notes.ValueKind == JsonValueKind.Array
+                    && notes.EnumerateArray().Any(note => note.ValueKind == JsonValueKind.String
+                        && (note.GetString() ?? string.Empty).StartsWith("SR6 skill-editor ", StringComparison.Ordinal)));
+
+        internal static SkillSelectionExpectations? ReadSkillReopenExpectations(JsonElement receipt, string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                if (IsSkillEditorReceipt(receipt))
+                    throw new InvalidOperationException("reopen skill-selection check requires the saved skill expectations.");
+                return null;
+            }
+            return ParseSkillReopenSidecar(path);
+        }
+
+        internal static void VerifyReopenedSkills(string workspaceId, SkillSelectionExpectations expectations,
+            SkillSelectionEvidence reopenedSkills)
+        {
+            if (!string.Equals(reopenedSkills.WorkspaceId, workspaceId, StringComparison.Ordinal)
+                || expectations.Skills.Count == 0)
+                throw new InvalidOperationException("reopen skill-selection check failed against the retained document.");
+            foreach ((string skillId, int skillRating) in expectations.Skills)
+            {
+                List<int> retainedRatings = reopenedSkills.Skills
+                    .Where(sr => string.Equals(sr.SkillId, skillId, StringComparison.OrdinalIgnoreCase))
+                    .Select(sr => sr.Rating)
+                    .ToList();
+                if (retainedRatings.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "reopen skill-selection check: retained document is missing skill suid '" + skillId + "'");
+                }
+                if (retainedRatings.Count > 1)
+                {
+                    throw new InvalidOperationException(
+                        "reopen skill-selection check: retained document carries "
+                        + retainedRatings.Count + " skill entries for '" + skillId + "'");
+                }
+                if (retainedRatings[0] != skillRating)
+                {
+                    throw new InvalidOperationException(
+                        "reopen skill-selection check: skill '" + skillId + "' retained rating "
+                        + retainedRatings[0] + " but the saved selection was rating " + skillRating);
+                }
+            }
         }
 
         internal static SkillSelectionExpectations ParseSkillReopenSidecar(string path)

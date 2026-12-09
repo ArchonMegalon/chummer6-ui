@@ -23,8 +23,8 @@ public partial class SectionHostControl : UserControl
     internal static Func<string, bool>? ExplainDrawerSourceAnchorLauncherOverrideForTesting { get; set; }
     private IReadOnlyList<GearWorkbenchItem> _currentGearWorkbenchItems = Array.Empty<GearWorkbenchItem>();
 
-    // T1128: last selected tree key ("group|label"); persists across section re-renders.
-    private string? _lastGearSelectionKey;
+    // Last selected group and owned item identity; retained across section re-renders.
+    private (string Group, string? Item)? _lastGearSelectionKey;
     private bool _suppressGearTreeSelection;
     private IReadOnlyList<GearWorkbenchGroupNode> _currentGearWorkbenchGroups = Array.Empty<GearWorkbenchGroupNode>();
     private BuildLabConceptIntakeState? _buildLab;
@@ -144,8 +144,8 @@ public partial class SectionHostControl : UserControl
             : nextActions;
     }
 
-    // WIN-012 gen2: remembers the last dismissed notice text so re-renders of the SAME
-    // notice stay dismissed; a different notice text shows again.
+    // Dismiss only the current occurrence, including repeated renders of it.
+    private string? _currentNoticeText;
     private string? _dismissedNoticeText;
 
     public void SetNotice(string notice)
@@ -154,6 +154,9 @@ public partial class SectionHostControl : UserControl
         string displayNotice = normalizedNotice.StartsWith("Notice:", StringComparison.OrdinalIgnoreCase)
             ? normalizedNotice["Notice:".Length..].TrimStart()
             : normalizedNotice;
+        if (!string.Equals(displayNotice, _currentNoticeText, StringComparison.Ordinal))
+            _dismissedNoticeText = null;
+        _currentNoticeText = displayNotice;
         bool hideNotice = string.IsNullOrWhiteSpace(normalizedNotice)
             || string.Equals(normalizedNotice, "Ready.", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalizedNotice, "Notice: Ready.", StringComparison.OrdinalIgnoreCase)
@@ -2866,7 +2869,7 @@ public partial class SectionHostControl : UserControl
         if (GearWorkbenchTree.SelectedItem is GearWorkbenchGroupNode group)
         {
             GearWorkbenchDetailText.Text = group.Detail;
-            _lastGearSelectionKey = group.Key;
+            _lastGearSelectionKey = (group.Key, null);
             syncGroup = group;
         }
         else if (GearWorkbenchTree.SelectedItem is GearWorkbenchItem item)
@@ -2895,21 +2898,21 @@ public partial class SectionHostControl : UserControl
         }
     }
 
-    private string FindGearLeafKey(GearWorkbenchItem leaf)
+    private (string Group, string? Item)? FindGearLeafKey(GearWorkbenchItem leaf)
     {
         foreach (GearWorkbenchGroupNode group in _currentGearWorkbenchGroups)
         {
             if (group.Children.Contains(leaf))
             {
-                return group.Key + "|" + leaf.Label;
+                return (group.Key, leaf.Key);
             }
         }
-        return leaf.Label;
+        return null;
     }
 
     /// <summary>
     /// T1128: bind the grouped Street Gear tree, expand groups, restore the last
-    /// selection ("group|leaf" key) when still present, else select the first entry
+    /// selection (group and item identity) when still present, else select the first entry
     /// so the detail pane shows real item detail on first render. Selection events are suppressed while binding
     /// so a re-render never clobbers the persisted key.
     /// </summary>
@@ -2935,11 +2938,12 @@ public partial class SectionHostControl : UserControl
             GearWorkbenchItem? restoreLeaf = null;
             if (_lastGearSelectionKey is not null)
             {
-                string[] parts = _lastGearSelectionKey.Split('|', 2);
-                restoreGroup = workbench.Groups.FirstOrDefault(g => g.Key == parts[0]);
-                if (restoreGroup is not null && parts.Length == 2)
+                var selection = _lastGearSelectionKey.Value;
+                restoreGroup = workbench.Groups.FirstOrDefault(g => g.Key == selection.Group);
+                if (restoreGroup is not null && selection.Item is not null)
                 {
-                    restoreLeaf = restoreGroup.Children.FirstOrDefault(c => c.Label == parts[1]);
+                    var matches = restoreGroup.Children.Where(c => c.Key == selection.Item).Take(2).ToArray();
+                    restoreLeaf = matches.Length == 1 ? matches[0] : null;
                 }
             }
             if (restoreGroup is null && workbench.Groups.Count > 0)
@@ -3142,7 +3146,7 @@ public partial class SectionHostControl : UserControl
                     BuildDetailLine("Location", ReadScalar(entry, "location")),
                     BuildDetailLine("Source", ReadScalar(entry, "source")),
                     BuildDetailLine("Availability", ReadScalar(entry, "availability")));
-                items.Add(new GearWorkbenchItem(label, string.IsNullOrWhiteSpace(summary) ? "Runner gear entry" : summary, string.IsNullOrWhiteSpace(detail) ? label : detail));
+                items.Add(new GearWorkbenchItem(label, string.IsNullOrWhiteSpace(summary) ? "Runner gear entry" : summary, string.IsNullOrWhiteSpace(detail) ? label : detail, GearItemKey(entry, "gear", index)));
             }
 
             if (items.Count > 0)
@@ -3153,7 +3157,7 @@ public partial class SectionHostControl : UserControl
 
         return rows
             .Where(row => row.Path.Contains("gear", StringComparison.OrdinalIgnoreCase))
-            .Select(static row => new GearWorkbenchItem(row.Path, row.DisplayValue, $"{row.DisplayPath}{Environment.NewLine}{row.DisplayValue}"))
+            .Select(static row => new GearWorkbenchItem(row.Path, row.DisplayValue, $"{row.DisplayPath}{Environment.NewLine}{row.DisplayValue}", "path:" + row.Path))
             .ToArray();
     }
 
@@ -3201,7 +3205,7 @@ public partial class SectionHostControl : UserControl
                     BuildDetailLine("Rating", ReadScalar(entry, "rating")),
                     BuildDetailLine("Quantity", ReadScalar(entry, "quantity")),
                     BuildDetailLine("Location", ReadScalar(entry, "location")));
-                items.Add(new GearWorkbenchItem(label, string.IsNullOrWhiteSpace(summary) ? title : summary, string.IsNullOrWhiteSpace(detail) ? label : detail));
+                items.Add(new GearWorkbenchItem(label, string.IsNullOrWhiteSpace(summary) ? title : summary, string.IsNullOrWhiteSpace(detail) ? label : detail, GearItemKey(entry, propertyName, index)));
             }
         }
 
@@ -3210,7 +3214,7 @@ public partial class SectionHostControl : UserControl
             items.Add(new GearWorkbenchItem(
                 row.DisplayPath,
                 row.DisplayValue,
-                $"{title}{Environment.NewLine}{row.DisplayPath}: {row.DisplayValue}"));
+                $"{title}{Environment.NewLine}{row.DisplayPath}: {row.DisplayValue}", "path:" + row.Path));
         }
     }
 
@@ -3236,7 +3240,7 @@ public partial class SectionHostControl : UserControl
         var coveredPrefixes = new[] { "weapons", "armors", "cyberwares", "gear", "vehicles" };
         List<GearWorkbenchItem> otherItems = rows
             .Where(row => !coveredPrefixes.Any(p => row.Path.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
-            .Select(static row => new GearWorkbenchItem(row.Path, row.DisplayValue, $"{row.DisplayPath}{Environment.NewLine}{row.DisplayValue}"))
+            .Select(static row => new GearWorkbenchItem(row.Path, row.DisplayValue, $"{row.DisplayPath}{Environment.NewLine}{row.DisplayValue}", "path:" + row.Path))
             .ToList();
         if (groups.Count == 0 && otherItems.Count == 0 && fallbackItems.Count > 0)
         {
@@ -3252,6 +3256,14 @@ public partial class SectionHostControl : UserControl
                 otherItems));
         }
         return groups;
+    }
+
+    private static string GearItemKey(JsonObject entry, string propertyName, int index)
+    {
+        // guid identifies an owned instance; sourceid identifies a catalog entry.
+        string? guid = ReadScalar(entry, "guid");
+        return !string.IsNullOrWhiteSpace(guid) ? "guid:" + guid
+            : $"path:{propertyName}[{index}]";
     }
 
     private static void AppendStreetGearGroup(
@@ -3291,7 +3303,7 @@ public partial class SectionHostControl : UserControl
                     BuildDetailLine("Location", ReadScalar(entry, "location")),
                     BuildDetailLine("Source", ReadScalar(entry, "source")),
                     BuildDetailLine("Availability", ReadScalar(entry, "availability")));
-                children.Add(new GearWorkbenchItem(label, string.IsNullOrWhiteSpace(summary) ? title : summary, string.IsNullOrWhiteSpace(detail) ? label : detail));
+                children.Add(new GearWorkbenchItem(label, string.IsNullOrWhiteSpace(summary) ? title : summary, string.IsNullOrWhiteSpace(detail) ? label : detail, GearItemKey(entry, propertyName, index)));
             }
         }
 
@@ -3305,7 +3317,7 @@ public partial class SectionHostControl : UserControl
                 children.Add(new GearWorkbenchItem(
                     row.DisplayPath,
                     row.DisplayValue,
-                    $"{title}{Environment.NewLine}{row.DisplayPath}: {row.DisplayValue}"));
+                    $"{title}{Environment.NewLine}{row.DisplayPath}: {row.DisplayValue}", "path:" + row.Path));
             }
         }
 
@@ -3846,7 +3858,7 @@ public sealed record SectionQuickActionDisplayItem(string ControlId, string Labe
 
 public sealed record ClassicSheetFactDisplayItem(string Label, string Value);
 
-internal sealed record GearWorkbenchItem(string Label, string Summary, string Detail);
+internal sealed record GearWorkbenchItem(string Label, string Summary, string Detail, string Key);
 
 internal sealed record GearWorkbenchState(
     string Title,

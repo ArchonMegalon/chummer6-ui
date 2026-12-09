@@ -138,8 +138,16 @@ namespace Chummer.Avalonia.Creation
             _authority = core.Authority;
             if (draft is not null)
             {
-                foreach (var allocation in draft.Allocations) _selections.Add(allocation.SourceSkillId, allocation);
-                foreach (var group in draft.GroupAllocations) _groups.Add(group.GroupId, group);
+                foreach (var allocation in draft.Allocations)
+                {
+                    _selections.Add(allocation.SourceSkillId, allocation);
+                    _skillRatings.Add(allocation.SourceSkillId, allocation.Rating ?? 0);
+                }
+                foreach (var group in draft.GroupAllocations)
+                {
+                    _groups.Add(group.GroupId, group);
+                    _groupRatings.Add(group.GroupId, group.Rating);
+                }
             }
 
             var active = new List<CharacterCreationSkillProjection>();
@@ -247,7 +255,7 @@ namespace Chummer.Avalonia.Creation
                 }
                 foreach (CharacterCreationSkillProjection row in active)
                 {
-                    rowsHost.Children.Add(BuildSkillRow(row, activeMax, draft));
+                    rowsHost.Children.Add(BuildSkillRow(row, activeMax));
                 }
 
                 rowsHost.Children.Add(SectionHeader("Knowledge skills"));
@@ -258,7 +266,7 @@ namespace Chummer.Avalonia.Creation
                 }
                 foreach (CharacterCreationSkillProjection row in knowledge)
                 {
-                    rowsHost.Children.Add(BuildSkillRow(row, knowledgeMax, draft));
+                    rowsHost.Children.Add(BuildSkillRow(row, knowledgeMax));
                 }
 
                 rowsHost.Children.Add(SectionHeader("Skill groups"));
@@ -269,7 +277,7 @@ namespace Chummer.Avalonia.Creation
                 }
                 foreach (CharacterCreationSkillGroupProjection row in groupRows)
                 {
-                    rowsHost.Children.Add(BuildGroupRow(row, groupMax, draft));
+                    rowsHost.Children.Add(BuildGroupRow(row, groupMax));
                 }
             }
 
@@ -381,18 +389,8 @@ namespace Chummer.Avalonia.Creation
 
         private Control BuildSkillRow(
             CharacterCreationSkillProjection row,
-            int maxRating,
-            CharacterCreationSkillsDraft? draft)
+            int maxRating)
         {
-            if (draft is { } d)
-            {
-                CharacterCreationSkillAllocation? existing = d.Allocations
-                    .FirstOrDefault(a => string.Equals(a.SourceSkillId, row.SourceSkillId, StringComparison.Ordinal));
-                if (existing?.Rating is { } seeded)
-                {
-                    _skillRatings[row.SourceSkillId] = seeded;
-                }
-            }
             _skillRatings.TryAdd(row.SourceSkillId, 0);
 
             var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("200,Auto,*,30,Auto"), ColumnSpacing = 5 };
@@ -480,18 +478,8 @@ namespace Chummer.Avalonia.Creation
 
         private Control BuildGroupRow(
             CharacterCreationSkillGroupProjection row,
-            int maxRating,
-            CharacterCreationSkillsDraft? draft)
+            int maxRating)
         {
-            if (draft is { } d)
-            {
-                CharacterCreationSkillGroupAllocation? existing = d.GroupAllocations
-                    .FirstOrDefault(a => string.Equals(a.GroupId, row.GroupId, StringComparison.Ordinal));
-                if (existing is not null)
-                {
-                    _groupRatings[row.GroupId] = existing.Rating;
-                }
-            }
             _groupRatings.TryAdd(row.GroupId, 0);
 
             var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("200,Auto,*,30,Auto"), ColumnSpacing = 5 };
