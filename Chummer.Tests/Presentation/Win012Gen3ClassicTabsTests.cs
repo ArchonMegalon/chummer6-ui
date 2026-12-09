@@ -30,6 +30,48 @@ namespace Chummer.Tests.Presentation;
 [TestClass]
 public class Win012Gen3ClassicTabsTests
 {
+    [TestMethod]
+    [DataRow("Ready.")]
+    [DataRow("Different failure")]
+    public void Dismissed_notice_returns_for_a_new_occurrence(string intervening)
+        => WithStandaloneSectionHost(control =>
+        {
+            control.SetNotice("Failed to save.");
+            control.FindControl<Button>("NoticeDismissButton")!.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            control.SetNotice("Failed to save.");
+            Assert.IsFalse(control.FindControl<Border>("NoticeBorder")!.IsVisible);
+            control.SetNotice(intervening);
+            control.SetNotice("Failed to save.");
+            Assert.IsTrue(control.FindControl<Border>("NoticeBorder")!.IsVisible);
+            Assert.AreEqual("Failed to save.", control.FindControl<TextBlock>("NoticeText")!.Text);
+        });
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Gear_refresh_retains_the_selected_same_name_instance(bool hasInstanceGuid)
+        => WithStandaloneSectionHost(control =>
+        {
+            string first = "{\"name\":\"Medkit\",\"rating\":6,\"location\":\"Backpack\"}";
+            string selected = "{\"name\":\"Medkit\",\"rating\":3,\"location\":\"Belt\"}";
+            if (hasInstanceGuid)
+            {
+                first = first.Replace("{", "{\"guid\":\"backpack-kit\",");
+                selected = selected.Replace("{", "{\"guid\":\"belt-kit\",");
+            }
+            void Refresh(string items) => control.SetGearWorkbench("gear", "{\"gear\":[" + items + "]}",
+                Array.Empty<SectionRowDisplayItem>(), Array.Empty<SectionQuickActionDisplayItem>());
+            Refresh(first + "," + selected);
+            var tree = control.FindControl<TreeView>("GearWorkbenchTree")!;
+            tree.SelectedItem = tree.Items.OfType<GearWorkbenchGroupNode>().Single().Children[1];
+            Dispatcher.UIThread.RunJobs();
+            Refresh(hasInstanceGuid ? selected + "," + first : first + "," + selected);
+            Dispatcher.UIThread.RunJobs();
+            var leaf = (GearWorkbenchItem)tree.SelectedItem!;
+            StringAssert.Contains(leaf.Detail, "Belt");
+            StringAssert.Contains(control.FindControl<TextBlock>("GearWorkbenchDetailText")!.Text!, "Belt");
+        });
+
     private static RunnerSummaryPaneState SummaryState(params RunnerSummaryPaneGroup[] groups)
         => new RunnerSummaryPaneState(
             Title: "Runner",

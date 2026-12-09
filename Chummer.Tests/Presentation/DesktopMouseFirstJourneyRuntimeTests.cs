@@ -11,6 +11,42 @@ namespace Chummer.Tests.Presentation;
 public sealed class DesktopMouseFirstJourneyRuntimeTests
 {
     [TestMethod]
+    [DataRow("{\"verificationNotes\":[\"SR6 skill-editor save/cancel route completed in this process\"]}")]
+    [DataRow("{\"scenarioId\":\"sr6-skill-editor\"}")]
+    public void Skill_editor_reopen_requires_expectations(string receiptJson)
+    {
+        using var receipt = System.Text.Json.JsonDocument.Parse(receiptJson);
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            DesktopMouseFirstJourneyRunner.ReadSkillReopenExpectations(receipt.RootElement, ""));
+        Assert.ThrowsExactly<FileNotFoundException>(() =>
+            DesktopMouseFirstJourneyRunner.ReadSkillReopenExpectations(receipt.RootElement, Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json")));
+    }
+
+    [TestMethod]
+    public void Skill_reopen_contract_checks_the_retained_rating_before_success()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            using var receipt = System.Text.Json.JsonDocument.Parse("{\"scenarioId\":\"sr6-skill-editor\"}");
+            File.WriteAllText(path, "{\"skills\":[]}");
+            Assert.ThrowsExactly<InvalidOperationException>(() => DesktopMouseFirstJourneyRunner.ReadSkillReopenExpectations(receipt.RootElement, path));
+            File.WriteAllText(path, "{\"skills\":[{\"id\":\"Athletics\",\"rating\":4}]}");
+            var expectations = DesktopMouseFirstJourneyRunner.ReadSkillReopenExpectations(receipt.RootElement, path)!;
+            void Verify(string workspace, params (string, int)[] skills) => DesktopMouseFirstJourneyRunner.VerifyReopenedSkills(
+                "runner", expectations, new(workspace, skills, ""));
+            Assert.ThrowsExactly<InvalidOperationException>(() => Verify("other", ("Athletics", 4)));
+            Assert.ThrowsExactly<InvalidOperationException>(() => Verify("runner"));
+            Assert.ThrowsExactly<InvalidOperationException>(() => Verify("runner", ("Athletics", 2)));
+            Assert.ThrowsExactly<InvalidOperationException>(() => Verify("runner", ("Athletics", 4), ("Athletics", 4)));
+            Verify("runner", ("Athletics", 4));
+            using var ordinary = System.Text.Json.JsonDocument.Parse("{}");
+            Assert.IsNull(DesktopMouseFirstJourneyRunner.ReadSkillReopenExpectations(ordinary.RootElement, ""));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [TestMethod]
     public void Export_check_reopens_bytes_and_compares_the_whole_saved_character()
     {
         const string data = "<character><karma>16</karma><magician>true</magician><adept>true</adept><tradition>Hermetic</tradition><name>Jörg</name><spells><spell><duration>S</duration></spell></spells></character>";

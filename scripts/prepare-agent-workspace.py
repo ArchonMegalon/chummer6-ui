@@ -316,6 +316,20 @@ def build_desktop(root, manifest, cache_root=None, feed=None, project="primary")
             ("build", ["dotnet", "build", target, "--no-restore", "--configuration", "Debug", "--runtime", "win-x64",
                        "--disable-build-servers", "-m:1", *properties]),
         )
+        if project == "primary":
+            # The product-unit target omits these headless UI sources. Compile
+            # the real allocation tests before accepting a native desktop build.
+            # This is compilation evidence; native interaction still needs its
+            # existing acceptance journey.
+            allocation_tests = "Chummer.Tests/Chummer.Tests.csproj"
+            focused = ["-p:RunAllocationUiTestsOnly=true"]
+            commands = (("allocation_test_restore", ["dotnet", "restore", allocation_tests,
+                    "--configfile", report["nuget_config"], "--packages", env["NUGET_PACKAGES"],
+                    "--disable-parallel", *focused, *properties]),
+                ("allocation_test_build", ["dotnet", "build", allocation_tests, "--no-restore",
+                    "--configuration", "Debug", "--framework", "net10.0", "--disable-build-servers",
+                    "-m:1", "-p:UseSharedCompilation=false", *focused, *properties]),
+                *commands)
         for stage, command in commands:
             log = intake.physical(cache_root / (stage + ".log"))
             report[stage + "_log"] = str(log)

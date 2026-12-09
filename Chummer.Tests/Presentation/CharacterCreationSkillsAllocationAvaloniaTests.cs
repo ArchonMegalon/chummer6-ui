@@ -201,6 +201,48 @@ public sealed partial class CharacterCreationSkillsInteractionPresenterTests
                 window.Close();
             });
 
+    [TestMethod]
+    public void Saved_skill_and_group_edits_match_preview_and_confirmation_after_both_style_switches()
+        => CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var original = CreateFixture().State;
+            var draft = new CharacterCreationSkillsDraft("draft", original.Binding.WorkspaceId, 1, 7, "raw", 0, "prerequisite", "authority", 1, "attributes", "skills", "runtime", "inputs", 46, 4, 10, 2, 0, 0, 0,
+                [new("pistols", "active", 2, null, false)], [new("firearms", 2)], original.Skills, original.SkillGroups, [], [], false, "key", "preview", "command", "draft");
+            var state = original with { PendingDraft = draft };
+            var service = new FakeSkillsService(state);
+            var overview = CreateOverview(state, service);
+            var presenter = new CharacterCreationSkillsInteractionPresenter(service);
+            var window = new CreationSkillsAllocationWindow(presenter, presenter.Load(overview).State!, () => overview);
+            window.Show();
+            try
+            {
+                var skill = FindSkillControl<ComboBox>(window, "creation-skills-picker-pistols");
+                var group = FindSkillControl<ComboBox>(window, "creation-skills-group-picker-firearms");
+                Assert.AreEqual(2, skill.SelectedIndex);
+                Assert.AreEqual(2, group.SelectedIndex);
+                skill.SelectedIndex = 4;
+                group.SelectedIndex = 4;
+                var toggle = FindSkillControl<ToggleSwitch>(window, CreationSkillsAllocationWindow.StyleToggleAutomationId);
+                toggle.IsChecked = true;
+                Assert.AreEqual(4d, FindSkillControl<Slider>(window, "creation-skills-slider-pistols").Value);
+                Assert.AreEqual(4d, FindSkillControl<Slider>(window, "creation-skills-group-slider-firearms").Value);
+                Assert.AreEqual(4, service.LastPreviewAllocations!.Single(x => x.SourceSkillId == "pistols").Rating);
+                Assert.AreEqual(4, service.LastPreviewGroupAllocations!.Single().Rating);
+                toggle.IsChecked = false;
+                Assert.AreEqual(4, FindSkillControl<ComboBox>(window, "creation-skills-picker-pistols").SelectedIndex);
+                Assert.AreEqual(4, FindSkillControl<ComboBox>(window, "creation-skills-group-picker-firearms").SelectedIndex);
+                Assert.AreEqual(4, service.LastPreviewAllocations!.Single(x => x.SourceSkillId == "pistols").Rating);
+                Assert.AreEqual(4, service.LastPreviewGroupAllocations!.Single().Rating);
+                FindSkillControl<Button>(window, CreationSkillsAllocationWindow.ConfirmButtonAutomationId)
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsTrue(window.Confirmed);
+                Assert.AreEqual(1, service.ConfirmCalls);
+                Assert.AreEqual(42, service.LastConfirmReceipt!.ActivePointsRemaining);
+                Assert.AreEqual(6, service.LastConfirmReceipt.SkillGroupPointsRemaining);
+            }
+            finally { window.Close(); }
+        });
+
     private static T FindSkillControl<T>(Control root, string id) where T : Control
         => root.GetVisualDescendants().OfType<T>().Single(control => AutomationProperties.GetAutomationId(control) == id);
 }

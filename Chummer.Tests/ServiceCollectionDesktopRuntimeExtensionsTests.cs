@@ -31,6 +31,123 @@ public class ServiceCollectionDesktopRuntimeExtensionsTests
 {
     public TestContext TestContext { get; set; } = null!;
 
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    public void Committed_save_and_import_return_before_backoff_and_keep_a_bounded_transfer(bool import, bool shutdown)
+    {
+        lock (EnvironmentLock)
+        {
+            string root = CreateTempDirectory();
+            try
+            {
+                ApplyEnvironment(mode: null, baseUrl: null, apiKey: null, () =>
+                {
+                    Environment.SetEnvironmentVariable(StatePathEnvironmentVariable, root);
+                    Environment.SetEnvironmentVariable(WorkspaceStorePathEnvironmentVariable, root);
+                    var remote = new RateLimitedPostCommitSync();
+                    var services = new ServiceCollection();
+                    services.AddSingleton<IDesktopWorkspaceRoamingSync>(remote);
+                    services.AddChummerLocalRuntimeClient(root, ContentRoot);
+                    using ServiceProvider provider = services.BuildServiceProvider();
+                    var client = (InProcessChummerClient)provider.GetRequiredService<IChummerClient>();
+                    var persistence = (IOwnerBoundWorkspacePersistenceClient)client;
+                    var store = (FileWorkspaceStore)provider.GetRequiredService<IWorkspaceStore>();
+                    var owner = client.CaptureOwnerContext();
+                    const string xml = "<character><name>Backoff runner</name><metatype>Human</metatype><karma>7</karma><nuyen>200</nuyen></character>";
+                    var document = new WorkspaceImportDocument(xml, RulesetDefaults.Sr5, WorkspaceDocumentFormat.NativeXml);
+                    remote.Enabled = import;
+                    var imported = client.ImportAsync(document, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+                    if (!import)
+                    {
+                        remote.Enabled = true;
+                        var revision = store.Get(imported.Id).Value!.ContentRevision;
+                        var saved = persistence.SaveAsync(owner, imported.Id, revision, CancellationToken.None)
+                            .WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+                        Assert.IsTrue(saved.Success, saved.Error);
+                    }
+                    remote.Clock.Ready.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                    Assert.AreEqual(TimeSpan.FromSeconds(60), remote.Clock.Backoff);
+                    Assert.AreEqual(1, remote.Sends, "the first backoff is still pending when the local result returns");
+                    Assert.IsFalse(remote.TransferToken.IsCancellationRequested, "the save observation must not cancel the transfer");
+                    var cold = new FileWorkspaceStore(root).Get(imported.Id);
+                    Assert.IsTrue(cold.Success, cold.Error);
+                    StringAssert.Contains(cold.Value!.Document.Content, "Backoff runner");
+                    if (shutdown)
+                    {
+                        provider.Dispose();
+                        remote.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                        Assert.IsTrue(remote.TransferToken.IsCancellationRequested);
+                        Assert.AreEqual(1, remote.Sends, "shutdown cannot replay the pending operation");
+                    }
+                    else
+                    {
+                        remote.Clock.Release();
+                        Assert.IsTrue(SpinWait.SpinUntil(() => client.LastWorkspaceRoamingResult.Outcome == DesktopWorkspaceRoamingOutcome.Applied,
+                            TimeSpan.FromSeconds(5)), "the retained transfer should finish after backoff");
+                        Assert.AreEqual(2, remote.Sends);
+                        Assert.AreEqual(owner, remote.OriginalOwner);
+                    }
+                });
+            }
+            finally { DeleteTempDirectory(root); }
+        }
+    }
+
+    private sealed class RateLimitedPostCommitSync : IDesktopWorkspaceRoamingSync, IOwnerBoundDesktopWorkspaceRoamingSync
+    {
+        public bool Enabled;
+        public int Sends;
+        public OwnerContextStamp OriginalOwner;
+        public CancellationToken TransferToken;
+        public readonly PausedBackoffClock Clock = new();
+        public readonly TaskCompletionSource Stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<DesktopWorkspaceRoamingResult> SynchronizeInboundAsync(OwnerScope owner, CancellationToken ct)
+            => Task.FromResult(DesktopWorkspaceRoamingResult.AlreadyCurrent());
+        public Task<DesktopWorkspaceRoamingResult> SynchronizeOutboundAsync(OwnerScope owner, CharacterWorkspaceId id, CancellationToken ct)
+            => throw new AssertFailedException("ordinary persistence must retain the complete original owner stamp");
+        public async Task<DesktopWorkspaceRoamingResult> SynchronizeOutboundAsync(OwnerContextStamp owner, CharacterWorkspaceId id, CancellationToken ct)
+        {
+            if (!Enabled) return DesktopWorkspaceRoamingResult.AlreadyCurrent(id);
+            OriginalOwner = owner;
+            TransferToken = ct;
+            try
+            {
+                using var response = await WorkspaceTransferHttpRetry.SendAsync(_ => Task.FromResult(new HttpResponseMessage(
+                    Interlocked.Increment(ref Sends) == 1 ? System.Net.HttpStatusCode.TooManyRequests : System.Net.HttpStatusCode.Created)), ct, timeProvider: Clock);
+                return new(DesktopWorkspaceRoamingOutcome.Applied, id);
+            }
+            finally { Stopped.TrySetResult(); }
+        }
+    }
+
+    // Only the retry delay is advanced by the test. Production cancellation and
+    // request/transfer budgets still use real timers; no runtime evidence is emitted.
+    private sealed class PausedBackoffClock : TimeProvider
+    {
+        public TimeSpan Backoff;
+        public readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private PausedTimer? _timer;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime != TimeSpan.FromSeconds(60)) return base.CreateTimer(callback, state, dueTime, period);
+            Backoff = dueTime;
+            _timer = new PausedTimer(callback, state);
+            Ready.TrySetResult();
+            return _timer;
+        }
+        public void Release() => _timer!.Fire();
+        private sealed class PausedTimer(TimerCallback callback, object? state) : ITimer
+        {
+            private bool _disposed;
+            public void Fire() { if (!_disposed) callback(state); }
+            public bool Change(TimeSpan dueTime, TimeSpan period) => false;
+            public void Dispose() => _disposed = true;
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
+    }
+
     private string ContentRoot
     {
         get

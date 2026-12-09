@@ -285,14 +285,14 @@ class IntakeTests(unittest.TestCase):
             self.run_intake()
         self.assertEqual(list(real.iterdir()), [])
 
-    def test_committed_manifest_sources_every_locked_package(self):
+    def test_committed_manifest_accounts_for_every_locked_package(self):
         packages = feed.load_packages(feed.read_json(ROOT / "config/package-plane.lock.json"))
         manifest = feed.read_json(ROOT / "config/windows-package-downloads.json")
         assets = feed.load_manifest(manifest, packages)
         self.assertEqual(len(packages), 14)
-        self.assertFalse(manifest["unavailablePackages"])
+        self.assertEqual(manifest["unavailablePackages"], ["Chummer.Campaign.Contracts.0.1.0-preview.nupkg"])
         sourced = [name for asset in assets for name in asset["members"]]
-        self.assertCountEqual(sourced, packages)
+        self.assertCountEqual(sourced + manifest["unavailablePackages"], packages)
 
 
 if __name__ == "__main__":

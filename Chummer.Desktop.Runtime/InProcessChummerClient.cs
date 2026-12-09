@@ -28,7 +28,7 @@ using Chummer.Run.Contracts.Billing;
 
 namespace Chummer.Desktop.Runtime;
 
-public sealed partial class InProcessChummerClient : IChummerClient, IWorkspaceOverviewProjectionClient, IOwnerBoundWorkspaceProjectionClient
+public sealed partial class InProcessChummerClient : IDisposable, IChummerClient, IWorkspaceOverviewProjectionClient, IOwnerBoundWorkspaceProjectionClient
 {
     private static readonly JsonSerializerOptions SectionJsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan MaxSupportedTimerDuration = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
@@ -95,7 +95,7 @@ public sealed partial class InProcessChummerClient : IChummerClient, IWorkspaceO
         _ownerContextAccessor = ownerContextAccessor ?? new LocalOwnerContextAccessor();
         _workspaceRoamingSync = workspaceRoamingSync ?? new UnavailableDesktopWorkspaceRoamingSync();
         _postCommitRoamingTimeout = postCommitRoamingTimeout
-            ?? DesktopWorkspaceRoamingPolicy.DefaultOperationTimeout;
+            ?? TimeSpan.FromMilliseconds(250);
         if (_postCommitRoamingTimeout <= TimeSpan.Zero
             || _postCommitRoamingTimeout > MaxSupportedTimerDuration)
         {
@@ -140,7 +140,7 @@ public sealed partial class InProcessChummerClient : IChummerClient, IWorkspaceO
         OwnerContextStamp owner = CaptureOwnerContext();
         return await _workspaceOperations.ExecuteCommitAsync(
             () => WithOwnerLease(owner, admittedOwner => _workspaceService.Import(admittedOwner, document)),
-            result => SynchronizeImportedWorkspaceAsync(owner.Owner, result),
+            result => SynchronizeCommittedWorkspaceAsync(owner, result.Id, allowUnbound: true),
             ct).ConfigureAwait(false);
     }
 
@@ -171,33 +171,6 @@ public sealed partial class InProcessChummerClient : IChummerClient, IWorkspaceO
             if (admitted != expected)
                 throw new InvalidOperationException("The acquired owner authority does not match the requested operation.");
             return operation(admitted.Owner);
-        }
-    }
-
-    private async Task SynchronizeImportedWorkspaceAsync(
-        OwnerScope owner,
-        WorkspaceImportResult result)
-    {
-        // Roaming is a separate best-effort status after the local commit boundary.
-        // Give it an independent bounded budget so caller cancellation cannot hide
-        // the already-committed import result.
-        LastWorkspaceRoamingResult = new DesktopWorkspaceRoamingResult(
-            DesktopWorkspaceRoamingOutcome.Unavailable,
-            result.Id);
-        using CancellationTokenSource roamingBudget = new(_postCommitRoamingTimeout);
-        try
-        {
-            Task<DesktopWorkspaceRoamingResult> roaming = _workspaceRoamingSync
-                .SynchronizeOutboundAsync(owner, result.Id, roamingBudget.Token);
-            LastWorkspaceRoamingResult = await roaming
-                .WaitAsync(roamingBudget.Token)
-                .ConfigureAwait(false);
-        }
-        catch (Exception ex) when (IsRecoverableRoamingFailure(ex))
-        {
-            LastWorkspaceRoamingResult = new DesktopWorkspaceRoamingResult(
-                DesktopWorkspaceRoamingOutcome.Unavailable,
-                result.Id);
         }
     }
 
