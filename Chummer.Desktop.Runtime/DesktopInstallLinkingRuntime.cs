@@ -1197,7 +1197,24 @@ public static partial class DesktopInstallLinkingRuntime
             return false;
         }
 
+        string headId = DesktopRuntimeReleaseMetadata.Load("avalonia").HeadId;
+        DesktopPreferenceRuntime.TryLoadState(headId, out var preferences);
+        if (!IsRelativePortalVisible(relativePath, preferences))
+        {
+            return false;
+        }
+
         return TryOpenPublicPortal(relativePath.Trim());
+    }
+
+    public static bool IsRelativePortalVisible(string relativePath, Chummer.Presentation.Overview.DesktopPreferenceState preferences)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath)) return false;
+        // Resolve dot segments and query/fragment suffixes just as the browser launcher does.
+        Uri target = new(ResolvePublicWebAddress(), relativePath.Trim());
+        string route = Uri.UnescapeDataString(target.AbsolutePath);
+        return !Chummer.Presentation.Overview.OverviewCommandPolicy.IsHiddenByOnlineCampaignRunPreferenceForRoute(route, preferences)
+            && !Chummer.Presentation.Overview.OverviewCommandPolicy.IsBlockedByAiFeaturePreferenceForRoute(route, preferences);
     }
 
     public static string BuildPublicPortalAbsoluteUri(string relativePath)

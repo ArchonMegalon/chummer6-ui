@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 from contextvars import ContextVar
 from functools import wraps
 from pathlib import Path, PurePosixPath
+from types import GeneratorType
 from typing import Any
 
 
@@ -136,6 +137,23 @@ OWNER_CONTEXT_RECIPE_PATHS = frozenset(
 )
 ALLOWED_RECIPE_PATHS = frozenset(
     {
+        "Chummer.Tests/DesktopPreferenceRuntimeTests.cs",
+        # UI #609: exact online visibility and settings integration sources.
+        "Chummer.Avalonia/DesktopAnarchyWindow.cs",
+        "Chummer.Avalonia/DesktopBlackLedgerWindow.cs",
+        "Chummer.Avalonia/DesktopDialogWindow.axaml.cs",
+        "Chummer.Avalonia/DesktopGhostwireWindow.cs",
+        "Chummer.Avalonia/DesktopHomeWindow.cs",
+        "Chummer.Avalonia/DesktopHorizonWorkbenchLauncher.cs",
+        "Chummer.Avalonia/DesktopHorizonsWindow.cs",
+        "Chummer.Avalonia/DesktopRunControlWindow.cs",
+        "Chummer.Avalonia/DesktopRunsiteWindow.cs",
+        "Chummer.Avalonia/DesktopTablePulseWindow.cs",
+        "Chummer.Presentation/Overview/DesktopPreferenceState.cs",
+        "Chummer.Presentation/Overview/OverviewCommandPolicy.cs",
+        "Chummer.Tests/Presentation/DesktopHorizonsWindowTests.cs",
+        "Chummer.Tests/Presentation/OverviewCommandPolicyTests.cs",
+
         "Chummer.Avalonia/CharacterOverviewViewModelAdapter.cs",
         "Chummer.Avalonia/Controls/RunnerSummaryPaneControl.axaml",
         "Chummer.Avalonia/Controls/RunnerSummaryPaneControl.axaml.cs",
@@ -734,15 +752,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 MAX_UNSEALED_RECOVERY_DEPTH = 128
 NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "84597f66398eadb855d334f40d0f31fd05c01823",
-        "commit": "777facdda6708f49e4235b6a5d807d8f28ad3720",
+        "blob": "a80f06aefdac94e8e6bb7bc0a819f0424e12d179",
+        "commit": "7aa2aa94e9ac5c5517d3ebc6d034805e8bb92c67",
         "path": "config/package-plane.lock.json",
         "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "2cc91324f60f09f587a6c934ce165ccb8ef95dd648cc9582837ffd3703695762",
-        "rawSizeBytes": 75088,
-        "semanticCanonicalSha256": "2cc91324f60f09f587a6c934ce165ccb8ef95dd648cc9582837ffd3703695762",
-        "semanticCanonicalSizeBytes": 75088,
-        "tree": "b326b12fa4590c9dff28d825051b1db756a0c036"
+        "rawSha256": "7ae7bf64ec737fee40c5f5197651b883b37f0719dc2e1130adaa2b20f2b8af42",
+        "rawSizeBytes": 76827,
+        "semanticCanonicalSha256": "7ae7bf64ec737fee40c5f5197651b883b37f0719dc2e1130adaa2b20f2b8af42",
+        "semanticCanonicalSizeBytes": 76827,
+        "tree": "01e6490e52640d6b36028151897bf14eb12ac3b3"
     },
     "producerLock": {
         "absentAtCommit": True,
@@ -1094,6 +1112,87 @@ def validate_oracle_at_recipe(
     return json.loads(json.dumps(oracle))
 
 
+_history_results: ContextVar[dict[tuple, str] | None] = ContextVar(
+    "preseal_history_results", default=None
+)
+
+
+def _run_history_steps(initial):
+    """Evaluate dependent checks without putting history on the Python stack.
+
+    Each yielded generator is one dependency. Send its result (or throw its
+    failure) back into its caller so the sealed/recovery fallback and all
+    checks after a dependency retain their ordinary call semantics.
+    """
+    pending = [initial]
+    result = None
+    error = None
+    try:
+        while pending:
+            try:
+                if error is None:
+                    dependency = pending[-1].send(result)
+                else:
+                    failure, error = error, None
+                    dependency = pending[-1].throw(failure)
+            except StopIteration as finished:
+                pending.pop()
+                result = finished.value
+            except Exception as failure:
+                pending.pop()
+                result, error = None, failure
+            else:
+                pending.append(dependency)
+                result = None
+        if error is not None:
+            raise error
+        return result
+    finally:
+        for step in reversed(pending):
+            step.close()
+
+
+def _history_validation(validate, *, memoize=False):
+    def steps(repo_root: Path, *args, **kwargs):
+        results = _history_results.get()
+        assert results is not None
+        key = None
+        if memoize:
+            key = (validate.__name__, repo_root.resolve(), *args, tuple(sorted(kwargs.items())))
+            if key in results:
+                return results[key]
+        result = validate(repo_root, *args, **kwargs)
+        if isinstance(result, GeneratorType):
+            result = yield result
+        if key is not None:
+            results[key] = result
+        return result
+
+    @wraps(validate)
+    def checked(repo_root: Path, *args, **kwargs):
+        token = None
+        if _history_results.get() is None:
+            token = _history_results.set({})
+        try:
+            return _run_history_steps(steps(repo_root, *args, **kwargs))
+        finally:
+            if token is not None:
+                _history_results.reset(token)
+
+    checked._history_steps = steps
+    return checked
+
+
+def _memoize_history_validation(validate):
+    """Cache only successful exact repository/commit/arguments in this traversal.
+
+    Recovery depth remains part of the key. Neither failures nor mutable
+    checkout checks are cached, and no result survives the top-level call,
+    including exceptional exits.
+    """
+    return _history_validation(validate, memoize=True)
+
+
 def unwrap_published_marker(repo_root: Path, marker_commit: str) -> str:
     """Unwrap only an unchanged merge of the marker onto its exact recipe base.
 
@@ -1119,6 +1218,7 @@ def unwrap_published_marker(repo_root: Path, marker_commit: str) -> str:
     return marker
 
 
+@_history_validation
 def unwrap_seal_commit(repo_root: Path, sealed_commit: str) -> str:
     sealed = require_commit(sealed_commit, "sealed commit")
     sealed_parents = parents(repo_root, sealed)
@@ -1133,44 +1233,11 @@ def unwrap_seal_commit(repo_root: Path, sealed_commit: str) -> str:
                 or unwrap_published_marker(repo_root, base_parent) != candidate_parents[0]
             ):
                 raise PresealError("sealed pull-request merge parents are not exact")
-            validate_existing_unsealed_marker(repo_root, base_parent)
+            yield validate_existing_unsealed_marker._history_steps(repo_root, base_parent)
         return candidate
     if len(sealed_parents) != 1:
         raise PresealError("sealed preseal topology has unexpected parents")
     return sealed
-
-
-_history_results: ContextVar[dict[tuple, str] | None] = ContextVar(
-    "preseal_history_results", default=None
-)
-
-
-def _memoize_history_validation(validate):
-    """Reuse successful immutable-history checks only within one call tree.
-
-    Published merge wrappers can reach the same sealed history by more than
-    one path. Replaying that history on every path grows exponentially with
-    rolling releases. Keep all checks, including recovery depth, but validate
-    each exact repository/commit/argument tuple once per top-level invocation.
-    Neither failures nor mutable checkout checks are cached, and no result
-    survives the call (including exceptional exits).
-    """
-    @wraps(validate)
-    def checked(repo_root: Path, commit: str, **kwargs) -> str:
-        results = _history_results.get()
-        token = None
-        if results is None:
-            results = {}
-            token = _history_results.set(results)
-        try:
-            key = (validate.__name__, repo_root.resolve(), commit, tuple(sorted(kwargs.items())))
-            if key not in results:
-                results[key] = validate(repo_root, commit, **kwargs)
-            return results[key]
-        finally:
-            if token is not None:
-                _history_results.reset(token)
-    return checked
 
 
 @_memoize_history_validation
@@ -1180,7 +1247,7 @@ def validate_existing_sealed_marker(repo_root: Path, sealed_commit: str) -> str:
     sealed = require_commit(sealed_commit, "sealed base")
     if not commit_path_exists(repo_root, sealed, MARKER_PATH):
         raise PresealError("sealed base does not retain a preseal marker")
-    seal = unwrap_seal_commit(repo_root, sealed)
+    seal = yield unwrap_seal_commit._history_steps(repo_root, sealed)
     marker_parents = parents(repo_root, seal)
     if len(marker_parents) != 1:
         raise PresealError("seal is not the sole child of its marker commit")
@@ -1189,7 +1256,9 @@ def validate_existing_sealed_marker(repo_root: Path, sealed_commit: str) -> str:
         # Strict protected branches require the seal to descend from current
         # main. Authenticate its exact published marker without rewriting the
         # original recipe identity recorded by the package producer.
-        marker_commit = validate_existing_unsealed_marker(repo_root, marker_commit)
+        marker_commit = yield validate_existing_unsealed_marker._history_steps(
+            repo_root, marker_commit
+        )
     recipe_parents = parents(repo_root, marker_commit)
     if len(recipe_parents) != 1:
         raise PresealError("retained marker commit has unexpected parents")
@@ -1199,7 +1268,7 @@ def validate_existing_sealed_marker(repo_root: Path, sealed_commit: str) -> str:
     historical_oracle = validate_oracle_at_recipe(
         repo_root, recipe, marker.get("nextAuthorityOracle")
     )
-    expected = expected_marker(
+    expected = yield expected_marker._history_steps(
         repo_root,
         marker_base,
         recipe,
@@ -1285,7 +1354,7 @@ def validate_existing_unsealed_marker(
     historical_oracle = validate_oracle_at_recipe(
         repo_root, recipe, marker.get("nextAuthorityOracle")
     )
-    expected = expected_marker(
+    expected = yield expected_marker._history_steps(
         repo_root,
         original_base,
         recipe,
@@ -1302,6 +1371,7 @@ def validate_existing_unsealed_marker(
     return published
 
 
+@_history_validation
 def expected_marker(
     repo_root: Path,
     base: str,
@@ -1317,10 +1387,12 @@ def expected_marker(
     base_has_marker = commit_path_exists(repo_root, base_exact, MARKER_PATH)
     if base_has_marker:
         try:
-            validate_existing_sealed_marker(repo_root, base_exact)
+            yield validate_existing_sealed_marker._history_steps(repo_root, base_exact)
         except PresealError:
             try:
-                validate_existing_unsealed_marker(repo_root, base_exact, _depth=_unsealed_depth)
+                yield validate_existing_unsealed_marker._history_steps(
+                    repo_root, base_exact, _depth=_unsealed_depth
+                )
             except PresealError as unsealed_error:
                 raise PresealError(
                     "preseal base is neither an exact seal nor an authenticated recovery history"

@@ -67,15 +67,17 @@ public sealed class Sr6BuildMethodSelectionTests
     }
 
     [TestMethod]
-    public void Canonical_sr6_sum_to_ten_retains_the_priority_preview_not_karma()
+    [DataRow("SumToTen")]
+    [DataRow(Sr6CharacterCreationBuildMethods.SumToTen)]
+    public void Sr6_sum_to_ten_alias_and_canonical_spelling_retain_the_priority_preview(string method)
     {
         MethodInfo continuation = typeof(DesktopDialogFactory)
             .GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
             .Single(info => info.Name == "BuildNewCharacterContinuationDialog" && info.GetParameters().Length == 5);
         DesktopDialogState dialog = (DesktopDialogState)continuation.Invoke(null,
-            new object[] { RulesetDefaults.Sr6, "SumToTen", false, "Six", "VI" })!;
+            new object[] { RulesetDefaults.Sr6, method, false, "Six", "VI" })!;
         Assert.AreEqual("dialog.new_character.priority_workflow", dialog.Id);
-        Assert.AreEqual(Sr6CharacterCreationBuildMethods.SumToTen,
+        Assert.AreEqual(method,
             DesktopDialogFieldValueParser.GetValue(dialog, "newCharacterWorkflowBuildMethod"));
         StringAssert.Contains(DesktopDialogFieldValueParser.GetValue(dialog, "newCharacterPriorityWorkflowSummary")!,
             "Sum-to-Ten Total | 10");

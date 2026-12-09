@@ -49,6 +49,21 @@ public static class DesktopMouseFirstJourneyRuntime
     public const string AmendedRunnerExportEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_AMENDED_RUNNER_EXPORT";
     public const string AmendedRunnerExportReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_AMENDED_RUNNER_EXPORT_RECEIPT";
     public const string AmendedRunnerExportExpectationsEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_AMENDED_RUNNER_EXPORT_EXPECTED";
+    public const string SettingsAmendEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SETTINGS_AMEND";
+    public const string SettingsAmendReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SETTINGS_AMEND_RECEIPT";
+    public const string SettingsAmendDirectoryEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SETTINGS_AMEND_DIRECTORY";
+    public static bool SettingsAmendRequested => string.Equals(
+        Environment.GetEnvironmentVariable(SettingsAmendEnvironmentVariable), "1", StringComparison.Ordinal);
+
+    public static void WriteSettingsAmendReceipt(DesktopSettingsAmendReceipt receipt)
+    {
+        string? path = Environment.GetEnvironmentVariable(SettingsAmendReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(path))
+            throw new InvalidOperationException("Settings amend requires a private receipt path.");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, JsonSerializer.Serialize(receipt, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
     public const string WizardCancelEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_WIZARD_CANCEL";
     public const string KeyboardMatrixEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_KEYBOARD_MATRIX";
 
@@ -1890,3 +1905,13 @@ public sealed record DesktopMouseFirstJourneyPlan(
     string? Metatype,
     string? PriorityTalent,
     string? PriorityTalentChoice);
+
+// A settings checkpoint is not a package-consumer or cross-device acceptance receipt.
+public sealed record DesktopSettingsAmendReceipt(
+    string WorkspaceId, long SavedRevision, string ProfileId, string Directory,
+    string CoreRuntimeSource, string CorePackageRecipe, string RuntimePackageVersion,
+    string ManifestGuid, string ManifestSha256, string AmendSha256,
+    string PersistedCatalogSha256, bool DurableProfileReopened,
+    Chummer.Contracts.Characters.CharacterCreationPrerequisiteState? CoreBefore,
+    Chummer.Contracts.Characters.CharacterCreationPrerequisiteState? CoreAfter,
+    bool CoreAmendObserved, bool Passed, string Scope);

@@ -326,8 +326,8 @@ internal static class DesktopMouseFirstJourneyRunner
                         ObservedInputEvents: observedInputEvents,
                         ScenarioId: plan.ScenarioId,
                         WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
-                        CharacterName: "Mouse Journey Runner",
-                        CharacterAlias: null,
+                        CharacterName: window.SnapshotStateForAutomation().Profile?.Name,
+                        CharacterAlias: window.SnapshotStateForAutomation().Profile?.Alias,
                         RulesetId: "sr5",
                         BuildMethod: null,
                         MetatypeCategory: null,
@@ -747,6 +747,84 @@ internal static class DesktopMouseFirstJourneyRunner
                         VerificationNotes:
                         [
                             "Controller9543 fictional-magician export checkpoint: the bundled SR5 Career magician sample (Soma-Career.chum5) was imported through the production import coordinator, saved through the product save command into the durable state root, saved-as native .chum5 through the real DownloadAsync dispatch, and exported as the ordinary portable export bundle through the real ExportAsync dispatch; both payloads were verified to carry the magician markers and the learned sustained spells."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+
+            if (DesktopMouseFirstJourneyRuntime.SettingsAmendRequested)
+            {
+                RecordStep(steps, "settings amend leg: enable named campaign amend via Tools > character_settings");
+                DesktopUserJourneyWorkflowEvidence amendEvidence = await ExerciseSettingsAmendLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token,
+                    recordPointerAction,
+                    recordTextEntryAction);
+                userJourneyWorkflows.Add(amendEvidence);
+                DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                foreach (KeyValuePair<string, bool> amendAssertion in amendEvidence.Assertions)
+                {
+                    if (!amendAssertion.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"Settings amend leg assertion failed: {amendAssertion.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: settings amend leg assertion {amendAssertion.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: "Mouse Journey Runner",
+                        CharacterAlias: null,
+                        RulesetId: "sr5",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: true,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Settings amend: the active profile survived Save, Close, disk read and dialog reopen; the Core prerequisite service returned changed authoritative rank weights bound to this saved workspace and profile. This is not fresh-process, phone or return-sync acceptance.",
                         ],
                         UserJourneyWorkflows: userJourneyWorkflows));
                 Environment.ExitCode = 0;
@@ -3368,6 +3446,161 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     /// production presenter load path, and waits until the overview snapshot
     /// reports it clean and persisted. Shared by both recovery legs.
     /// </summary>
+    internal static Chummer5CharacterSettingsProfile VerifySettingsAmendProfile(
+        string catalogJson, string profileId, string directory)
+    {
+        // Do not use the editor's recovery/default parser for acceptance.
+        var catalog = JsonSerializer.Deserialize<Chummer5CharacterSettingsCatalog>(catalogJson)
+            ?? throw new InvalidOperationException("Settings catalog is missing.");
+        if (string.IsNullOrWhiteSpace(profileId) || catalog.ActiveProfileId != profileId
+            || catalog.Profiles.Count(profile => profile.Id == profileId) != 1)
+            throw new InvalidOperationException("Reopened active settings profile differs from the saved profile.");
+        var profile = catalog.Profiles.Single(profile => profile.Id == profileId);
+        XElement settings = XDocument.Parse(profile.Xml).Root
+            ?? throw new InvalidOperationException("Reopened profile has no settings XML.");
+        var entries = settings.Element("customdatadirectorynames")?.Elements("customdatadirectoryname")
+            .Where(item => (string?)item.Element("directoryname") == directory).ToArray() ?? [];
+        if (settings.Name != "settings" || entries.Length != 1
+            || !bool.TryParse((string?)entries[0].Element("enabled"), out bool enabled) || !enabled)
+            throw new InvalidOperationException("The selected amend directory is not uniquely enabled in the active profile.");
+        return profile;
+    }
+
+    internal static string EnableSettingsAmendDirectory(string field, string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || directory.IndexOfAny(['\r', '\n', '/', '\\']) >= 0
+            || directory is "." or "..") throw new InvalidOperationException("Invalid amend directory name.");
+        List<string> lines = field.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).ToList();
+        int found = -1;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            string line = lines[i].Trim();
+            if (!(line.StartsWith("[x] ", StringComparison.OrdinalIgnoreCase) || line.StartsWith("[ ] ", StringComparison.Ordinal)))
+                throw new InvalidOperationException("Unrecognized custom-data entry; refusing to replace it.");
+            if (line[4..] != directory) continue;
+            if (found >= 0) throw new InvalidOperationException("Duplicate amend directory.");
+            found = i;
+        }
+        if (found >= 0) lines[found] = "[x] " + directory;
+        else lines.Add("[x] " + directory);
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    internal static bool HasChangedSettingsAmendCoreResult(
+        CharacterCreationPrerequisiteState? before, CharacterCreationPrerequisiteState? after,
+        CharacterWorkspaceId workspaceId, long savedRevision, string profileId)
+    {
+        bool Valid(CharacterCreationPrerequisiteState? state) => state is not null
+            && state.RulesetId == "sr5" && string.Equals(state.BuildMethod, "SumToTen", StringComparison.OrdinalIgnoreCase)
+            && state.Binding.WorkspaceId == workspaceId && state.Binding.SavedRevision == savedRevision
+            && state.Binding.ContentRevision == savedRevision && savedRevision > 0
+            && state.Authority.SettingsProfileId == profileId && state.Authority.IsAuthoritative
+            && state.Blockers.Count == 0 && state.Authority.Blockers.Count == 0
+            && !string.IsNullOrWhiteSpace(state.Authority.AuthorityDigest)
+            && !string.IsNullOrWhiteSpace(state.Authority.EffectivePrioritiesInputsDigest)
+            && !string.IsNullOrWhiteSpace(state.Authority.SelectedPriorityCustomDataInputsDigest)
+            && state.Authority.RankWeights.Count == 5
+            && state.Authority.RankWeights.Select(weight => weight.Rank).Order(StringComparer.Ordinal).SequenceEqual(new[] { "A", "B", "C", "D", "E" });
+        return Valid(before) && Valid(after)
+            && before!.Authority.AuthorityDigest != after!.Authority.AuthorityDigest
+            && before.Authority.EffectivePrioritiesInputsDigest != after.Authority.EffectivePrioritiesInputsDigest
+            && before.Authority.SelectedPriorityCustomDataInputsDigest != after.Authority.SelectedPriorityCustomDataInputsDigest
+            && !before.Authority.RankWeights.Select(weight => (weight.Rank, weight.Value)).OrderBy(weight => weight.Rank)
+                .SequenceEqual(after.Authority.RankWeights.Select(weight => (weight.Rank, weight.Value)).OrderBy(weight => weight.Rank));
+    }
+
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSettingsAmendLegAsync(
+        MainWindow window, DesktopMouseFirstJourneyContext context, List<string> steps,
+        List<string> screenshotPaths, CancellationToken ct, Action recordPointerAction, Action recordTextEntryAction)
+    {
+        // This leg changes preferences. It must use an explicitly isolated test state root.
+        string? isolatedRoot = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_STATE_ROOT");
+        if (string.IsNullOrWhiteSpace(isolatedRoot) || !Path.IsPathFullyQualified(isolatedRoot)
+            || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.SettingsAmendReceiptEnvironmentVariable)))
+            throw new InvalidOperationException("Settings amend requires an isolated state root and a private receipt path.");
+        string directory = (Environment.GetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.SettingsAmendDirectoryEnvironmentVariable)
+            ?? "Sum-to-Ten Improved").Trim();
+        EnableSettingsAmendDirectory(string.Empty, directory); // Validate before path construction or mutation.
+        string repoRoot = DesktopRepoRootLocator.ResolveChummerPresentationRepoRootOrFallback(AppContext.BaseDirectory, Directory.GetCurrentDirectory());
+        if (!DesktopCoreContentRootResolver.TryResolve(repoRoot, out string contentRoot))
+            throw new InvalidOperationException("Settings amend requires the pinned Core content.");
+        string packageDirectory = Path.Combine(contentRoot, "Chummer", "customdata", directory);
+        string manifestPath = Path.Combine(packageDirectory, "manifest.xml");
+        string amendPath = Path.Combine(packageDirectory, "amend_priorities.xml");
+        byte[] manifest = File.ReadAllBytes(manifestPath);
+        byte[] amend = File.ReadAllBytes(amendPath);
+        string guid = XDocument.Parse(Encoding.UTF8.GetString(manifest)).Root?.Element("guid")?.Value ?? string.Empty;
+        if (!Guid.TryParse(guid, out _) || amend.Length == 0)
+            throw new InvalidOperationException("Selected pinned amend package lacks identity or content.");
+        static string Hash(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        CharacterOverviewState loaded = await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+        CharacterWorkspaceId workspaceId = loaded.WorkspaceId!.Value;
+        var core = App.Services!.GetRequiredService<ICharacterCreationPrerequisiteService>();
+        CharacterCreationPrerequisiteState? ObserveCore()
+        {
+            var result = core.Load(new CharacterCreationPrerequisiteLoadRequest(workspaceId));
+            return result.Outcome == CharacterCreationFoundationOutcomes.Success ? result.Value : null;
+        }
+        CharacterCreationPrerequisiteState? before = ObserveCore();
+        string profileId = Chummer5CharacterSettingsProfiles.ParseCatalog(loaded.Preferences.CharacterSettingsCatalogJson).ActiveProfileId;
+        const string section = "custom-data";
+        string fieldId = Chummer5CharacterSettingsProfiles.FieldId("treCustomDataDirectories");
+        string inputName = DesktopDialogAccessibility.BuildFieldInputName(fieldId);
+        async Task OpenSettings()
+        {
+            MenuItem menu = await OpenMenuAsync(window, "ToolsMenuButton", "tools", steps, ct, recordPointerAction);
+            await ClickOpenMenuCommandAsync(menu, "character_settings", "tools", steps, ct, recordPointerAction);
+            await WaitForDialogAsync(window, Chummer5CharacterSettingsProfiles.DialogId, steps, ct);
+            await SetDialogSelectFieldAsync(window, Chummer5CharacterSettingsProfiles.SectionFieldId, section,
+                steps, ct, recordPointerAction, () => { }, () => { });
+            await WaitForAsync(steps, "settings amend custom-data field visible",
+                () => FindVisibleDescendant<TextBox>(ResolveDialogRoot(window), inputName) is not null, ct);
+        }
+        async Task<string> ReadField() => await Dispatcher.UIThread.InvokeAsync(() =>
+            FindVisibleDescendant<TextBox>(ResolveDialogRoot(window), inputName)?.Text
+                ?? throw new InvalidOperationException("Settings amend field is absent."));
+        await OpenSettings();
+        string written = EnableSettingsAmendDirectory(await ReadField(), directory);
+        await SetDialogTextFieldAsync(window, fieldId, written, steps, ct);
+        recordTextEntryAction();
+        await ClickDialogActionAsync(window, Chummer5CharacterSettingsProfiles.SaveActionId, steps, ct, recordPointerAction);
+        await WaitForAsync(steps, "settings amend saved profile enabled", () =>
+        {
+            try { VerifySettingsAmendProfile(window.SnapshotStateForAutomation().Preferences.CharacterSettingsCatalogJson, profileId, directory); return true; }
+            catch (Exception error) when (error is JsonException or InvalidOperationException or System.Xml.XmlException) { return false; }
+        }, ct);
+        string savedCatalog = window.SnapshotStateForAutomation().Preferences.CharacterSettingsCatalogJson;
+        VerifySettingsAmendProfile(savedCatalog, profileId, directory);
+        await ClickDialogActionAsync(window, Chummer5CharacterSettingsProfiles.SaveAndCloseActionId, steps, ct, recordPointerAction);
+        await WaitForAsync(steps, "settings amend dialog closed", () => ResolveVisibleDialogWindow()?.BoundDialogId != Chummer5CharacterSettingsProfiles.DialogId, ct);
+        // Read the file, never the singleton cache or the closed dialog snapshot.
+        if (!DesktopPreferenceRuntime.TryLoadState(context.HeadId, out var durable) || durable.CharacterSettingsCatalogJson != savedCatalog)
+            throw new InvalidOperationException("Settings amend save did not survive a disk read.");
+        var reopenedProfile = VerifySettingsAmendProfile(durable.CharacterSettingsCatalogJson, profileId, directory);
+        await OpenSettings();
+        if (!string.Equals(await ReadField(), written, StringComparison.Ordinal))
+            throw new InvalidOperationException("Reopened settings field did not preserve the ordered custom-data entries.");
+        DesktopDialogState reopenedDialog = window.SnapshotStateForAutomation().ActiveDialog
+            ?? throw new InvalidOperationException("Reopened settings dialog is absent.");
+        if (DesktopDialogFieldValueParser.GetValue(reopenedDialog, Chummer5CharacterSettingsProfiles.LoadedProfileFieldId) != profileId
+            || !XNode.DeepEquals(XDocument.Parse(reopenedProfile.Xml), XDocument.Parse(
+                DesktopDialogFieldValueParser.GetValue(reopenedDialog, Chummer5CharacterSettingsProfiles.DraftXmlFieldId)!)))
+            throw new InvalidOperationException("Reopened dialog has a different profile or settings XML.");
+        await ClickDialogActionAsync(window, "cancel", steps, ct, recordPointerAction);
+        CharacterCreationPrerequisiteState? after = ObserveCore();
+        bool coreChanged = HasChangedSettingsAmendCoreResult(before, after, workspaceId, loaded.SavedRevision, profileId);
+        DesktopMouseFirstJourneyRuntime.WriteSettingsAmendReceipt(new(
+            workspaceId.Value, loaded.SavedRevision, profileId, directory,
+            DesktopCoreContentRootResolver.RuntimeSourceCommit, DesktopCoreContentRootResolver.PackageRecipeCommit,
+            typeof(ICharacterCreationPrerequisiteService).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false).OfType<System.Reflection.AssemblyInformationalVersionAttribute>().SingleOrDefault()?.InformationalVersion ?? string.Empty,
+            guid, Hash(manifest), Hash(amend), Hash(Encoding.UTF8.GetBytes(savedCatalog)), true,
+            before, after, coreChanged, coreChanged,
+            "Desktop settings save/disk-read/dialog-reopen and Core prerequisite observations only; no fresh-process, phone or return-sync claim."));
+        return new DesktopUserJourneyWorkflowEvidence("settings_amend_workflow", [],
+            new Dictionary<string, bool> { ["enabled_profile_durable_reopen"] = true, ["core_backed_amend_changed"] = coreChanged },
+            ["Settings saved, closed and reopened from the persisted catalog. Core results must be authoritative, bound to this saved workspace/profile, and changed; unchanged or unavailable rules fail this leg."]);
+    }
+
     private static async Task<CharacterOverviewState> LoadSavedWorkspaceForRewardLegAsync(
         MainWindow window,
         List<string> steps,

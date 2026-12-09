@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -44,8 +45,8 @@ def test_history_validation_reuses_success_only_inside_one_call_tree(tmp_path) -
         calls.append((root, commit, _depth))
         if commit != "0":
             prior = str(int(commit) - 1)
-            assert history(root, prior, _depth=_depth) == prior
-            assert history(root, prior, _depth=_depth) == prior
+            assert (yield history._history_steps(root, prior, _depth=_depth)) == prior
+            assert (yield history._history_steps(root, prior, _depth=_depth)) == prior
         return commit
 
     assert history(tmp_path, "8") == "8"
@@ -67,14 +68,14 @@ def test_history_cache_preserves_depth_repository_and_failures(tmp_path) -> None
 
     @preseal._memoize_history_validation
     def transaction(root, commit):
-        assert history(root, commit) == commit
-        assert history(root, commit) == commit
-        assert history(root / "another-repository", commit) == commit
+        assert (yield history._history_steps(root, commit)) == commit
+        assert (yield history._history_steps(root, commit)) == commit
+        assert (yield history._history_steps(root / "another-repository", commit)) == commit
         with pytest.raises(preseal.PresealError):
-            history(root, commit, _depth=1)
+            yield history._history_steps(root, commit, _depth=1)
         for _ in range(2):
             with pytest.raises(preseal.PresealError):
-                history(root, "bad")
+                yield history._history_steps(root, "bad")
         raise preseal.PresealError("transaction failed")
 
     with pytest.raises(preseal.PresealError, match="transaction failed"):
@@ -882,6 +883,63 @@ def test_recovery_after_sixty_four_integrations_keeps_transaction_and_depth_chec
     tampered = commit(repository, "invalid authority after long history")
     with pytest.raises(preseal.PresealError):
         preseal.validate_existing_unsealed_marker(repository, tampered, _depth=64)
+
+
+@pytest.mark.parametrize("tamper_oldest", [False, True])
+def test_full_recovery_depth_authenticates_every_transaction(tmp_path: Path, tamper_oldest: bool) -> None:
+    recursion_limit = sys.getrecursionlimit()
+    repository, _, first_recipe, head = fixture(tmp_path)
+    marker_path = repository / preseal.MARKER_PATH
+    template = json.loads(marker_path.read_text())
+    if tamper_oldest:
+        checkout(repository, first_recipe)
+        invalid = dict(template, authority=True)
+        marker_path.write_bytes(preseal.canonical_json_bytes(invalid))
+        head = commit(repository, "invalid oldest transaction")
+
+    recipe_path = repository / "scripts/ai/verify_fresh_checkout_package_plane.py"
+    # Construct real immutable history without repeatedly validating each prefix.
+    # Only the oldest marker is corrupted in the negative case; every later
+    # marker has the correct trees, inventory, locks, oracle and exact parents.
+    # Merge wrappers exercise the same publication topology as rolling PRs.
+    for number in range(1, preseal.MAX_UNSEALED_RECOVERY_DEPTH + 1):
+        base = head
+        recipe_path.write_text(f"# reviewed boundary integration {number}\n", encoding="utf-8")
+        recipe = commit(repository, f"boundary recipe {number}")
+        marker = dict(
+            template,
+            baseCommit=base,
+            baseTree=preseal.tree(repository, base),
+            recipeTree=preseal.tree(repository, recipe),
+            recipeChanges=preseal.diff_rows(repository, base, recipe),
+        )
+        marker_path.write_bytes(preseal.canonical_json_bytes(marker))
+        marker_head = commit(repository, f"boundary marker {number}")
+        head = synthetic_commit(repository, preseal.tree(repository, marker_head), base, marker_head)
+        checkout(repository, head)
+        if number == preseal.MAX_UNSEALED_RECOVERY_DEPTH - 1:
+            if tamper_oldest:
+                with pytest.raises(preseal.PresealError) as rejected:
+                    preseal.validate_existing_unsealed_marker(repository, head)
+                cause = rejected.value
+                while cause.__cause__ is not None:
+                    cause = cause.__cause__
+                assert "marker differs from its exact transaction" in str(cause)
+                assert preseal._history_results.get() is None
+                assert sys.getrecursionlimit() == recursion_limit
+                return
+            assert preseal.validate_existing_unsealed_marker(repository, head) == marker_head
+            assert preseal._history_results.get() is None
+
+    # The next transaction still fails at the original 128-entry limit.
+    with pytest.raises(preseal.PresealError) as rejected:
+        preseal.validate_existing_unsealed_marker(repository, head)
+    cause = rejected.value
+    while cause.__cause__ is not None:
+        cause = cause.__cause__
+    assert "bounded depth" in str(cause)
+    assert preseal._history_results.get() is None
+    assert sys.getrecursionlimit() == recursion_limit
 
 
 def test_seventeen_reviewed_integrations_keep_full_history_authentication(tmp_path: Path) -> None:

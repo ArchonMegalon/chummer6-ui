@@ -3,6 +3,7 @@ using Chummer.Avalonia;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Chummer.Tests.Presentation;
@@ -10,6 +11,58 @@ namespace Chummer.Tests.Presentation;
 [TestClass]
 public sealed class DesktopMouseFirstJourneyRuntimeTests
 {
+    [TestMethod]
+    public void Settings_amend_reopen_requires_unique_enabled_entry_in_the_saved_active_profile()
+    {
+        string Catalog(string active, string entry) => System.Text.Json.JsonSerializer.Serialize(new
+        {
+            ActiveProfileId = active,
+            Profiles = new[] { new { Id = "profile", Name = "Fixture", Xml = "<settings><customdatadirectorynames>" + entry + "</customdatadirectorynames></settings>" } }
+        });
+        string Entry(string enabled) => "<customdatadirectoryname><directoryname>Sum-to-Ten Improved</directoryname><enabled>" + enabled + "</enabled><order>0</order></customdatadirectoryname>";
+        void Verify(string json) => DesktopMouseFirstJourneyRunner.VerifySettingsAmendProfile(json, "profile", "Sum-to-Ten Improved");
+        Assert.ThrowsExactly<InvalidOperationException>(() => Verify(Catalog("profile", Entry("False"))));
+        Assert.ThrowsExactly<InvalidOperationException>(() => Verify(Catalog("other", Entry("True"))));
+        Assert.ThrowsExactly<InvalidOperationException>(() => Verify(Catalog("profile", Entry("True") + Entry("True"))));
+        Assert.ThrowsExactly<InvalidOperationException>(() => Verify(Catalog("profile", "")));
+        Verify(Catalog("profile", Entry("True")));
+        Assert.AreEqual("[x] First" + Environment.NewLine + "[x] Sum-to-Ten Improved" + Environment.NewLine + "[ ] Last",
+            DesktopMouseFirstJourneyRunner.EnableSettingsAmendDirectory("[x] First\n[ ] Sum-to-Ten Improved\n[ ] Last", "Sum-to-Ten Improved"));
+        Assert.ThrowsExactly<InvalidOperationException>(() => DesktopMouseFirstJourneyRunner.EnableSettingsAmendDirectory("unrecognized entry", "Sum-to-Ten Improved"));
+    }
+
+    [TestMethod]
+    public void Settings_amend_core_check_rejects_unavailable_unchanged_unbound_or_disabled_rules()
+    {
+        var workspace = new Chummer.Contracts.Workspaces.CharacterWorkspaceId("settings-fixture");
+        var authority = Chummer.Contracts.Characters.CharacterCreationPrerequisiteAuthority.Unavailable with
+        {
+            SettingsProfileId = "profile", IsAuthoritative = true, Blockers = [], AuthorityDigest = "base-authority",
+            EffectivePrioritiesInputsDigest = "base-effective", SelectedPriorityCustomDataInputsDigest = "base-selected",
+            RankWeights = new[] { "A", "B", "C", "D", "E" }.Select((rank, index) =>
+                new Chummer.Contracts.Characters.CharacterCreationPriorityRankWeight(rank, 4 - index, [])).ToArray()
+        };
+        var before = new Chummer.Contracts.Characters.CharacterCreationPrerequisiteState("fixture",
+            new(workspace, 7, 7, "character", "auxiliary", "base-authority"), "sr5", "SumToTen", false,
+            authority, null!, null, null, false, false, [], "snapshot");
+        var after = before with { Authority = authority with
+        {
+            AuthorityDigest = "amended-authority", EffectivePrioritiesInputsDigest = "amended-effective",
+            SelectedPriorityCustomDataInputsDigest = "amended-selected", RankWeights = authority.RankWeights.Select(weight => weight with { Value = weight.Value + 1 }).ToArray()
+        }};
+        bool Check(Chummer.Contracts.Characters.CharacterCreationPrerequisiteState? candidate) =>
+            DesktopMouseFirstJourneyRunner.HasChangedSettingsAmendCoreResult(before, candidate, workspace, 7, "profile");
+        Assert.IsFalse(Check(null));
+        Assert.IsFalse(Check(before));
+        Assert.IsFalse(Check(after with { Authority = after.Authority with { IsAuthoritative = false } }));
+        Assert.IsFalse(Check(after with { Authority = after.Authority with { SettingsProfileId = "other" } }));
+        Assert.IsFalse(Check(after with { Binding = after.Binding with { WorkspaceId = new("other") } }));
+        Assert.IsFalse(Check(after with { Binding = after.Binding with { SavedRevision = 6 } }));
+        Assert.IsFalse(Check(after with { Authority = after.Authority with { SelectedPriorityCustomDataInputsDigest = "" } }));
+        Assert.IsFalse(Check(after with { Authority = after.Authority with { RankWeights = authority.RankWeights.Select(weight => weight with { SourceAnchorIds = ["different-array"] }).ToArray() } }));
+        Assert.IsTrue(Check(after)); // Synthetic observation tests the guard, never a native/Core acceptance claim.
+    }
+
     [TestMethod]
     [DataRow("{\"verificationNotes\":[\"SR6 skill-editor save/cancel route completed in this process\"]}")]
     [DataRow("{\"scenarioId\":\"sr6-skill-editor\"}")]
