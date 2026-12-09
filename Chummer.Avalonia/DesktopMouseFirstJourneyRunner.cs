@@ -1130,8 +1130,25 @@ internal static class DesktopMouseFirstJourneyRunner
                         $"The reopened profile '{restoredName}' does not match the saved character '{savedCharacterName}'.");
                 }
 
+                string savedBuildMethod = saved.RootElement.TryGetProperty("buildMethod", out System.Text.Json.JsonElement savedBuildMethodElement)
+                    && savedBuildMethodElement.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? savedBuildMethodElement.GetString() ?? string.Empty : string.Empty;
+                bool restoredIsLifeModuleDraft = string.Equals(savedBuildMethod, "LifeModule", StringComparison.OrdinalIgnoreCase);
+                // WIN-009 gen19 item 2: a LifeModule foundation draft is intentionally
+                // unfinished (created=false); the reopen contract is inverted.
                 bool restoredCreated = restoredOverview.Profile?.Created == true;
-                if (!restoredCreated)
+                if (restoredIsLifeModuleDraft)
+                {
+                    // WIN-009 gen19 item 2: the draft must stay unfinished across the cold
+                    // process boundary; finalization here would prove the draft ledger was
+                    // not honored.
+                    if (restoredCreated)
+                    {
+                        throw new InvalidOperationException("The reopened LifeModule foundation draft unexpectedly reports created=true; the gen19 item-2 draft contract is inverted.");
+                    }
+                    RecordStep(steps, "reopen LifeModule draft contract: profile stays created=false after the cold process boundary");
+                }
+                else if (!restoredCreated)
                 {
                     throw new InvalidOperationException("The reopened profile is not marked created; finalization did not persist.");
                 }
@@ -1152,9 +1169,6 @@ internal static class DesktopMouseFirstJourneyRunner
                 // binding is proven to survive the cold process boundary.
                 // Gated to the same wizard-driven Priority plans the first leg
                 // checks; the saved receipt carries the plan identity.
-                string savedBuildMethod = saved.RootElement.TryGetProperty("buildMethod", out System.Text.Json.JsonElement savedBuildMethodElement)
-                    && savedBuildMethodElement.ValueKind == System.Text.Json.JsonValueKind.String
-                        ? savedBuildMethodElement.GetString() ?? string.Empty : string.Empty;
                 // WIN-009 gen18 (Controller9637): magic-editor legs export their
                 // picked spell/power ids to the magic-reopen sidecar after a
                 // successful save; the fresh-process reopen leg verifies the
@@ -1325,9 +1339,20 @@ internal static class DesktopMouseFirstJourneyRunner
                         + $"special_points={reopenedExact.SpecialPointUsed}/{reopenedExact.SpecialPointTotal} (document-backed)");
                 }
 
-                if (restoredOverview.CreationWizard is not null)
+                if (restoredOverview.CreationWizard is not null && !restoredIsLifeModuleDraft)
                 {
                     throw new InvalidOperationException("The creation wizard is still visible after reopening a finalized character.");
+                }
+                if (restoredIsLifeModuleDraft)
+                {
+                    // WIN-009 gen19 item 2: the parameterless MainWindow chain must
+                    // re-present the creation wizard for the unfinished LifeModule draft
+                    // (the presenter resolution under proof in 41fd1377f).
+                    if (restoredOverview.CreationWizard is null)
+                    {
+                        throw new InvalidOperationException("The LifeModule draft reopen did not re-present the creation wizard (gen19 item 2).");
+                    }
+                    RecordStep(steps, "reopen LifeModule draft contract: creation wizard re-presented for the unfinished draft");
                 }
 
                 // Gen18 (T664): the fresh-process reopen must verify the FULL
@@ -1589,6 +1614,43 @@ internal static class DesktopMouseFirstJourneyRunner
                     }
                 }
 
+                if (restoredIsLifeModuleDraft)
+                {
+                    // WIN-009 gen19 item 2: prove the re-presented wizard actually hosts
+                    // the retained stage. The projector resolves an unfinished Life-Modules
+                    // draft (foundationAuthority.HasPendingDraft) to the LifeModules step,
+                    // which hosts the Life-Modules journey (Formative Years stage 2), so
+                    // the cold-process reopen must land there with the stage intact.
+                    await WaitForAsync(
+                        steps,
+                        "re-presented Life Modules wizard hosts the retained life-modules stage",
+                        () =>
+                        {
+                            CharacterCreationWizardControl? reopenedWizard = FindWizardControl(window);
+                            if (reopenedWizard is null)
+                            {
+                                return false;
+                            }
+                            CharacterCreationWizardDesktopState? reopenedState = reopenedWizard.StateForAutomation();
+                            if (reopenedState is null
+                                || !string.Equals(reopenedState.ActiveStepId, CharacterCreationWizardStepIds.LifeModules, StringComparison.Ordinal))
+                            {
+                                return false;
+                            }
+                            return string.Equals(reopenedState.JourneyStep?.CurrentStageId, CharacterCreationLifeModuleStageIds.FormativeYears, StringComparison.Ordinal);
+                        },
+                        journeyTimeout.Token);
+                    CharacterCreationWizardControl? confirmedWizard = FindWizardControl(window);
+                    CharacterCreationWizardDesktopState? confirmedState = confirmedWizard?.StateForAutomation();
+                    string? confirmedStep = confirmedState?.ActiveStepId;
+                    if (!string.Equals(confirmedStep, CharacterCreationWizardStepIds.LifeModules, StringComparison.Ordinal)
+                        || !string.Equals(confirmedState?.JourneyStep?.CurrentStageId, CharacterCreationLifeModuleStageIds.FormativeYears, StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException("The LifeModule draft reopen left the wizard at step '" + (confirmedStep ?? "<none>") + "' stage '" + (confirmedState?.JourneyStep?.CurrentStageId ?? "<none>") + "'; the retained life-modules stage did not survive.");
+                    }
+                    RecordStep(steps, "reopen LifeModule draft contract: wizard re-presented at the life-modules step (retained stage) active=" + confirmedStep + " stage=" + (confirmedState?.JourneyStep?.CurrentStageId ?? "<none>"));
+                }
+
                 await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "09-reopen-restored");
                 RecordStep(steps, $"reopen verified: workspaceId={restoredWorkspaceId}, name={restoredName}, profileCreated={restoredCreated}, wizardVisible={restoredOverview.CreationWizard is not null}");
 
@@ -1623,7 +1685,9 @@ internal static class DesktopMouseFirstJourneyRunner
                         ActiveDialogId: null,
                         VerificationNotes:
                         [
-                            "Item-3 reopen verification: the finalized character was reloaded in a fresh process through the production presenter load path; profile Created, workspace clean and persisted, creation wizard closed."
+                            restoredIsLifeModuleDraft
+                                ? "WIN-009 gen19 item-2 reopen verification: the unfinished LifeModule foundation draft was reloaded in a fresh process through the production presenter load path; profile stays created=false, workspace clean and persisted, creation wizard re-presented with the retained foundation stage."
+                                : "Item-3 reopen verification: the finalized character was reloaded in a fresh process through the production presenter load path; profile Created, workspace clean and persisted, creation wizard closed."
                         ],
                         UserJourneyWorkflows: null));
                 Environment.ExitCode = 0;
@@ -2323,11 +2387,25 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                         journeyTimeout.Token)
                     : ExactCharacterEvidence.Failed(
                         "not a wizard-driven Priority plan; the exact-character check does not apply");
+                bool lifeModuleFoundationPlan = string.Equals(
+                    plan.BuildMethod,
+                    CharacterCreationBuildMethods.LifeModules,
+                    StringComparison.OrdinalIgnoreCase);
+                // WIN-009 gen19 item 2 (T1146): honest routes per plan family.
+                // Priority/SumToTen keep the exact-character contract; a
+                // Life-Module foundation plan proves its OWN precondition - the
+                // document was positively classified as a foundation-stage
+                // draft (created=False, bootstrap stage present, no attributes
+                // container) - because the attributes stage opens after
+                // foundation selection; every other plan keeps the seeded
+                // 28-point sum contract.
                 bool starterAttributesMatchSeededWorkspace =
-                    starterAttributeEvidence.IsValid
-                    && (wizardDrivenPriorityPlan
-                        ? exactCharacterEvidence.Succeeded
-                        : starterAttributeSum == SeededStarterNaturalAttributeTotal);
+                    wizardDrivenPriorityPlan
+                        ? starterAttributeEvidence.IsValid && exactCharacterEvidence.Succeeded
+                        : lifeModuleFoundationPlan
+                            ? starterAttributeEvidence.LegitimateAbsence
+                            : starterAttributeEvidence.IsValid
+                                && starterAttributeSum == SeededStarterNaturalAttributeTotal;
                 bool sectionPreviewOmitsReviewCopy = sectionReviewPanel is null || !sectionReviewPanel.IsVisible;
                 bool visibleWorkspaceNonblank = !string.IsNullOrWhiteSpace(ReadWindowTextSnapshot(window))
                     && !string.IsNullOrWhiteSpace(openedOverviewState.ActiveSectionJson);
@@ -2341,6 +2419,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     + $"profile_identity={profileIdentityMatches.ToString().ToLowerInvariant()}; "
                     + $"total_attributes={openedOverviewState.Build?.TotalAttributes}; "
                     + $"natural_attribute_sum={starterAttributeSum}; "
+            + $"legitimate_absence={starterAttributeEvidence.LegitimateAbsence.ToString().ToLowerInvariant()}; "
                     + $"natural_attribute_evidence={(starterAttributeEvidence.IsValid ? "valid" : starterAttributeEvidence.Diagnostics)}; "
                     + $"state_open_count={openedOverviewState.OpenWorkspaces.Count}; "
                     + $"session_open_count={openedOverviewState.Session.OpenWorkspaces.Count}");
@@ -4559,8 +4638,14 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     /// <summary>
     /// Evidence record for the seeded starter attribute read. Sum is -1 when
     /// any binding or parsing precondition fails; Diagnostics explains why.
+    /// LegitimateAbsence (WIN-009 gen19 item 2, T1146): the document was
+    /// positively classified as a foundation-stage Life-Module draft - the
+    /// stage that opens AFTER foundation selection - so the absence of an
+    /// attributes container is the character's true state, not a parse
+    /// failure. IsValid stays false (Sum=-1); the journey gate reads the
+    /// flag instead of the sum for Life-Module plans.
     /// </summary>
-    internal sealed record StarterAttributeEvidence(int Sum, string Diagnostics)
+    internal sealed record StarterAttributeEvidence(int Sum, string Diagnostics, bool LegitimateAbsence = false)
     {
         public bool IsValid => Sum >= 0;
     }
@@ -5300,6 +5385,17 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             return new StarterAttributeEvidence(-1, editionDiagnostic);
         }
 
+        // WIN-009 gen19 item 2 (T1146): a foundation-stage Life-Module draft
+        // has NO attributes container by design - the attributes stage opens
+        // only after foundation selection completes. Classify that legitimate
+        // absence first; every other document shape falls through to the
+        // strict natural-attribute parse below (fail-closed preserved).
+        StarterAttributeEvidence foundationAbsence = ClassifyLifeModuleFoundationAbsence(root);
+        if (foundationAbsence.LegitimateAbsence)
+        {
+            return foundationAbsence;
+        }
+
         StarterAttributeEvidence parsed = SumNaturalAttributes(root);
         return parsed;
     }
@@ -5464,6 +5560,56 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         return sum <= int.MaxValue
             ? new StarterAttributeEvidence((int)sum, "exactly one valid totalvalue per each of 8 natural attributes")
             : new StarterAttributeEvidence(-1, "natural attribute sum overflow");
+    }
+
+    /// <summary>
+    /// WIN-009 gen19 item 2 (T1146): the SR5 Life-Module creation route saves
+    /// its foundation draft BEFORE the attributes stage opens, so the saved
+    /// document legitimately carries no attributes container yet. Positively
+    /// classify exactly that shape - one scalar LifeModule buildmethod, one
+    /// scalar created=False, one scalar creationbootstrap stage, and zero
+    /// attributes containers - and only that shape. Any other document
+    /// (wrong buildmethod, created=True, missing bootstrap, or any attributes
+    /// content at all) falls through to the strict parse and stays rejected.
+    /// </summary>
+    internal static StarterAttributeEvidence ClassifyLifeModuleFoundationAbsence(XElement root)
+    {
+        if (root.Elements("attributes").Any())
+        {
+            // Any attributes content at all: not a foundation-stage draft;
+            // the strict parse owns the verdict (fail-closed).
+            return new StarterAttributeEvidence(-1, "not a Life-Module foundation absence: attributes present");
+        }
+
+        if (root.Elements("buildmethod").ToArray() is not [var buildMethod]
+            || buildMethod.HasElements || buildMethod.HasAttributes
+            || !string.Equals(buildMethod.Value.Trim(), CharacterCreationBuildMethods.LifeModules,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return new StarterAttributeEvidence(-1, "not a Life-Module foundation absence: buildmethod");
+        }
+
+        if (root.Elements("created").ToArray() is not [var created]
+            || created.HasElements || created.HasAttributes
+            || !string.Equals(created.Value.Trim(), "False", StringComparison.OrdinalIgnoreCase))
+        {
+            return new StarterAttributeEvidence(-1, "not a Life-Module foundation absence: created flag");
+        }
+
+        if (root.Elements("creationbootstrap").ToArray() is not [var bootstrap]
+            || bootstrap.Elements("stage").ToArray() is not [var stage]
+            || stage.HasElements || stage.HasAttributes
+            || string.IsNullOrWhiteSpace(stage.Value))
+        {
+            return new StarterAttributeEvidence(-1, "not a Life-Module foundation absence: creationbootstrap stage");
+        }
+
+        return new StarterAttributeEvidence(
+            -1,
+            "life-module foundation draft: no attributes container before the attributes stage "
+            + "(stage=" + stage.Value.Trim() + "); draft identity verified "
+            + "(buildmethod=LifeModule, created=False)",
+            LegitimateAbsence: true);
     }
 
     /// <summary>
@@ -18287,7 +18433,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         CancellationToken ct, Action recordPointerAction)
     {
         const string next = "creation-wizard-continue";
-        const string confirm = "creation-wizard-journey-confirm";
+        const string confirm = "creation-wizard-foundation-confirm";
         string moduleStep = CharacterCreationWizardStepIds.LifeModules;
         string foundation = CharacterCreationWizardStepIds.Foundation;
         var initial = wizard.StateForAutomation() ?? throw new InvalidOperationException("The wizard has no current workspace.");
@@ -18351,13 +18497,72 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             await ClickOnceAsync("creation-wizard-step-" + foundation);
         await ChooseAsync(foundation, metatype);
         await ClickOnceAsync(next);
-        await ChooseAsync(moduleStep, null);
-        await WaitForAsync(steps, "journey preview confirmable on the original revision", () =>
-            Current() is { } state && state.ActiveStepId == moduleStep && state.WorkspaceRevision == revision
-                && wizard.JourneyPreview is { } journeyPreview && journeyPreview.CanConfirm
-                && journeyPreview.AuthorityBlockers.Count == 0, ct);
+        // T1146 gen19 item 2 effect gate (leg A16 evidence): the metatype-side
+        // prepare completes asynchronously (SetFoundationPrepareResult ->
+        // RenderLegalOptions) and can land between the nationality probe and
+        // the physical raise, recycling the option buttons mid-press: the
+        // press delivered but raised on ScrollContentPresenter, no handler
+        // diag, and the preview never became confirmable. The option handler
+        // is idempotent and SetFoundationMutationBusy disables the cards
+        // during in-flight prepare, so re-pressing while the effect is
+        // absent is safe. Re-press only while FoundationPreviewConfirmable
+        // stays false; the parked-state diagnostic catch below keeps
+        // recording WHY when every attempt misses.
+        bool nationalityEffect = false;
+        for (int attempt = 1; attempt <= 3 && !nationalityEffect; attempt++)
+        {
+            await ChooseAsync(moduleStep, null);
+            // T1146 gen19 item 2 (leg A16 evidence): the nationality prepare
+            // legitimately blocks with life-module-follow-up-required when the
+            // module carries required follow-up prompts (e.g. the UCAS module
+            // language <options> choice). The prepared card renders
+            // creation-foundation-input-* controls; answer every prompt, then
+            // re-press the card so the re-prepare carries the values.
+            await AnswerFoundationFollowUpsAsync(wizard, steps, recordPointerAction);
+            nationalityEffect = await WaitForConditionWithinAsync(
+                () => wizard.FoundationPreviewConfirmable, ct, TimeSpan.FromSeconds(6));
+            RecordStep(steps, $"nationality effect gate attempt {attempt}: foundationPreviewConfirmable={nationalityEffect}");
+        }
+        try
+        {
+            await WaitForAsync(steps, "foundation preview confirmable on the original revision", () =>
+                Current() is { } state && state.ActiveStepId == moduleStep && state.WorkspaceRevision == revision
+                    && wizard.FoundationPreviewConfirmable, ct);
+        }
+        catch (TimeoutException)
+        {
+            // T1146 gen19 item 2 native diagnostic: the nationality press delivered but
+            // the foundation preview never became confirmable. Record the wizard's
+            // automation state at the parked moment so the receipt shows WHY
+            // (stage, revision, legal options with disable reasons, journey
+            // + foundation preview presence/blockers) instead of a bare timeout.
+            var parked = wizard.StateForAutomation();
+            if (parked is not null)
+            {
+                string journey = parked.JourneyStep is { } js
+                    ? $"journeyStep=stage{js.CurrentStageOrder}/{js.CurrentStageId};selectionFinished={js.SelectionFinished};canFinish={js.CanFinishSelection}"
+                    : "journeyStep=none";
+                string options = string.Join("|", parked.LegalOptions.Select(o =>
+                    $"{o.OptionId}:{o.Label}:enabled={o.IsEnabled}:reason={o.DisableReasonKey ?? "-"}"));
+                string preview = wizard.JourneyPreview is { } jp
+                    ? $"preview=digest={jp.PreviewDigest[..12]}..;canConfirm={jp.CanConfirm};authority=[{string.Join(",", jp.AuthorityBlockers)}]"
+                    : "preview=none";
+                string foundationPreview = wizard.FoundationPreviewConfirmable
+                    ? "foundationPreview=confirmable"
+                    : "foundationPreview=none (the nationality press did not produce a confirmable foundation preview)";
+                RecordStep(steps, $"foundation preview wait timed out; step={parked.ActiveStepId};"
+                    + $"revision={parked.WorkspaceRevision} (expected {revision});{journey};{preview};"
+                    + $";{foundationPreview};"
+                    + $"options[{parked.LegalOptions.Count}]={options}");
+            }
+            else
+            {
+                RecordStep(steps, "foundation preview wait timed out; wizard automation state unavailable");
+            }
+            throw;
+        }
         await ClickOnceAsync(confirm);
-        await WaitForAsync(steps, "Core advanced the saved journey revision",
+        await WaitForAsync(steps, "Core advanced the saved foundation revision",
             () => Current() is { } state && state.WorkspaceRevision > revision, ct);
         if (Current()?.ActiveStepId != moduleStep)
             await ClickOnceAsync("creation-wizard-step-" + moduleStep);
@@ -18365,6 +18570,115 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             Current() is { JourneyStep.CurrentStageOrder: 2 } state && state.ActiveStepId == moduleStep
                 && state.WorkspaceRevision > revision, ct);
         RecordStep(steps, $"Life Modules reached stage 2; workspace revision {revision} -> {Current()!.WorkspaceRevision}");
+    }
+
+
+    /// <summary>
+    /// T1146 gen19 item 2: after the nationality press prepared (and blocked
+    /// on) the foundation preview, the prepared card renders its required
+    /// follow-up prompts as creation-foundation-input-* controls. Assign each
+    /// one deterministically: combo prompts take the first enabled option's
+    /// SourceValue (Core validates choice answers against enabled SourceValues),
+    /// text prompts take a fixed honest answer. Then press the prepared card
+    /// once so the re-prepare carries the answers.
+    /// </summary>
+    /// <remarks>
+    /// T1146 re-press resolver (lane + leg A16 evidence): the prepared card
+    /// renders its follow-up inputs as SIBLINGS of the option button inside
+    /// the card body StackPanel, so ancestor containment cannot identify the
+    /// prepared card. The card is identified by its shell-card Border
+    /// ancestor instead: the pressed button and at least one
+    /// creation-foundation-input-* control must descend from the same Border.
+    /// </remarks>
+    private static bool ButtonSharesCardWithFoundationInput(Button button, CharacterCreationWizardControl wizard)
+    {
+        Border? card = button.GetVisualAncestors()
+            .OfType<Border>()
+            .FirstOrDefault(border => border.Classes.Contains("shell-card"));
+        if (card is null)
+            return false;
+        bool ComboSharesCard(ComboBox box) =>
+            AutomationProperties.GetAutomationId(box)?.StartsWith(
+                "creation-foundation-input-", StringComparison.Ordinal) == true
+            && box.GetVisualAncestors().OfType<Border>()
+                .Any(ancestor => ReferenceEquals(ancestor, card));
+        bool TextSharesCard(TextBox box) =>
+            AutomationProperties.GetAutomationId(box)?.StartsWith(
+                "creation-foundation-input-", StringComparison.Ordinal) == true
+            && box.GetVisualAncestors().OfType<Border>()
+                .Any(ancestor => ReferenceEquals(ancestor, card));
+        return wizard.GetVisualDescendants().OfType<ComboBox>().Any(ComboSharesCard)
+            || wizard.GetVisualDescendants().OfType<TextBox>().Any(TextSharesCard);
+    }
+
+    internal static async Task AnswerFoundationFollowUpsAsync(
+        CharacterCreationWizardControl wizard, List<string> steps, Action recordPointerAction)
+    {
+        var combos = wizard.GetVisualDescendants().OfType<ComboBox>()
+            .Where(box => AutomationProperties.GetAutomationId(box)?.StartsWith(
+                "creation-foundation-input-", StringComparison.Ordinal) == true)
+            .ToArray();
+        var texts = wizard.GetVisualDescendants().OfType<TextBox>()
+            .Where(box => AutomationProperties.GetAutomationId(box)?.StartsWith(
+                "creation-foundation-input-", StringComparison.Ordinal) == true)
+            .ToArray();
+        if (combos.Length == 0 && texts.Length == 0)
+            return;
+
+        int assigned = 0;
+        int total = combos.Length + texts.Length;
+        foreach (ComboBox box in combos)
+        {
+            string comboId = AutomationProperties.GetAutomationId(box) ?? "";
+            bool ok = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (box.SelectedItem is ComboBoxItem already)
+                    return true;
+                if (((IEnumerable<ComboBoxItem>)box.ItemsSource!).FirstOrDefault() is not { } first)
+                    return false;
+                box.SelectedItem = first;
+                return ReferenceEquals(box.SelectedItem, first);
+            });
+            RecordStep(steps, $"foundation follow-up combo {comboId} assigned={ok}");
+            if (ok) assigned++;
+        }
+        foreach (TextBox box in texts)
+        {
+            string inputId = AutomationProperties.GetAutomationId(box) ?? "";
+            bool ok = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!string.IsNullOrWhiteSpace(box.Text))
+                    return true;
+                box.Text = "Journey City";
+                return string.Equals(box.Text, "Journey City", StringComparison.Ordinal);
+            });
+            RecordStep(steps, $"foundation follow-up text {inputId} assigned={ok}");
+            if (ok) assigned++;
+        }
+        if (assigned != total)
+            throw new InvalidOperationException(
+                $"foundation follow-up assignment did not stick ({assigned}/{total}).");
+        recordPointerAction();
+
+        // Re-press the prepared nationality card so the presenter re-prepares
+        // with the harvested answers (the handler auto-prepares once both
+        // halves are selected; the values ride the click record).
+        Button? cardButton = wizard.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(button => button is { IsVisible: true, IsEffectivelyEnabled: true }
+                && button.Tag is CharacterCreationWizardDesktopOption
+                && AutomationProperties.GetAutomationId(button)?.StartsWith(
+                    "creation-wizard-option-", StringComparison.Ordinal) == true
+                && ButtonSharesCardWithFoundationInput(button, wizard));
+        if (cardButton is not null)
+        {
+            string result = await RoutePointerClickResolvedAsync(wizard, waitForClick: false, liveTarget: () => cardButton);
+            RecordStep(steps, "foundation follow-up card re-press; " + result);
+            recordPointerAction();
+        }
+        else
+        {
+            RecordStep(steps, "foundation follow-up card re-press skipped: prepared card button not found");
+        }
     }
 
     // Manual deep-stage leg (gen-8 item 4). Drives the real attribute and skill
