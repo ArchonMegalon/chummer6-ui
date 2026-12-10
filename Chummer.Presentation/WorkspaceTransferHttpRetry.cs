@@ -12,10 +12,16 @@ public static class WorkspaceTransferHttpRetry
     public static readonly TimeSpan RequestBudget = TimeSpan.FromMinutes(5);
     private const int MaximumRetries = 4;
 
-    public static async Task<HttpResponseMessage> SendAsync(
+    public static Task<HttpResponseMessage> SendAsync(
         Func<CancellationToken, Task<HttpResponseMessage>> send,
         CancellationToken cancellationToken, Action<TimeSpan>? waiting = null,
         TimeProvider? timeProvider = null)
+        => SendAsync(send, cancellationToken, waiting, timeProvider, null);
+
+    public static async Task<HttpResponseMessage> SendAsync(
+        Func<CancellationToken, Task<HttpResponseMessage>> send,
+        CancellationToken cancellationToken, Action<TimeSpan>? waiting,
+        TimeProvider? timeProvider, Action<TimeSpan>? rejectedBeforeAdmission)
     {
         ArgumentNullException.ThrowIfNull(send);
         TimeProvider clock = timeProvider ?? TimeProvider.System;
@@ -30,7 +36,13 @@ public static class WorkspaceTransferHttpRetry
             var response = await send(linked.Token).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.TooManyRequests) return response;
             TimeSpan delay;
-            try { delay = RetryDelay(response, retry, clock.GetUtcNow()); }
+            try
+            {
+                delay = RetryDelay(response, retry, clock.GetUtcNow());
+                // Durable outcome, not presentation feedback. Record even if cancellation
+                // or the retry budget will stop us below; a failure must prevent a resend.
+                rejectedBeforeAdmission?.Invoke(delay);
+            }
             finally { response.Dispose(); }
             if (retry >= MaximumRetries || delay >= RequestBudget - clock.GetElapsedTime(start))
                 throw new IOException("Hub is busy. Sync remains pending; your local runner is saved.");

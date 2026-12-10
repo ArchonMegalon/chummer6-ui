@@ -25,3 +25,11 @@ public interface IOwnerBoundShellStateClient
     Task SaveShellPreferencesAsync(
         OwnerContextStamp ownerContext, ShellPreferences preferences, CancellationToken ct);
 }
+
+/// <summary>Explicit host policy: saved roster rows are labels, never open authority.</summary>
+public interface ILocalRosterMetadataClient
+{
+    bool UsesLocalRosterMetadata { get; }
+}
+
+public sealed record LocalRosterMetadataOptions(bool Enabled);

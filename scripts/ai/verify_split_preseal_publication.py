@@ -51,6 +51,31 @@ CANONICAL_LOCK_PATHS = (
 # Source membership authenticates bytes, not test execution or package publication.
 OWNER_CONTEXT_RECIPE_PATHS = frozenset(
     {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.LocalRoster.cs",
+        "Chummer.Tests/InProcessLocalRosterTests.cs",
+        "Chummer.Desktop.Runtime/WorkspaceOwnerLeaseAdmission.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspaceDisplayObservationClient.cs",
+        "Chummer.Presentation/WorkspaceRuleEnvironmentReader.cs",
+        "Chummer.Presentation/WorkspaceTransferHttpRetry.cs",
+        "Chummer.Tests/WorkspaceTransferCompatibilityTests.cs",
+        "Chummer.Desktop.Runtime/WorkspaceRuleEnvironmentClient.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspaceRuleEnvironmentClient.cs",
+        "Chummer.Tests/WorkspaceRuleEnvironmentStartupTests.cs",
+        "Chummer.Tests/Chummer.Tests.csproj",
+        "Chummer.Desktop.Runtime/InProcessSessionClient.Ammunition5706.cs",
+        "Chummer.Presentation/ISessionClient.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayJournal.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayModels.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Ammunition5706.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Casting.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.DroneAttack.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.ElementalFollowups.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Melee.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.SustainingEffects.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Threading.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayProjectionFailure.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs",
         "Chummer.Desktop.Runtime/DesktopInstallLinkingRuntime.cs",
         "Chummer.Desktop.Runtime/DesktopInstallOwnerContextAccessor.cs",
         "Chummer.Desktop.Runtime/GrantBoundDesktopWorkspaceRoamingSync.cs",
@@ -752,15 +777,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 MAX_UNSEALED_RECOVERY_DEPTH = 128
 NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "a80f06aefdac94e8e6bb7bc0a819f0424e12d179",
-        "commit": "7aa2aa94e9ac5c5517d3ebc6d034805e8bb92c67",
+        "blob": "e562876bd8658c8189240fffafc1a6255483d972",
+        "commit": "47e2794c5dfce7bf431643da43d96285c39a675e",
         "path": "config/package-plane.lock.json",
         "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "7ae7bf64ec737fee40c5f5197651b883b37f0719dc2e1130adaa2b20f2b8af42",
-        "rawSizeBytes": 76827,
-        "semanticCanonicalSha256": "7ae7bf64ec737fee40c5f5197651b883b37f0719dc2e1130adaa2b20f2b8af42",
-        "semanticCanonicalSizeBytes": 76827,
-        "tree": "01e6490e52640d6b36028151897bf14eb12ac3b3"
+        "rawSha256": "ca6dba3981ad124b4b829d9bcb495ab9b9905e1264fa5d6ccd56103542b50311",
+        "rawSizeBytes": 80210,
+        "semanticCanonicalSha256": "ca6dba3981ad124b4b829d9bcb495ab9b9905e1264fa5d6ccd56103542b50311",
+        "semanticCanonicalSizeBytes": 80210,
+        "tree": "84d252a7cf0116c4a951784eff3d8ef1889d8019"
     },
     "producerLock": {
         "absentAtCommit": True,

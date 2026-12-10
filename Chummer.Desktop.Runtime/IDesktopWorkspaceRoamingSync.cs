@@ -69,6 +69,54 @@ public interface IOwnerBoundDesktopWorkspaceRoamingSync
         OwnerContextStamp originalOwner, CharacterWorkspaceId workspaceId, CancellationToken ct);
 }
 
+/// <summary>Opt-in for adapters that durably admit one original before transferring it.</summary>
+public interface IOwnerBoundPreparedDesktopWorkspaceRoamingSync : IOwnerBoundDesktopWorkspaceRoamingSync
+{
+    Task<DesktopWorkspaceRoamingResult> SynchronizeOutboundWithinBudgetAsync(
+        OwnerContextStamp originalOwner, CharacterWorkspaceId workspaceId, DesktopWorkspaceRoamingBudget budget);
+}
+
+/// <summary>One bounded validation stage, then at most one bounded original-transfer stage.</summary>
+public sealed class DesktopWorkspaceRoamingBudget : IDisposable
+{
+    private readonly TimeSpan _stageTimeout;
+    private readonly long _started = System.Diagnostics.Stopwatch.GetTimestamp();
+    private readonly CancellationTokenSource _deadline;
+    private int _transferStarted;
+
+    public DesktopWorkspaceRoamingBudget(TimeSpan stageTimeout)
+    {
+        if (stageTimeout <= TimeSpan.Zero || stageTimeout > TimeSpan.FromMilliseconds(uint.MaxValue - 1))
+            throw new ArgumentOutOfRangeException(nameof(stageTimeout));
+        _stageTimeout = stageTimeout;
+        _deadline = new(stageTimeout);
+        Token = _deadline.Token;
+    }
+
+    public CancellationToken Token { get; }
+
+    // Call only after local/owner/lineage/CAS validation and durable original
+    // custody, immediately before its transport call. Transport includes signed
+    // preparation, chunks/seals and publication/recovery; entry is NOT HTTP dispatch.
+    // No phase after this can renew the deadline. Total observation <= two stages.
+    public void BeginOriginalTransfer()
+    {
+        Token.ThrowIfCancellationRequested();
+        if (Interlocked.CompareExchange(ref _transferStarted, 1, 0) != 0)
+            throw new InvalidOperationException("An original transfer budget cannot be renewed.");
+        // A delayed timer callback cannot resurrect an expired validation stage.
+        if (System.Diagnostics.Stopwatch.GetElapsedTime(_started) >= _stageTimeout)
+        {
+            _deadline.Cancel();
+            Token.ThrowIfCancellationRequested();
+        }
+        _deadline.CancelAfter(_stageTimeout);
+        Token.ThrowIfCancellationRequested();
+    }
+
+    public void Dispose() => _deadline.Dispose();
+}
+
 public sealed class NoOpDesktopWorkspaceRoamingSync : IDesktopWorkspaceRoamingSync, IOwnerBoundDesktopWorkspaceRoamingSync
 {
     public Task<DesktopWorkspaceRoamingResult> SynchronizeOutboundAsync(

@@ -30,8 +30,19 @@ public static class ServiceCollectionDesktopRuntimeExtensions
         string baseDirectory,
         string currentDirectory,
         string? desktopHeadId = null)
+        => AddChummerLocalRuntimeClient(services, baseDirectory, currentDirectory, desktopHeadId, false);
+
+    public static IServiceCollection AddChummerLocalRuntimeClient(
+        this IServiceCollection services,
+        string baseDirectory,
+        string currentDirectory,
+        string? desktopHeadId,
+        bool useLocalRosterMetadata)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        services.RemoveAll<Chummer.Presentation.Shell.LocalRosterMetadataOptions>();
+        services.AddSingleton(new Chummer.Presentation.Shell.LocalRosterMetadataOptions(useLocalRosterMetadata));
         ConfigureDesktopStatePath(desktopHeadId);
         services.AddChummerHeadlessCore(baseDirectory, currentDirectory);
         services.AddSr4Ruleset();

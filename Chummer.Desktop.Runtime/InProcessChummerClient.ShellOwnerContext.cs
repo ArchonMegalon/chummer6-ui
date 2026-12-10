@@ -43,6 +43,9 @@ public sealed partial class InProcessChummerClient : IOwnerBoundShellStateClient
         return await _workspaceOperations.ExecuteAsync(async () =>
         {
             await SynchronizeShellInboundAsync(ownerContext, ct).ConfigureAwait(false);
+            if (UsesLocalRosterMetadata)
+                return await WithLocalRosterReadLeaseAsync(ownerContext,
+                    lease => ListLocalRoster(ownerContext, lease, null, ct), ct).ConfigureAwait(false);
             return WithOwnerLease(ownerContext, owner => _workspaceService.List(owner));
         }, ct).ConfigureAwait(false);
     }
@@ -56,9 +59,15 @@ public sealed partial class InProcessChummerClient : IOwnerBoundShellStateClient
             await SynchronizeShellInboundAsync(ownerContext, ct).ConfigureAwait(false);
             // The complete synchronous projection shares one admitted authority.
             // Never stamp a mixture of independently ownerless reads afterward.
+            if (UsesLocalRosterMetadata)
+                return await WithLocalRosterReadLeaseAsync(ownerContext, lease =>
+                    Project(lease.Stamp.Owner, ListLocalRoster(ownerContext, lease, ShellBootstrapDefaults.MaxWorkspaces, ct)),
+                    ct).ConfigureAwait(false);
             return WithOwnerLease(ownerContext, owner =>
+                Project(owner, _workspaceService.List(owner, ShellBootstrapDefaults.MaxWorkspaces)));
+
+            ShellBootstrapSnapshot Project(Chummer.Contracts.Owners.OwnerScope owner, IReadOnlyList<WorkspaceListItem> workspaces)
             {
-                IReadOnlyList<WorkspaceListItem> workspaces = _workspaceService.List(owner, ShellBootstrapDefaults.MaxWorkspaces);
                 ShellPreferences preferences = _shellPreferencesService.Load(owner);
                 ShellSessionState session = _shellSessionService.Load(owner);
                 string fallbackRulesetId = _rulesetSelectionPolicy.GetDefaultRulesetId();
@@ -85,7 +94,7 @@ public sealed partial class InProcessChummerClient : IOwnerBoundShellStateClient
                     WorkflowDefinitions: _shellCatalogResolver.ResolveWorkflowDefinitions(effectiveRulesetId),
                     WorkflowSurfaces: _shellCatalogResolver.ResolveWorkflowSurfaces(effectiveRulesetId),
                     ActiveRuntime: _activeRuntimeStatusService?.GetActiveProfileStatus(owner, effectiveRulesetId));
-            });
+            }
         }, ct).ConfigureAwait(false);
     }
 
@@ -95,7 +104,10 @@ public sealed partial class InProcessChummerClient : IOwnerBoundShellStateClient
         // action before starting roaming, but never hold the local lease over
         // network/async work. Roaming has its own owner fence, not an atomic
         // bootstrap transaction or an original-stamp rollback guarantee.
-        WithOwnerLease(ownerContext, static _ => true);
+        if (UsesLocalRosterMetadata)
+            await WithLocalRosterReadLeaseAsync(ownerContext, static _ => true, ct).ConfigureAwait(false);
+        else
+            WithOwnerLease(ownerContext, static _ => true);
         LastWorkspaceRoamingResult = await _workspaceRoamingSync
             .SynchronizeInboundAsync(ownerContext.Owner, ct)
             .ConfigureAwait(false);
