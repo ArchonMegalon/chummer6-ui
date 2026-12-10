@@ -63,27 +63,6 @@ public sealed partial class CharacterOverviewPresenter
         return dispatch;
     }
 
-    public async Task ApplyConditionMonitorEditAsync(ConditionMonitorEditRequest request, CancellationToken ct)
-    {
-        using PresenterOperationLease operation = EnterPresenterOperation(ct);
-        ct = operation.Token;
-        ArgumentNullException.ThrowIfNull(request);
-        await ApplyWorkspaceXmlMutationAsync(
-            xml => WorkspaceXmlMutationCatalog.ApplyConditionMonitorEdit(xml, request),
-            ct).ConfigureAwait(false);
-    }
-
-    public Task<CommandResult<WorkspaceRevisionReceipt>> ApplyConditionMonitorEditAsync(
-        ConditionMonitorEditRequest request, OwnerContextStamp expectedOwner,
-        CharacterWorkspaceId workspaceId, long expectedContentRevision, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return RunOriginalPersistenceGestureAsync<WorkspaceRevisionReceipt>(expectedOwner, workspaceId,
-            expectedContentRevision, (_, observe) => ApplyOriginalWorkspaceXmlMutationAsync(
-                workspaceId, expectedContentRevision, expectedOwner,
-                xml => WorkspaceXmlMutationCatalog.ApplyConditionMonitorEdit(xml, request), observe, ct));
-    }
-
     public async Task<CareerReputationEditorState?> PrepareCareerReputationEditAsync(CancellationToken ct)
     {
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
@@ -1982,6 +1961,7 @@ public sealed partial class CharacterOverviewPresenter
         CareerWeaponFireRequest request,
         CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
         ArgumentNullException.ThrowIfNull(request);
@@ -1997,7 +1977,8 @@ public sealed partial class CharacterOverviewPresenter
 
         await ApplyWorkspaceXmlMutationAsync(
             xml => WorkspaceXmlMutationCatalog.ApplyCareerWeaponFire(xml, request),
-            ct).ConfigureAwait(false);
+            ct,
+            typedAction: new WorkspaceWeaponFire(request.Identity, request.ExpectedNodeRevision, request.Mode, request.ConfirmedPartial)).ConfigureAwait(false);
     }
 
     public async Task<VehicleWeaponFiringModeEditorState?> PrepareVehicleWeaponFiringModeEditAsync(
@@ -2699,6 +2680,7 @@ public sealed partial class CharacterOverviewPresenter
 
     public async Task ApplyCareerEdgeUseEditAsync(CareerEdgeUseEditRequest request, CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
         ArgumentNullException.ThrowIfNull(request);
@@ -2711,7 +2693,8 @@ public sealed partial class CharacterOverviewPresenter
 
         await ApplyWorkspaceXmlMutationAsync(
             xml => WorkspaceXmlMutationCatalog.ApplyCareerEdgeUseEdit(xml, request),
-            ct).ConfigureAwait(false);
+            ct,
+            typedAction: new WorkspaceEdgeUse(request.ExpectedState, request.Action)).ConfigureAwait(false);
     }
 
     public async Task<CareerManualKarmaEditorState?> PrepareCareerManualKarmaEditAsync(CancellationToken ct)
@@ -2778,7 +2761,9 @@ public sealed partial class CharacterOverviewPresenter
 
     public async Task ApplyCareerManualKarmaEditAsync(CareerManualKarmaEditRequest request, CancellationToken ct)
     {
-        if (State.DisplayOwnerContext is { } owner)
+        BeginWizardMutationObservation();
+        if (State.DisplayOwnerContext is { } owner
+            && _client is not IWorkspaceWizardMutationClient { UsesTypedWizardMutations: true })
         {
             await ApplyCareerManualKarmaEditAsync(request, owner, ct).ConfigureAwait(false);
             return;
@@ -2798,7 +2783,8 @@ public sealed partial class CharacterOverviewPresenter
                 xml,
                 request,
                 _characterSourceDataResolver),
-            ct).ConfigureAwait(false);
+            ct,
+            typedAction: new WorkspaceManualKarmaEdit(request.ExpectedState, request.Action, request.Amount, request.Reason, request.ExpenseDateLocal, request.Refund, request.KarmaNuyenExchange, request.ForceCareerVisible)).ConfigureAwait(false);
     }
 
     public async Task<CareerManualNuyenEditorState?> PrepareCareerManualNuyenEditAsync(CancellationToken ct)
@@ -2865,7 +2851,9 @@ public sealed partial class CharacterOverviewPresenter
 
     public async Task ApplyCareerManualNuyenEditAsync(CareerManualNuyenEditRequest request, CancellationToken ct)
     {
-        if (State.DisplayOwnerContext is { } owner)
+        BeginWizardMutationObservation();
+        if (State.DisplayOwnerContext is { } owner
+            && _client is not IWorkspaceWizardMutationClient { UsesTypedWizardMutations: true })
         {
             await ApplyCareerManualNuyenEditAsync(request, owner, ct).ConfigureAwait(false);
             return;
@@ -2885,7 +2873,8 @@ public sealed partial class CharacterOverviewPresenter
                 xml,
                 request,
                 _characterSourceDataResolver),
-            ct).ConfigureAwait(false);
+            ct,
+            typedAction: new WorkspaceManualNuyenEdit(request.ExpectedState, request.Action, request.Amount, request.Percent, request.Reason, request.ExpenseDateLocal, request.Refund, request.KarmaNuyenExchange, request.ForceCareerVisible)).ConfigureAwait(false);
     }
 
     public async Task<CareerCreateExpenseEditorState?> PrepareCareerCreateExpenseEditAsync(
@@ -3018,6 +3007,7 @@ public sealed partial class CharacterOverviewPresenter
 
     public async Task ApplyCareerNuyenExpenseEditAsync(CareerNuyenExpenseEditRequest request, CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
         ArgumentNullException.ThrowIfNull(request);
@@ -3030,7 +3020,8 @@ public sealed partial class CharacterOverviewPresenter
 
         await ApplyWorkspaceXmlMutationAsync(
             xml => WorkspaceXmlMutationCatalog.ApplyCareerNuyenExpenseEdit(xml, request),
-            ct).ConfigureAwait(false);
+            ct,
+            typedAction: new WorkspaceNuyenExpenseEdit(request.ExpectedAvailableNuyen, request.ExpectedExpense, request.Amount, request.Reason, request.ExpenseDateLocal)).ConfigureAwait(false);
     }
 
     public async Task<CareerKarmaExpenseEditorState?> PrepareCareerKarmaExpenseEditAsync(CancellationToken ct)
@@ -3092,6 +3083,7 @@ public sealed partial class CharacterOverviewPresenter
 
     public async Task ApplyCareerKarmaExpenseEditAsync(CareerKarmaExpenseEditRequest request, CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
         ArgumentNullException.ThrowIfNull(request);
@@ -3119,7 +3111,8 @@ public sealed partial class CharacterOverviewPresenter
                 xml,
                 request,
                 reasonNormalizationAuthority),
-            ct).ConfigureAwait(false);
+            ct,
+            typedAction: new WorkspaceKarmaExpenseEdit(request.ExpectedAvailableKarma, request.ExpectedExpense, request.Amount, request.Reason, request.ExpenseDateLocal, request.ExpectedReasonNormalizationLanguage)).ConfigureAwait(false);
     }
 
     public async Task<CareerCalendarEditorState?> PrepareCareerCalendarEditAsync(CancellationToken ct)
@@ -3176,39 +3169,42 @@ public sealed partial class CharacterOverviewPresenter
 
     public Task ApplyCareerCalendarAddAsync(CareerCalendarAddRequest request, CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         ArgumentNullException.ThrowIfNull(request);
         return ApplyCareerCalendarMutationAsync(
             request.WorkspaceId,
             request.ExpectedContentRevision,
             xml => WorkspaceXmlMutationCatalog.ApplyCareerCalendarAdd(xml, request),
-            ct);
+            ct, new WorkspaceCalendarAdd(request.ExpectedCalendarRevision, request.ExpectedSourceAuthorityDigest, request.NewIdentity, request.RequestedFirstYear, request.RequestedFirstWeek));
     }
 
     public Task ApplyCareerCalendarEditAsync(CareerCalendarEditRequest request, CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         ArgumentNullException.ThrowIfNull(request);
         return ApplyCareerCalendarMutationAsync(
             request.WorkspaceId,
             request.ExpectedContentRevision,
             xml => WorkspaceXmlMutationCatalog.ApplyCareerCalendarEdit(xml, request),
-            ct);
+            ct, new WorkspaceCalendarEdit(request.ExpectedCalendarRevision, request.ExpectedSourceAuthorityDigest, request.ExpectedWeek, request.ExpectedLogicalRevision, request.ExpectedSourceRevision, request.Notes, request.NotesColor));
     }
 
     public Task ApplyCareerCalendarDeleteAsync(CareerCalendarDeleteRequest request, CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         ArgumentNullException.ThrowIfNull(request);
         return ApplyCareerCalendarMutationAsync(
             request.WorkspaceId,
             request.ExpectedContentRevision,
             xml => WorkspaceXmlMutationCatalog.ApplyCareerCalendarDelete(xml, request),
-            ct);
+            ct, new WorkspaceCalendarDelete(request.ExpectedCalendarRevision, request.ExpectedSourceAuthorityDigest, request.ExpectedWeek, request.ExpectedLogicalRevision, request.ExpectedSourceRevision, request.Confirmed));
     }
 
     private async Task ApplyCareerCalendarMutationAsync(
         CharacterWorkspaceId workspaceId,
         long expectedContentRevision,
         Func<string, string> mutateXml,
-        CancellationToken ct)
+        CancellationToken ct, WorkspaceWizardAction typedAction)
     {
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
@@ -3227,7 +3223,7 @@ public sealed partial class CharacterOverviewPresenter
             workspaceId,
             expectedContentRevision,
             mutateXml,
-            ct).ConfigureAwait(false);
+            ct, typedAction: typedAction).ConfigureAwait(false);
     }
 
     public async Task<CareerActiveSkillAdvanceEditorState?> PrepareCareerActiveSkillAdvanceAsync(
@@ -3293,6 +3289,7 @@ public sealed partial class CharacterOverviewPresenter
         CareerActiveSkillAdvanceRequest request,
         CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
         ArgumentNullException.ThrowIfNull(request);
@@ -3319,7 +3316,8 @@ public sealed partial class CharacterOverviewPresenter
                 _characterSourceDataResolver),
             ct,
             onCommitted: () => committed = true,
-            expectedOwner: requestState.DisplayOwnerContext).ConfigureAwait(false);
+            expectedOwner: requestState.DisplayOwnerContext,
+            typedAction: new WorkspaceActiveSkillAdvance(request.ExpectedSkill, request.ExpectedRuleDigest, request.Confirmed, request.ExpenseId, request.ExpenseDateLocal)).ConfigureAwait(false);
         return committed;
     }
 
@@ -3398,6 +3396,7 @@ public sealed partial class CharacterOverviewPresenter
         CareerKnowledgeSkillAdvanceRequest request,
         CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
         ArgumentNullException.ThrowIfNull(request);
@@ -3428,7 +3427,22 @@ public sealed partial class CharacterOverviewPresenter
                 return prepared.Xml;
             },
             ct,
-            () => committed = prepared?.Receipt).ConfigureAwait(false);
+            () => committed = prepared?.Receipt,
+            typedAction: new WorkspaceKnowledgeSkillAdvance(request.ExpectedSkill, request.ExpectedRuleDigest, request.Confirmed, request.ExpenseId, request.ExpenseDateLocal)).ConfigureAwait(false);
+        // A typed transaction performs its projection inside Core. Read its durable
+        // receipt rather than manufacturing a UI receipt or dispatching a legacy edit.
+        if (committed is null && LastWizardMutationResult is { Applied: true })
+        {
+            var current = await PrepareCareerKnowledgeSkillAdvanceAsync(ct).ConfigureAwait(false);
+            if (current is not null && current.WorkspaceId == request.WorkspaceId
+                && current.ContentRevision == checked(request.ExpectedContentRevision + 1))
+            {
+                var matches = current.RecoverableReceipts.Where(receipt =>
+                    receipt.TransactionId == request.ExpenseId && receipt.Identity == request.ExpectedSkill.Identity)
+                    .Take(2).ToArray();
+                if (matches.Length == 1) committed = matches[0];
+            }
+        }
         return committed;
     }
 
@@ -3513,6 +3527,7 @@ public sealed partial class CharacterOverviewPresenter
         CareerAttributeAdvanceRequest request,
         CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
         ArgumentNullException.ThrowIfNull(request);
@@ -3543,7 +3558,8 @@ public sealed partial class CharacterOverviewPresenter
                 return prepared.Xml;
             },
             ct,
-            () => committed = prepared?.Receipt, requiredRulesetId: RulesetDefaults.Sr5).ConfigureAwait(false);
+            () => committed = LastWizardMutationResult?.Receipt?.AttributeReceipt ?? prepared?.Receipt, requiredRulesetId: RulesetDefaults.Sr5,
+            typedAction: new WorkspaceAttributeAdvance(request.ExpectedAttribute, request.ExpectedLogicalRevision, request.ExpectedSourceRevision, request.ExpectedRuleDigest, request.Confirmed, request.ExpenseId, request.ExpenseDateLocal)).ConfigureAwait(false);
         return committed;
     }
 
@@ -3785,6 +3801,7 @@ public sealed partial class CharacterOverviewPresenter
         CareerAttributeCorrectionRequest request,
         CancellationToken ct)
     {
+        BeginWizardMutationObservation();
         using PresenterOperationLease operation = EnterPresenterOperation(ct);
         ct = operation.Token;
         ArgumentNullException.ThrowIfNull(request);
@@ -3815,7 +3832,10 @@ public sealed partial class CharacterOverviewPresenter
                 return prepared.Xml;
             },
             ct,
-            () => committed = prepared?.Correction, requiredRulesetId: RulesetDefaults.Sr5).ConfigureAwait(false);
+            () => committed = LastWizardMutationResult?.Receipt?.AttributeCorrection ?? prepared?.Correction,
+            requiredRulesetId: RulesetDefaults.Sr5,
+            typedAction: new WorkspaceAttributeCorrection(request.OriginalReceipt, request.ExpectedReceiptDigest,
+                request.Confirmed, request.CorrectionId, request.Reason)).ConfigureAwait(false);
         return committed;
     }
 
@@ -4668,7 +4688,8 @@ public sealed partial class CharacterOverviewPresenter
         Func<string, string> mutateXml,
         CancellationToken ct,
         OwnerContextStamp? expectedOwner = null,
-        Action? onDispatch = null)
+        Action? onDispatch = null,
+        WorkspaceWizardAction? typedAction = null)
     {
         CharacterWorkspaceId? currentWorkspace = ResolveCurrentWorkspaceId();
         if (currentWorkspace is null)
@@ -4690,7 +4711,8 @@ public sealed partial class CharacterOverviewPresenter
             mutateXml,
             ct,
             expectedOwner: expectedOwner,
-            onDispatch: onDispatch);
+            onDispatch: onDispatch,
+            typedAction: typedAction);
     }
 
     private async Task ApplyWorkspaceXmlMutationAsync(
@@ -4703,7 +4725,8 @@ public sealed partial class CharacterOverviewPresenter
         Action? onDispatch = null,
         Action<CommandResult<WorkspaceRevisionReceipt>>? observeCanonical = null,
         string? requiredRulesetId = null,
-        Func<WorkspaceDocument, bool>? observeReplacement = null)
+        Func<WorkspaceDocument, bool>? observeReplacement = null,
+        WorkspaceWizardAction? typedAction = null)
     {
         ArgumentNullException.ThrowIfNull(mutateXml);
         CharacterOverviewState originalState = State;
@@ -4824,7 +4847,19 @@ public sealed partial class CharacterOverviewPresenter
                             WorkspaceOperationOutcome.Conflict);
                     }
 
-                    string mutatedXml = mutateXml(read.Value.Document.Content);
+                    if (typedAction is not null)
+                {
+                    var typed = await TryApplyTypedWizardMutationAsync(typedAction, originalOwner,
+                        expectedWorkspaceId, expectedContentRevision, onDispatch, token).ConfigureAwait(false);
+                    if (typed.Result is { } result)
+                    {
+                        committedDocument = typed.Document;
+                        observeCanonical?.Invoke(result);
+                        return result;
+                    }
+                }
+
+                string mutatedXml = mutateXml(read.Value.Document.Content);
                     WorkspaceDocument replacement = read.Value.Document with
                     {
                         State = read.Value.Document.State with { Payload = mutatedXml }
@@ -4842,13 +4877,27 @@ public sealed partial class CharacterOverviewPresenter
                             CareerRewardRecoveryMessages.PreDispatchRecoveryRefusal,
                             WorkspaceOperationOutcome.Conflict);
                     }
-                    CommandResult<WorkspaceRevisionReceipt> replacementResult = await (boundClient is null
+                    if (typedAction is not null && boundClient is null)
+                {
+                    WizardMutationDispatched = true;
+                    LastWizardMutationResult = null;
+                }
+                CommandResult<WorkspaceRevisionReceipt> replacementResult = await (boundClient is null
                         ? _client.ReplaceWorkspaceDocumentAsync(
                             expectedWorkspaceId, expectedContentRevision, replacement, token)
                         : boundClient.ReplaceWorkspaceDocumentAsync(
                             originalOwner ?? throw new InvalidOperationException("Owner authority was not captured."),
                             expectedWorkspaceId, expectedContentRevision, replacement,
-                            onDispatch ?? (static () => { }), token)).ConfigureAwait(false);
+                            () =>
+                        {
+                            if (typedAction is not null)
+                            {
+                                WizardMutationDispatched = true;
+                                LastWizardMutationResult = null;
+                            }
+                            onDispatch?.Invoke();
+                        },
+                        token)).ConfigureAwait(false);
                     observeCanonical?.Invoke(replacementResult);
                     return replacementResult;
                 },

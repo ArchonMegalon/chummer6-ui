@@ -538,24 +538,24 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "e562876bd8658c8189240fffafc1a6255483d972",
-            "commit": "47e2794c5dfce7bf431643da43d96285c39a675e",
+            "blob": "79677396ca720b44137d71decb8e7f69a4afe87e",
+            "commit": "8d48633f34320c2dc6e375147f41979541065ccd",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "ca6dba3981ad124b4b829d9bcb495ab9b9905e1264fa5d6ccd56103542b50311",
-            "rawSizeBytes": 80210,
-            "semanticCanonicalSha256": "ca6dba3981ad124b4b829d9bcb495ab9b9905e1264fa5d6ccd56103542b50311",
-            "semanticCanonicalSizeBytes": 80210,
-            "tree": "84d252a7cf0116c4a951784eff3d8ef1889d8019",
+            "rawSha256": "cd3513131385c31f3eaed27313b18ee662bdea9c08ba99a507a5fc025428e12c",
+            "rawSizeBytes": 82089,
+            "semanticCanonicalSha256": "cd3513131385c31f3eaed27313b18ee662bdea9c08ba99a507a5fc025428e12c",
+            "semanticCanonicalSizeBytes": 82089,
+            "tree": "eb613449e5224a923033ee0cb922251bed31d269",
         },
         "producerLock": {
             "absentAtCommit": True,
             "path": "config/ui-owner-package-plane.lock.json",
         },
     }
-    assert len(package_plane.encoded_json(next_lock)) == 80210
+    assert len(package_plane.encoded_json(next_lock)) == 82089
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "ca6dba3981ad124b4b829d9bcb495ab9b9905e1264fa5d6ccd56103542b50311"
+        "cd3513131385c31f3eaed27313b18ee662bdea9c08ba99a507a5fc025428e12c"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -2465,7 +2465,7 @@ def test_linked_character_preview_and_owner_tests_are_exact_consumer_members() -
         "Chummer.Desktop.Runtime.Tests/GrantBoundRoamingSyncLedgerTests.cs",
     }
     assert desktop_export_and_roaming <= oracle_members
-    assert len(oracle_members) == 236
+    assert len(oracle_members) == 249
     assert "config/ui-owner-package-plane.lock.json" not in oracle_members
     assert package_plane.EXPECTED_CONSUMER_SOURCE_FILES == oracle_members | {"config/ui-owner-package-plane.lock.json"}
     for source in sources:
@@ -4861,3 +4861,46 @@ def test_consumer_head_capture_survives_branch_advance_and_rejects_lock_swap(
             head,
             lock_bytes,
         )
+
+
+def test_shared_wizard_sources_and_portable_fixtures_have_exact_authority() -> None:
+    expected = {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.WizardMutation.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspacePersistenceClient.cs",
+        "Chummer.Presentation/IWorkspaceWizardMutationClient.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.ConditionMonitor.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.SaveObservation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WizardMutation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceMutations.cs",
+        "Chummer.Presentation/Overview/ConditionMonitorEditorState.cs",
+        "Chummer.Presentation/Overview/WorkspaceXmlMutationCatalog.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/Chummer.CommonWizard.ObservationTests.csproj",
+        "tests/Chummer.CommonWizard.ObservationTests/Program.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/README.md",
+        "tests/Chummer.ConditionWizard.ObservationTests/Chummer.ConditionWizard.ObservationTests.csproj",
+        "tests/Chummer.ConditionWizard.ObservationTests/Program.cs",
+        "tests/Chummer.ConditionWizard.ObservationTests/README.md",
+    }
+    preseal = package_plane.load_split_preseal_verifier()
+    assert package_plane.WIZARD_SOURCE_FILES == preseal.WIZARD_SOURCE_FILES == expected
+    assert expected <= package_plane.EXPECTED_CONSUMER_SOURCE_FILES
+    assert expected <= preseal.ALLOWED_RECIPE_PATHS
+    oracle = package_plane.fixed_next_authority_oracle_lock(REPO_ROOT)
+    for relative in expected:
+        assert oracle["consumer"]["sourceFiles"][relative] == package_plane.source_digest(REPO_ROOT / relative)
+    for name in ("CommonWizard", "ConditionWizard"):
+        directory = REPO_ROOT / f"tests/Chummer.{name}.ObservationTests"
+        project = ET.parse(directory / f"Chummer.{name}.ObservationTests.csproj")
+        assert [node.attrib for node in project.findall(".//Compile")] == [{"Include": "Program.cs"}]
+        assert [node.attrib for node in project.findall(".//ProjectReference")] == [
+            {"Include": "../../Chummer.Presentation/Chummer.Presentation.csproj"}]
+        assert project.findtext(".//EnableDefaultCompileItems") == "false"
+    # Console fixtures are independently runnable; do not inflate the MSTest floor.
+    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 984
+    package_plane.validate_test_compile_items(REPO_ROOT)
+
+
+@pytest.mark.parametrize("relative", sorted(package_plane.WIZARD_SOURCE_FILES))
+def test_each_wizard_source_requires_its_exact_bytes(relative: str) -> None:
+    with pytest.raises(package_plane.VerificationError):
+        package_plane.verify_source_files(REPO_ROOT, {relative: "0" * 64})

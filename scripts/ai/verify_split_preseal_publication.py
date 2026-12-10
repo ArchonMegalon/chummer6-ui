@@ -160,8 +160,31 @@ OWNER_CONTEXT_RECIPE_PATHS = frozenset(
         "Chummer.Presentation/Overview/CharacterCreationLoadoutInteractionPresenter.cs",
     }
 )
+# Exact shared wizard source and portable observation fixtures.
+# Membership authenticates bytes; it does not claim compiled/native acceptance.
+WIZARD_SOURCE_FILES = frozenset(
+    {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.WizardMutation.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspacePersistenceClient.cs",
+        "Chummer.Presentation/IWorkspaceWizardMutationClient.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.ConditionMonitor.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.SaveObservation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WizardMutation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceMutations.cs",
+        "Chummer.Presentation/Overview/ConditionMonitorEditorState.cs",
+        "Chummer.Presentation/Overview/WorkspaceXmlMutationCatalog.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/Chummer.CommonWizard.ObservationTests.csproj",
+        "tests/Chummer.CommonWizard.ObservationTests/Program.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/README.md",
+        "tests/Chummer.ConditionWizard.ObservationTests/Chummer.ConditionWizard.ObservationTests.csproj",
+        "tests/Chummer.ConditionWizard.ObservationTests/Program.cs",
+        "tests/Chummer.ConditionWizard.ObservationTests/README.md",
+    }
+)
+
 ALLOWED_RECIPE_PATHS = frozenset(
     {
+        *WIZARD_SOURCE_FILES,
         "Chummer.Tests/DesktopPreferenceRuntimeTests.cs",
         # UI #609: exact online visibility and settings integration sources.
         "Chummer.Avalonia/DesktopAnarchyWindow.cs",
@@ -777,15 +800,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 MAX_UNSEALED_RECOVERY_DEPTH = 128
 NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "e562876bd8658c8189240fffafc1a6255483d972",
-        "commit": "47e2794c5dfce7bf431643da43d96285c39a675e",
+        "blob": "79677396ca720b44137d71decb8e7f69a4afe87e",
+        "commit": "8d48633f34320c2dc6e375147f41979541065ccd",
         "path": "config/package-plane.lock.json",
         "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "ca6dba3981ad124b4b829d9bcb495ab9b9905e1264fa5d6ccd56103542b50311",
-        "rawSizeBytes": 80210,
-        "semanticCanonicalSha256": "ca6dba3981ad124b4b829d9bcb495ab9b9905e1264fa5d6ccd56103542b50311",
-        "semanticCanonicalSizeBytes": 80210,
-        "tree": "84d252a7cf0116c4a951784eff3d8ef1889d8019"
+        "rawSha256": "cd3513131385c31f3eaed27313b18ee662bdea9c08ba99a507a5fc025428e12c",
+        "rawSizeBytes": 82089,
+        "semanticCanonicalSha256": "cd3513131385c31f3eaed27313b18ee662bdea9c08ba99a507a5fc025428e12c",
+        "semanticCanonicalSizeBytes": 82089,
+        "tree": "eb613449e5224a923033ee0cb922251bed31d269"
     },
     "producerLock": {
         "absentAtCommit": True,
