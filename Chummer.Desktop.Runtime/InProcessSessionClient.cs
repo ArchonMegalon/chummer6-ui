@@ -8,18 +8,78 @@ using Chummer.Presentation;
 
 namespace Chummer.Desktop.Runtime;
 
-public sealed class InProcessSessionClient : ISessionClient
+public sealed partial class InProcessSessionClient : ISessionClient
 {
     private readonly ISessionService _sessionService;
     private readonly IOwnerContextAccessor _ownerContextAccessor;
+    private readonly DurableSessionPlayService? _ammunitionPlay5706;
     private readonly SemaphoreSlim _sessionOperations = new(1, 1);
 
+    // Retain the existing constructor signature for already compiled clients.
     public InProcessSessionClient(
         ISessionService sessionService,
         IOwnerContextAccessor? ownerContextAccessor = null)
+        : this(sessionService, ownerContextAccessor, null)
+    {
+    }
+
+    public InProcessSessionClient(
+        ISessionService sessionService,
+        IOwnerContextAccessor? ownerContextAccessor,
+        DurableSessionPlayService? localPlay)
     {
         _sessionService = sessionService;
         _ownerContextAccessor = ownerContextAccessor ?? new LocalOwnerContextAccessor();
+        _ammunitionPlay5706 = localPlay;
+    }
+
+    public bool SupportsDurableLocalPlay => true;
+
+    public Task<SessionApiResult<SessionDashboardProjection>> GetLocalCharacterProjectionAsync(
+        OwnerContextStamp owner, string characterId, CancellationToken ct)
+        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => _sessionService.GetCharacterProjectionWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId), ct);
+
+    public Task<SessionApiResult<SessionOverlaySnapshot>> ApplyLocalCharacterPatchesAsync(
+        OwnerContextStamp owner, string characterId, SessionPatchRequest request, CancellationToken ct)
+        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => _sessionService.ApplyCharacterPatchesWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId, request), ct);
+
+    public Task<SessionApiResult<SessionOverlaySnapshot>> ApplyLocalCharacterPatchesAsync(
+        OwnerContextStamp owner, string characterId, SessionPatchRequest request, Func<bool> isCurrent, CancellationToken ct)
+        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => isCurrent()
+            ? _sessionService.ApplyCharacterPatchesWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId, request)
+            : SessionApiResult<SessionOverlaySnapshot>.Failed(SessionPlayFailures.Conflict("native-view-changed")), ct);
+
+    public Task<SessionApiResult<SessionPlaySustainingReview>> PreviewCharacterSustainingAsync(
+        OwnerContextStamp owner, string characterId, SessionPatchRequest request, CancellationToken ct)
+        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => _sessionService.PreviewCharacterSustainingWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId, request), ct);
+    public Task<SessionApiResult<SessionPlayThreadingReview>> PreviewCharacterThreadingAsync(
+        OwnerContextStamp owner, string characterId, SessionPatchRequest request, CancellationToken ct)
+        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => _sessionService.PreviewCharacterThreadingWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId, request), ct);
+
+    public Task<SessionApiResult<SessionPlayCastingReview>> PreviewCharacterCastingAsync(
+        OwnerContextStamp owner, string characterId, SessionPatchRequest request, CancellationToken ct)
+        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => _sessionService.PreviewCharacterCastingWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId, request), ct);
+    public Task<SessionApiResult<SessionPlayElementalReview>> PreviewCharacterElementalFollowupAsync(
+        OwnerContextStamp owner, string characterId, SessionPatchRequest request, CancellationToken ct)
+        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => _sessionService.PreviewCharacterElementalFollowupWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId, request), ct);
+    public Task<SessionApiResult<SessionPlayOperationLookup>> InspectCharacterOperationAsync(
+        OwnerContextStamp owner, string characterId, SessionPatchRequest request, CancellationToken ct)
+        => ExecuteOriginalOwnerAsync(owner, scope => _sessionService.InspectCharacterOperation(scope, characterId, request), ct);
+
+    public Task<SessionApiResult<SessionPlayOperationResult>> RecoverCharacterOperationAsync(
+        OwnerContextStamp owner, string characterId, string operationId, CancellationToken ct)
+        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => _sessionService.RecoverCharacterOperationWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId, operationId), ct);
+
+    private Task<T> ExecuteOriginalOwnerWithLeaseAsync<T>(OwnerContextStamp owner, Func<IOwnerContextLease, T> operation, CancellationToken ct)
+    {
+        if (!owner.IsValid) throw new InvalidOperationException("A valid original session owner is required.");
+        return ExecuteOwnerBoundCoreAsync(RequireOwnerLeaseAccessor(), owner, (_, lease) => operation(lease), ct);
+    }
+
+    private Task<T> ExecuteOriginalOwnerAsync<T>(OwnerContextStamp owner, Func<OwnerScope, T> operation, CancellationToken ct)
+    {
+        if (!owner.IsValid) throw new InvalidOperationException("A valid original session owner is required.");
+        return ExecuteOwnerBoundCoreAsync(RequireOwnerLeaseAccessor(), owner, (scope, _) => operation(scope), ct);
     }
 
     public Task<SessionApiResult<SessionCharacterCatalog>> ListCharactersAsync(CancellationToken ct)
@@ -69,13 +129,13 @@ public sealed class InProcessSessionClient : ISessionClient
                 "Owner authority is unavailable. Reopen the session operation before continuing.");
         }
 
-        return ExecuteOwnerBoundCoreAsync(accessor, expected, operation, cancellationToken);
+        return ExecuteOwnerBoundCoreAsync(accessor, expected, (scope, _) => operation(scope), cancellationToken);
     }
 
     private async Task<TResult> ExecuteOwnerBoundCoreAsync<TResult>(
         IOwnerContextLeaseAccessor accessor,
         OwnerContextStamp expected,
-        Func<OwnerScope, TResult> operation,
+        Func<OwnerScope, IOwnerContextLease, TResult> operation,
         CancellationToken cancellationToken)
     {
         await _sessionOperations.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -103,7 +163,7 @@ public sealed class InProcessSessionClient : ISessionClient
                             "The acquired owner authority does not match the requested session operation.");
                     }
 
-                    return operation(admitted.Owner);
+                    return operation(admitted.Owner, lease);
                 }
             }, cancellationToken).ConfigureAwait(false);
         }

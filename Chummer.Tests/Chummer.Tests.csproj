@@ -191,6 +191,10 @@
     <Compile Include="HeadlessCoreContentBundleValidationTests.cs" />
     <Compile Include="ImprovementManagerSyncWrapperTests.cs" />
     <Compile Include="InProcessChummerClientRulesetPluginTests.cs" />
+    <Compile Include="InProcessLocalRosterTests.cs" />
+    <Compile Include="WorkspaceRuleEnvironmentStartupTests.cs" />
+    <Compile Include="WorkspaceTransferCompatibilityTests.cs" />
+    <Compile Include="Presentation\Sr5LocalPlayConsumerTests.cs" />
     <Compile Include="InProcessCareerQualityTests.cs" />
     <Compile Include="InstallHistoryStoreTests.cs" />
     <Compile Include="InstallStateStoreTests.cs" />

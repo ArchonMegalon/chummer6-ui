@@ -362,7 +362,20 @@ def test_bootstrap_source_anchor_fixtures_have_exact_recipe_membership() -> None
 
 def test_owner_context_recipe_accepts_only_exact_reviewed_file_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     members = preseal.OWNER_CONTEXT_RECIPE_PATHS
-    assert len(members) == 82
+    assert len(members) == 107
+    assert {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.LocalRoster.cs",
+        "Chummer.Desktop.Runtime/WorkspaceOwnerLeaseAdmission.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspaceDisplayObservationClient.cs",
+        "Chummer.Presentation/WorkspaceRuleEnvironmentReader.cs",
+        "Chummer.Presentation/WorkspaceTransferHttpRetry.cs",
+        "Chummer.Tests/WorkspaceTransferCompatibilityTests.cs",
+        "Chummer.Desktop.Runtime/WorkspaceRuleEnvironmentClient.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspaceRuleEnvironmentClient.cs",
+        "Chummer.Tests/InProcessLocalRosterTests.cs",
+        "Chummer.Tests/WorkspaceRuleEnvironmentStartupTests.cs",
+        "Chummer.Tests/Chummer.Tests.csproj",
+    } <= members
     assert {
         "Chummer.CreationWizard.Presentation.Tests/CharacterCreationWizardDesktopSessionTests.cs",
         "Chummer.Tests/Presentation/AvaloniaHeadlessSmokeTests.cs",

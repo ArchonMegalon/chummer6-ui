@@ -56,6 +56,33 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
         = new(DesktopWorkspaceRoamingOutcome.Unavailable);
 
     public InProcessChummerClient(
+        Chummer.Presentation.Shell.LocalRosterMetadataOptions localRosterMetadata,
+        IWorkspaceService workspaceService,
+        IRulesetShellCatalogResolver shellCatalogResolver,
+        IBuildKitRegistryService? buildKitRegistryService = null,
+        IHubProjectCompatibilityService? hubProjectCompatibilityService = null,
+        IHubInstallPreviewService? hubInstallPreviewService = null,
+        IActiveRuntimeStatusService? activeRuntimeStatusService = null,
+        IRuntimeInspectorService? runtimeInspectorService = null,
+        IToolCatalogService? toolCatalogService = null,
+        IRulesetSelectionPolicy? rulesetSelectionPolicy = null,
+        IShellPreferencesService? shellPreferencesService = null,
+        IShellSessionService? shellSessionService = null,
+        IOwnerContextAccessor? ownerContextAccessor = null,
+        IDesktopWorkspaceRoamingSync? workspaceRoamingSync = null,
+        TimeSpan? postCommitRoamingTimeout = null,
+        IWorkspaceStore? workspaceStore = null,
+        WorkspaceContinuationExportService? continuationExportService = null,
+        WorkspaceContinuationRestoreService? continuationRestoreService = null,
+        OwnerBoundCharacterCareerQualityService? careerQualityService = null,
+    ISr6CareerAttributeAdvancementService? sr6CareerAttributeAdvancementService = null)
+        : this(workspaceService, shellCatalogResolver, buildKitRegistryService, hubProjectCompatibilityService, hubInstallPreviewService, activeRuntimeStatusService, runtimeInspectorService, toolCatalogService, rulesetSelectionPolicy, shellPreferencesService, shellSessionService, ownerContextAccessor, workspaceRoamingSync, postCommitRoamingTimeout, workspaceStore, continuationExportService, continuationRestoreService, careerQualityService, sr6CareerAttributeAdvancementService)
+    {
+        ArgumentNullException.ThrowIfNull(localRosterMetadata);
+        UsesLocalRosterMetadata = localRosterMetadata.Enabled;
+    }
+
+    public InProcessChummerClient(
         IWorkspaceService workspaceService,
         IRulesetShellCatalogResolver shellCatalogResolver,
         IBuildKitRegistryService? buildKitRegistryService = null,
@@ -139,7 +166,7 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
         ct.ThrowIfCancellationRequested();
         OwnerContextStamp owner = CaptureOwnerContext();
         return await _workspaceOperations.ExecuteCommitAsync(
-            () => WithOwnerLease(owner, admittedOwner => _workspaceService.Import(admittedOwner, document)),
+            () => WithOwnerLease(owner, admittedOwner => _workspaceService.Import(admittedOwner, document), ct),
             result => SynchronizeCommittedWorkspaceAsync(owner, result.Id, allowUnbound: true),
             ct).ConfigureAwait(false);
     }
@@ -156,23 +183,9 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
         => _ownerContextAccessor as IOwnerContextLeaseAccessor
             ?? throw new InvalidOperationException("This owner authority does not support safe local mutation dispatch.");
 
-    private TResult WithOwnerLease<TResult>(OwnerContextStamp expected, Func<OwnerScope, TResult> operation)
-    {
-        IOwnerContextLeaseAccessor accessor = RequireOwnerLeaseAccessor();
-        if (!expected.IsValid || !accessor.TryAcquire(expected, out IOwnerContextLease? lease))
-            throw new InvalidOperationException("Owner authority changed before dispatch. Reopen the operation before editing.");
-
-        // This helper runs only inside the admitted synchronous delegate. Never
-        // recapture Current here: use the exact authority held by this lease and
-        // release it before any roaming, UI or other asynchronous continuation.
-        using (lease)
-        {
-            OwnerContextStamp admitted = lease.Stamp;
-            if (admitted != expected)
-                throw new InvalidOperationException("The acquired owner authority does not match the requested operation.");
-            return operation(admitted.Owner);
-        }
-    }
+    private TResult WithOwnerLease<TResult>(OwnerContextStamp expected, Func<OwnerScope, TResult> operation,
+        CancellationToken? importAdmission = null)
+        => WorkspaceOwnerLeaseAdmission.Execute(RequireOwnerLeaseAccessor(), expected, operation, importAdmission);
 
     private static bool IsRecoverableRoamingFailure(Exception exception)
         => exception is not OutOfMemoryException
@@ -193,6 +206,8 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (UsesLocalRosterMetadata)
+            return GetWorkspaceAsync(CaptureOwnerContext(), id, ct);
         OwnerScope owner = _ownerContextAccessor.Current;
         return _workspaceOperations.Execute(() => _workspaceService.GetWorkspace(owner, id), ct);
     }
@@ -203,6 +218,8 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (UsesLocalRosterMetadata)
+            return GetLocalRosterWorkspaceAsync(expectedOwner, id, ct);
         return _workspaceOperations.Execute(
             () => WithOwnerLease(expectedOwner, owner => _workspaceService.GetWorkspace(owner, id)), ct);
     }
@@ -212,6 +229,8 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (UsesLocalRosterMetadata)
+            return GetWorkspaceOverviewAsync(CaptureOwnerContext(), id, ct);
         OwnerScope owner = _ownerContextAccessor.Current;
         return _workspaceOperations.Execute(() => _workspaceService.GetOverview(owner, id), ct);
     }
@@ -220,6 +239,8 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
         OwnerContextStamp expectedOwner, CharacterWorkspaceId id, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (UsesLocalRosterMetadata)
+            return GetLocalRosterOverviewAsync(expectedOwner, id, ct);
         return _workspaceOperations.Execute(
             () => WithOwnerLease(
                 expectedOwner,
@@ -513,6 +534,8 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
     public Task<JsonNode> GetSectionAsync(CharacterWorkspaceId id, string sectionId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (UsesLocalRosterMetadata)
+            return GetSectionAsync(CaptureOwnerContext(), id, sectionId, ct);
         OwnerScope owner = _ownerContextAccessor.Current;
         return _workspaceOperations.Execute(() =>
         {
@@ -529,6 +552,8 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
         OwnerContextStamp expectedOwner, CharacterWorkspaceId id, string sectionId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (UsesLocalRosterMetadata)
+            return GetLocalRosterSectionAsync(expectedOwner, id, sectionId, ct);
         return _workspaceOperations.Execute(() => WithOwnerLease(expectedOwner, owner =>
         {
             object section = _workspaceService.GetSection(owner, id, sectionId)
@@ -862,7 +887,7 @@ public sealed partial class InProcessChummerClient : IDisposable, IChummerClient
     private static string? FirstNonBlank(params string?[] values)
         => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
 
-    private sealed class SerializedBackgroundExecutor
+    internal sealed class SerializedBackgroundExecutor
     {
         // Native UI callers share one ordered queue. Each operation starts on the
         // worker pool, and cancellation may remove work only before its delegate is
