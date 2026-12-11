@@ -30,6 +30,7 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         _recentWorkspaces = recentWorkspaces;
         _portabilityActivity = portabilityActivity;
         _projection = projection;
+        _activeWorkspaceId = projection.WorkspaceId;
 
         Title = "Rules Setup";
         Width = 860;
@@ -81,21 +82,38 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentException.ThrowIfNullOrWhiteSpace(headId);
 
-        DesktopRuleEnvironmentStudioWindow dialog = await CreateAsync(owner, headId, portabilityActivity).ConfigureAwait(true);
+        await ShowAsync(owner, headId, portabilityActivity, activeWorkspaceId: null).ConfigureAwait(true);
+    }
+
+    public static async Task ShowAsync(
+        Window owner,
+        string headId,
+        WorkspacePortabilityActivity? portabilityActivity,
+        string? activeWorkspaceId)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentException.ThrowIfNullOrWhiteSpace(headId);
+
+        // The selection is captured before the first await so a runner switch during loading
+        // cannot re-bind the projection reads; they stay bound to the runner opened from.
+        string? selectedWorkspaceId = activeWorkspaceId;
+        DesktopRuleEnvironmentStudioWindow dialog = await CreateAsync(
+            owner, headId, portabilityActivity, selectedWorkspaceId).ConfigureAwait(true);
         await dialog.ShowDialog(owner);
     }
 
     private static async Task<DesktopRuleEnvironmentStudioWindow> CreateAsync(
         Window owner,
         string headId,
-        WorkspacePortabilityActivity? portabilityActivity)
+        WorkspacePortabilityActivity? portabilityActivity,
+        string? activeWorkspaceId)
     {
         IChummerClient client = (IChummerClient)(App.Services?.GetService(typeof(IChummerClient))
             ?? throw new InvalidOperationException("Desktop rule environment studio requires an IChummerClient instance."));
 
         DesktopInstallLinkingState installState = DesktopInstallLinkingRuntime.LoadOrCreateState(headId);
         IReadOnlyList<WorkspaceListItem> workspaces = await ReadWorkspacesAsync(client).ConfigureAwait(true);
-        RuleEnvironmentStudioProjection projection = await ReadBuildExplainProjectionAsync(client, workspaces).ConfigureAwait(true);
+        RuleEnvironmentStudioProjection projection = await ReadBuildExplainProjectionAsync(client, workspaces, activeWorkspaceId).ConfigureAwait(true);
         return new DesktopRuleEnvironmentStudioWindow(owner, installState, workspaces, portabilityActivity, projection);
     }
 
@@ -115,15 +133,31 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         }
     }
 
-    private static async Task<RuleEnvironmentStudioProjection> ReadBuildExplainProjectionAsync(
-        IChummerClient client,
-        IReadOnlyList<WorkspaceListItem> workspaces)
+    internal static WorkspaceListItem? ResolveLeadWorkspace(
+        IReadOnlyList<WorkspaceListItem> workspaces,
+        string? activeWorkspaceId)
     {
-        string? rulesetId = workspaces.FirstOrDefault()?.RulesetId;
+        if (string.IsNullOrWhiteSpace(activeWorkspaceId))
+        {
+            return workspaces.FirstOrDefault();
+        }
+
+        return workspaces.FirstOrDefault(workspace =>
+            string.Equals(workspace.Id.Value, activeWorkspaceId, StringComparison.Ordinal));
+    }
+
+    internal static async Task<RuleEnvironmentStudioProjection> ReadBuildExplainProjectionAsync(
+        IChummerClient client,
+        IReadOnlyList<WorkspaceListItem> workspaces,
+        string? activeWorkspaceId)
+    {
+        WorkspaceListItem? leadWorkspace = ResolveLeadWorkspace(workspaces, activeWorkspaceId);
+        string? rulesetId = leadWorkspace?.RulesetId;
         string effectiveRulesetId = rulesetId ?? "unresolved";
         string lifecycleSummary = "Rules setup is waiting for a workspace before it can match packages to a concrete ruleset.";
         string diffSummary = "No workspace change summary is available yet.";
         string receiptSummary = "Explanations will appear after the active runtime and build path can be read.";
+        bool readNeedsRecovery = false;
         ActiveRuntimeStatusProjection? activeRuntime = null;
         RuntimeInspectorProjection? runtimeInspector = null;
         IReadOnlyList<DesktopBuildPathSuggestion> suggestions = [];
@@ -133,9 +167,16 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         {
             ShellBootstrapSnapshot bootstrap = await client.GetShellBootstrapAsync(rulesetId, CancellationToken.None).ConfigureAwait(false);
             activeRuntime = bootstrap.ActiveRuntime;
-            effectiveRulesetId = string.IsNullOrWhiteSpace(bootstrap.ActiveRulesetId)
+            // Gen25 item-1: the runner the window was opened FROM owns the projection's ruleset
+            // identity. bootstrap.ActiveRulesetId is session-derived and follows the CURRENT
+            // session focus, so binding to it would let a runner switch mid-load re-point the
+            // suggestions/preview at the other runner while build/rules reads stay on the
+            // captured one. Only fill from the session when no selection was captured (or the
+            // captured draft carries no stored ruleset id).
+            string? sessionRulesetId = string.IsNullOrWhiteSpace(bootstrap.ActiveRulesetId)
                 ? bootstrap.RulesetId
                 : bootstrap.ActiveRulesetId;
+            effectiveRulesetId = rulesetId ?? sessionRulesetId;
             if (activeRuntime is not null)
             {
                 runtimeInspector = await client.GetRuntimeInspectorProfileAsync(
@@ -154,7 +195,7 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         {
             suggestions = await client.GetBuildPathSuggestionsAsync(effectiveRulesetId, CancellationToken.None).ConfigureAwait(false);
             DesktopBuildPathSuggestion? suggestion = suggestions.FirstOrDefault();
-            WorkspaceListItem? workspace = workspaces.FirstOrDefault();
+            WorkspaceListItem? workspace = leadWorkspace;
             if (suggestion is not null && workspace is not null)
             {
                 preview = await client.GetBuildPathPreviewAsync(
@@ -170,7 +211,6 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
             preview = null;
         }
 
-        WorkspaceListItem? leadWorkspace = workspaces.FirstOrDefault();
         if (leadWorkspace is not null)
         {
             try
@@ -184,7 +224,8 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
             }
             catch
             {
-                lifecycleSummary = $"Rules setup loaded {leadWorkspace.Summary.Name}, but build and rules sections need a refresh before package changes.";
+                readNeedsRecovery = true;
+                lifecycleSummary = $"Rules setup loaded {leadWorkspace.Summary.Name}, but build and rules sections need a refresh before package changes. Use 'Retry rules read' to try again after the package problem is fixed.";
             }
         }
 
@@ -202,19 +243,27 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
             diffSummary,
             receiptSummary,
             runtimeSummary,
-            suggestionSummary);
+            suggestionSummary,
+            readNeedsRecovery);
     }
 
     private string BuildLifecycleBody()
-        => string.Join(
-            "\n",
-            [
-                "Rules setup",
-                $"Ruleset: {_projection.RulesetId}",
-                $"Package changes: {_projection.LifecycleSummary}",
-                _projection.RuntimeSummary,
-                _projection.SuggestionSummary
-            ]);
+    {
+        List<string> lines =
+        [
+            "Rules setup",
+            $"Ruleset: {_projection.RulesetId}",
+            $"Package changes: {_projection.LifecycleSummary}",
+            _projection.RuntimeSummary,
+            _projection.SuggestionSummary
+        ];
+        if (_projection.ReadNeedsRecovery)
+        {
+            lines.Add("Recovery: use 'Retry rules read' to reload this runner's build and rules after the package problem is fixed.");
+        }
+
+        return string.Join("\n", lines);
+    }
 
     private string BuildDiffBody()
         => string.Join(
@@ -262,6 +311,11 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
             CreateButton("Support", () => OpenSupportAsync(owner))
         ];
 
+        if (_projection.ReadNeedsRecovery)
+        {
+            actions.Add(CreateButton("Retry rules read", () => RetryRulesReadAsync(owner)));
+        }
+
         if (!string.IsNullOrWhiteSpace(_projection.WorkspaceId))
         {
             actions.Add(CreateButton("Open current workspace", () => OpenWorkspaceInDesktopShellAsync(owner, _projection.WorkspaceId!)));
@@ -296,8 +350,18 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         DesktopInstallLinkingRuntime.TryOpenWorkspacePortal(workspaceId, fragment: "portable-exchange");
     }
 
+    private async Task RetryRulesReadAsync(Window owner)
+    {
+        // Actionable missing-package recovery: close this window and re-run the
+        // SAME captured binding (head id, portability activity, selected runner)
+        // so the projection reads bind to the same runner again.
+        Close();
+        await ShowAsync(owner, _installState.HeadId, _portabilityActivity, _activeWorkspaceId).ConfigureAwait(true);
+    }
+
     private WorkspaceAmendRoundTripRecord? _lastAmendRoundTrip;
     private StackPanel? _amendBody;
+    private readonly string? _activeWorkspaceId;
 
     private async Task RunAmendRoundTripAsync(Window owner, Button amendButton)
     {
@@ -498,12 +562,13 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
     private static Button CreateButton(string label, Func<Task> action, bool closeWindow = false, bool isPrimary = false)
         => DesktopShellTheme.CreateButton(label, action, closeWindow, isPrimary, minWidth: 104);
 
-    private sealed record RuleEnvironmentStudioProjection(
+    internal sealed record RuleEnvironmentStudioProjection(
         string RulesetId,
         string? WorkspaceId,
         string LifecycleSummary,
         string DiffSummary,
         string ReceiptSummary,
         string RuntimeSummary,
-        string SuggestionSummary);
+        string SuggestionSummary,
+        bool ReadNeedsRecovery);
 }

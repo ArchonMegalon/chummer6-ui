@@ -199,7 +199,7 @@ public partial class MainWindow
         await RunUiActionAsync(
             async () =>
             {
-                await DesktopRuleEnvironmentStudioWindow.ShowAsync(this, DesktopHeadId, _adapter.State.LatestPortabilityActivity);
+                await DesktopRuleEnvironmentStudioWindow.ShowAsync(this, DesktopHeadId, _adapter.State.LatestPortabilityActivity, ResolveActiveWorkspaceId());
                 MainWindowFeedbackCoordinator.ShowRuleEnvironmentStudioReviewed(_controls.ToolStrip);
             },
             "open rule environment studio");

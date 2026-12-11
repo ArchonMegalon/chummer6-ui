@@ -65,7 +65,7 @@ public sealed class Next90M114RuleEnvironmentStudioGuardTests
         StringAssert.Contains(scriptText, "DesktopHomeWindow.ShowAsync(this, \"avalonia\")");
         StringAssert.Contains(scriptText, "DesktopHomeWindow.ShowAsync(owner, _installState.HeadId)");
         StringAssert.Contains(scriptText, "DesktopRuleEnvironmentStudioWindow.ShowAsync(this, _installState.HeadId, _portabilityActivity)");
-        StringAssert.Contains(scriptText, "DesktopRuleEnvironmentStudioWindow.ShowAsync(this, DesktopHeadId, _adapter.State.LatestPortabilityActivity)");
+        StringAssert.Contains(scriptText, "DesktopRuleEnvironmentStudioWindow.ShowAsync(this, DesktopHeadId, _adapter.State.LatestPortabilityActivity, ResolveActiveWorkspaceId())");
         StringAssert.Contains(scriptText, "DesktopCampaignWorkspaceWindow.ShowAsync(this, _installState.HeadId)");
         StringAssert.Contains(scriptText, "public event EventHandler? RuleEnvironmentStudioRequested;");
         StringAssert.Contains(scriptText, "AttachToolStripHandlers(toolStrip);");
