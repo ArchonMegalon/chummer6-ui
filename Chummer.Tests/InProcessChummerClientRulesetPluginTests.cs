@@ -1380,7 +1380,7 @@ public sealed class InProcessChummerClientRulesetPluginTests
         ];
     }
 
-    private static RulesetShellCatalogResolverService CreateRuntimeShellCatalogResolver()
+    internal static RulesetShellCatalogResolverService CreateRuntimeShellCatalogResolver()
     {
         RulesetPluginRegistry registry = new(CreateRuntimeRulesetPlugins());
         return new RulesetShellCatalogResolverService(registry, new DefaultRulesetSelectionPolicy(registry));
@@ -1583,7 +1583,7 @@ public sealed class InProcessChummerClientRulesetPluginTests
         }
     }
 
-    private sealed class NoOpWorkspaceService : IWorkspaceService
+    internal sealed class NoOpWorkspaceService : IWorkspaceService
     {
         private int _importCallCount;
         private int _activeWorkspaceOperations;
@@ -1683,6 +1683,12 @@ public sealed class InProcessChummerClientRulesetPluginTests
             WorkspaceOperationOutcome.Unavailable);
 
         public IReadOnlyList<WorkspaceListItem>? ConcurrentWinnerWorkspaces { get; init; }
+
+        // Gen25: per-workspace payload maps so two synthetic runners can serve different
+        // rules/build sections from one service double (fall back to single-payload knobs).
+        public IReadOnlyDictionary<string, CharacterRulesSection>? RulesByWorkspace { get; init; }
+
+        public IReadOnlyDictionary<string, CharacterBuildSection>? BuildByWorkspace { get; init; }
 
         public WorkspaceImportResult Import(WorkspaceImportDocument document)
         {
@@ -1812,11 +1818,17 @@ public sealed class InProcessChummerClientRulesetPluginTests
 
         public CharacterSkillsSection? GetSkills(OwnerScope owner, CharacterWorkspaceId id) => GetSkills(id);
 
-        public CharacterRulesSection? GetRules(CharacterWorkspaceId id) => throw new NotSupportedException();
+        public CharacterRulesSection? GetRules(CharacterWorkspaceId id)
+            => RulesByWorkspace is not null && RulesByWorkspace.TryGetValue(id.Value, out CharacterRulesSection? rules)
+                ? rules
+                : throw new NotSupportedException();
 
         public CharacterRulesSection? GetRules(OwnerScope owner, CharacterWorkspaceId id) => GetRules(id);
 
-        public CharacterBuildSection? GetBuild(CharacterWorkspaceId id) => BuildResult ?? throw new NotSupportedException();
+        public CharacterBuildSection? GetBuild(CharacterWorkspaceId id)
+            => BuildByWorkspace is not null && BuildByWorkspace.TryGetValue(id.Value, out CharacterBuildSection? build)
+                ? build
+                : BuildResult ?? throw new NotSupportedException();
 
         public CharacterBuildSection? GetBuild(OwnerScope owner, CharacterWorkspaceId id) => GetBuild(id);
 
@@ -2001,7 +2013,7 @@ public sealed class InProcessChummerClientRulesetPluginTests
 
     // This test-owned authority uses one lock for captures, transitions and live
     // mutation leases. Returning to the same owner never resets its generation.
-    private sealed class StubOwnerContextAccessor : IOwnerContextLeaseAccessor
+    internal sealed class StubOwnerContextAccessor : IOwnerContextLeaseAccessor
     {
         private readonly object _gate = new();
         private OwnerContextStamp _stamp;

@@ -78,7 +78,7 @@ SOURCE_MARKERS = {
         'DesktopCampaignWorkspaceWindow.ShowAsync(this, "avalonia")',
         "DesktopCampaignWorkspaceWindow.ShowGmPrepAsync(this, DesktopHeadId)",
         "DesktopCampaignWorkspaceWindow.ShowRosterMovementAsync(this, DesktopHeadId)",
-        "DesktopRuleEnvironmentStudioWindow.ShowAsync(this, DesktopHeadId, _adapter.State.LatestPortabilityActivity)",
+        "DesktopRuleEnvironmentStudioWindow.ShowAsync(this, DesktopHeadId, _adapter.State.LatestPortabilityActivity, ResolveActiveWorkspaceId())",
     ],
     "Chummer.Avalonia/Controls/ToolStripControl.axaml": [
         'x:Name="RuleEnvironmentStudioButton"',

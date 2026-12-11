@@ -758,6 +758,13 @@ ROAMING_REVIEW_BLOBS = {
 }
 
 
+RULES_SETUP_BASE = "dd4c2fc9c6b2a224e83f14aaa53dd9b9c1e3470d"
+RULES_SETUP_BLOBS = {
+    "Chummer.Avalonia/MainWindow.SelectionHandlers.cs": "caa11749d55a4e74381d0ba702ef5bc0b3dd7318",
+    "Chummer.Tests/Compliance/Next90M114RuleEnvironmentStudioGuardTests.cs": "cc3ef058652444569ca75cdc7d4a7c5c22f02469",
+    "Chummer.Tests/Compliance/Win012Gen25RulesSetupSelectedRunnerTests.cs": "e7d719b818c6e5c9e439c219ff598dc81d990d76",
+    "scripts/ai/milestones/next90-m114-ui-rule-studio-check.sh": "463c64a324e53ed1e21b7e585c01286f66cc79d2",
+}
 RETIRED_SOURCE_LINKS = {
     "chummer-core-engine": ("120000", "780339eb049c48b4f26334592892e8c2e85545c7"),
     "chummer-hub-registry": ("120000", "10e92acd7d2551101980a99ae442344a429c54f9"),
@@ -777,15 +784,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 MAX_UNSEALED_RECOVERY_DEPTH = 128
 NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "e562876bd8658c8189240fffafc1a6255483d972",
-        "commit": "47e2794c5dfce7bf431643da43d96285c39a675e",
+        "blob": "853711fde1fbd0a7730b5bde485c6575ea47aee3",
+        "commit": "531ecd2dac25b4a43f8454b04e051b104475ca78",
         "path": "config/package-plane.lock.json",
         "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "ca6dba3981ad124b4b829d9bcb495ab9b9905e1264fa5d6ccd56103542b50311",
+        "rawSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
         "rawSizeBytes": 80210,
-        "semanticCanonicalSha256": "ca6dba3981ad124b4b829d9bcb495ab9b9905e1264fa5d6ccd56103542b50311",
+        "semanticCanonicalSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
         "semanticCanonicalSizeBytes": 80210,
-        "tree": "84d252a7cf0116c4a951784eff3d8ef1889d8019"
+        "tree": "872a6eebd13c580d9dc4af0a29e5a5cae7e13fe3"
     },
     "producerLock": {
         "absentAtCommit": True,
@@ -989,6 +996,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
             reviewed_sources = {
                 WINDOWS_INTEGRATION_BASE: WINDOWS_INTEGRATION_BLOBS,
                 WINDOWS_EXPORT_BASE: WINDOWS_EXPORT_BLOBS,
+                RULES_SETUP_BASE: RULES_SETUP_BLOBS,
                 ROAMING_REVIEW_BASE: ROAMING_REVIEW_BLOBS,
                 LINKED_TRANSFER_BASE: LINKED_TRANSFER_BLOBS,
                 ALLOCATION_SLIDERS_BASE: ALLOCATION_SLIDERS_BLOBS,
