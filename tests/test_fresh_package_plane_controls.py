@@ -538,24 +538,24 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "853711fde1fbd0a7730b5bde485c6575ea47aee3",
-            "commit": "531ecd2dac25b4a43f8454b04e051b104475ca78",
+            "blob": "c11ec76522099c29082b5be0c60026d07f65359c",
+            "commit": "edb5adb8b93432f290963ffda6882c4931cfa673",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
-            "rawSizeBytes": 80210,
-            "semanticCanonicalSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
-            "semanticCanonicalSizeBytes": 80210,
-            "tree": "872a6eebd13c580d9dc4af0a29e5a5cae7e13fe3",
+            "rawSha256": "48889724f5121817764da15a9fe87d3666276bc1c8ea60d8dfba2c6dc1fdd85b",
+            "rawSizeBytes": 82372,
+            "semanticCanonicalSha256": "48889724f5121817764da15a9fe87d3666276bc1c8ea60d8dfba2c6dc1fdd85b",
+            "semanticCanonicalSizeBytes": 82372,
+            "tree": "8b77e97ce0796dea2bc2cff980905388bcb48ac8",
         },
         "producerLock": {
             "absentAtCommit": True,
             "path": "config/ui-owner-package-plane.lock.json",
         },
     }
-    assert len(package_plane.encoded_json(next_lock)) == 80210
+    assert len(package_plane.encoded_json(next_lock)) == 82372
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869"
+        "48889724f5121817764da15a9fe87d3666276bc1c8ea60d8dfba2c6dc1fdd85b"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -649,6 +649,8 @@ def test_sealed_next_transition_rejects_changed_oracle_fixture(
 
 
 @pytest.mark.parametrize("reviewed_source", [
+    "Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs",
+    "Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs",
     "Chummer.Desktop.Runtime/FileCareerRewardRecoveryStore.cs",
     "Chummer.Presentation/Overview/CareerRewardRecoverySurface.cs",
     "Chummer.Presentation/Overview/CharacterOverviewPresenter.CareerRewardRecovery.cs",
@@ -2465,7 +2467,7 @@ def test_linked_character_preview_and_owner_tests_are_exact_consumer_members() -
         "Chummer.Desktop.Runtime.Tests/GrantBoundRoamingSyncLedgerTests.cs",
     }
     assert desktop_export_and_roaming <= oracle_members
-    assert len(oracle_members) == 236
+    assert len(oracle_members) == 251
     assert "config/ui-owner-package-plane.lock.json" not in oracle_members
     assert package_plane.EXPECTED_CONSUMER_SOURCE_FILES == oracle_members | {"config/ui-owner-package-plane.lock.json"}
     for source in sources:
@@ -2476,6 +2478,8 @@ def test_linked_character_preview_and_owner_tests_are_exact_consumer_members() -
 
 
 @pytest.mark.parametrize("reviewed_source", [
+    "Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs",
+    "Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs",
     "Chummer.Desktop.Runtime/FileCareerRewardRecoveryStore.cs",
     "Chummer.Presentation/Overview/CareerRewardRecoverySurface.cs",
     "Chummer.Presentation/Overview/CharacterOverviewPresenter.CareerRewardRecovery.cs",
@@ -2501,11 +2505,18 @@ def test_reviewed_consumer_source_digest_substitution_cannot_enter_next_authorit
         package_plane.build_next_unsealed_authority_lock(REPO_ROOT, previous)
 
 
-@pytest.mark.parametrize("name", ["CharacterOverviewPresenterTests.cs", "WorkspaceXmlMutationCatalogTests.cs"])
-@pytest.mark.parametrize("change", ["missing", "duplicate", "same_count_substitution", "wrong_link", "conditional"])
+@pytest.mark.parametrize("name", [
+    "CharacterOverviewPresenterTests.cs", "WorkspaceXmlMutationCatalogTests.cs",
+    "Sr5LocalPlayJournalCapacityTests.cs", "Sr5LocalPlayPresenterIsolationTests.cs",
+])
+@pytest.mark.parametrize("change", [
+    "missing", "duplicate", "same_count_substitution", "wrong_link",
+    "conditional", "conditional_group", "glob", "exclude",
+])
 def test_linked_character_owner_test_compile_membership_is_closed(
     tmp_path: Path, name: str, change: str
 ) -> None:
+    package_plane.validate_test_compile_items(REPO_ROOT)
     project = ET.parse(REPO_ROOT / package_plane.EXPECTED_TEST_PROJECTS[0]).getroot()
     include = f"../Chummer.Tests/Presentation/{name}"
     group, item = next((group, item) for group in project.findall("ItemGroup")
@@ -2518,6 +2529,12 @@ def test_linked_character_owner_test_compile_membership_is_closed(
         item.set("Include", "../Chummer.Tests/Presentation/UnreviewedLinkedTests.cs")
     elif change == "wrong_link":
         item.set("Link", "Presentation/UnreviewedLinkedTests.cs")
+    elif change == "conditional_group":
+        group.set("Condition", "'$(SkipLinkedProof)' != 'true'")
+    elif change == "glob":
+        item.set("Include", "../Chummer.Tests/Presentation/*.cs")
+    elif change == "exclude":
+        item.set("Exclude", include)
     else:
         item.set("Condition", "'$(SkipLinkedProof)' != 'true'")
     target = tmp_path / package_plane.EXPECTED_TEST_PROJECTS[0]
@@ -3270,7 +3287,7 @@ def test_continuation_tests_and_bridge_are_exact_consumer_members() -> None:
 def test_owner_context_recipe_and_source_membership_are_exact_and_closed() -> None:
     preseal = package_plane.load_split_preseal_verifier()
     members = package_plane.OWNER_CONTEXT_SOURCE_FILES
-    assert len(members) == 107
+    assert len(members) == 109
     assert {
         "Chummer.Presentation/Creation/CompletionAnalysisProgress.cs",
         "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Karma.Qualities.cs",
@@ -3330,6 +3347,8 @@ def test_sealed_next_transition_sr5_local_play_sources_and_seven_consumer_cases_
         "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.SustainingEffects.cs",
         "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Threading.cs",
         "Chummer.Presentation/Overview/Sr5LocalPlayProjectionFailure.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs",
         relative,
     }
     assert expected <= package_plane.OWNER_CONTEXT_SOURCE_FILES
@@ -3338,6 +3357,22 @@ def test_sealed_next_transition_sr5_local_play_sources_and_seven_consumer_cases_
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{relative}"] == "Presentation/Sr5LocalPlayConsumerTests.cs"
     assert ("Sr5LocalPlayConsumerTests", relative, 7) in package_plane.FOCUSED_EXISTING_OWNER_REGRESSION_TESTS
     assert static_mstest_case_count(relative) == 7
+    # Bind the reviewed Play inputs and both project lists to actual source bytes
+    # without claiming package or native execution.
+    oracle = package_plane.fixed_next_authority_oracle_lock(REPO_ROOT)
+    for source in expected | {
+        "Chummer.Product.UnitTests/Chummer.Product.UnitTests.csproj",
+        "Chummer.Tests/Chummer.Tests.csproj",
+    }:
+        assert oracle["consumer"]["sourceFiles"][source] == package_plane.source_digest(REPO_ROOT / source)
+    integrated = ET.parse(REPO_ROOT / "Chummer.Tests/Chummer.Tests.csproj")
+    includes = [node.attrib["Include"].replace("\\", "/")
+                for node in integrated.findall(".//Compile") if "Include" in node.attrib]
+    for name, count in (("Sr5LocalPlayJournalCapacityTests", 4), ("Sr5LocalPlayPresenterIsolationTests", 17)):
+        source = f"Chummer.Tests/Presentation/{name}.cs"
+        assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{source}"] == f"Presentation/{name}.cs"
+        assert includes.count(f"Presentation/{name}.cs") == 1
+        assert static_mstest_case_count(source) == count
     package_plane.validate_test_compile_items(REPO_ROOT)
 
 
@@ -4861,3 +4896,46 @@ def test_consumer_head_capture_survives_branch_advance_and_rejects_lock_swap(
             head,
             lock_bytes,
         )
+
+
+def test_shared_wizard_sources_and_portable_fixtures_have_exact_authority() -> None:
+    expected = {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.WizardMutation.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspacePersistenceClient.cs",
+        "Chummer.Presentation/IWorkspaceWizardMutationClient.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.ConditionMonitor.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.SaveObservation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WizardMutation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceMutations.cs",
+        "Chummer.Presentation/Overview/ConditionMonitorEditorState.cs",
+        "Chummer.Presentation/Overview/WorkspaceXmlMutationCatalog.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/Chummer.CommonWizard.ObservationTests.csproj",
+        "tests/Chummer.CommonWizard.ObservationTests/Program.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/README.md",
+        "tests/Chummer.ConditionWizard.ObservationTests/Chummer.ConditionWizard.ObservationTests.csproj",
+        "tests/Chummer.ConditionWizard.ObservationTests/Program.cs",
+        "tests/Chummer.ConditionWizard.ObservationTests/README.md",
+    }
+    preseal = package_plane.load_split_preseal_verifier()
+    assert package_plane.WIZARD_SOURCE_FILES == preseal.WIZARD_SOURCE_FILES == expected
+    assert expected <= package_plane.EXPECTED_CONSUMER_SOURCE_FILES
+    assert expected <= preseal.ALLOWED_RECIPE_PATHS
+    oracle = package_plane.fixed_next_authority_oracle_lock(REPO_ROOT)
+    for relative in expected:
+        assert oracle["consumer"]["sourceFiles"][relative] == package_plane.source_digest(REPO_ROOT / relative)
+    for name in ("CommonWizard", "ConditionWizard"):
+        directory = REPO_ROOT / f"tests/Chummer.{name}.ObservationTests"
+        project = ET.parse(directory / f"Chummer.{name}.ObservationTests.csproj")
+        assert [node.attrib for node in project.findall(".//Compile")] == [{"Include": "Program.cs"}]
+        assert [node.attrib for node in project.findall(".//ProjectReference")] == [
+            {"Include": "../../Chummer.Presentation/Chummer.Presentation.csproj"}]
+        assert project.findtext(".//EnableDefaultCompileItems") == "false"
+    # Console fixtures are independently runnable; do not inflate the MSTest floor.
+    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 984
+    package_plane.validate_test_compile_items(REPO_ROOT)
+
+
+@pytest.mark.parametrize("relative", sorted(package_plane.WIZARD_SOURCE_FILES))
+def test_each_wizard_source_requires_its_exact_bytes(relative: str) -> None:
+    with pytest.raises(package_plane.VerificationError):
+        package_plane.verify_source_files(REPO_ROOT, {relative: "0" * 64})

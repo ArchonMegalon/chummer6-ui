@@ -76,6 +76,8 @@ OWNER_CONTEXT_RECIPE_PATHS = frozenset(
         "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.cs",
         "Chummer.Presentation/Overview/Sr5LocalPlayProjectionFailure.cs",
         "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs",
         "Chummer.Desktop.Runtime/DesktopInstallLinkingRuntime.cs",
         "Chummer.Desktop.Runtime/DesktopInstallOwnerContextAccessor.cs",
         "Chummer.Desktop.Runtime/GrantBoundDesktopWorkspaceRoamingSync.cs",
@@ -160,8 +162,31 @@ OWNER_CONTEXT_RECIPE_PATHS = frozenset(
         "Chummer.Presentation/Overview/CharacterCreationLoadoutInteractionPresenter.cs",
     }
 )
+# Exact shared wizard source and portable observation fixtures.
+# Membership authenticates bytes; it does not claim compiled/native acceptance.
+WIZARD_SOURCE_FILES = frozenset(
+    {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.WizardMutation.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspacePersistenceClient.cs",
+        "Chummer.Presentation/IWorkspaceWizardMutationClient.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.ConditionMonitor.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.SaveObservation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WizardMutation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceMutations.cs",
+        "Chummer.Presentation/Overview/ConditionMonitorEditorState.cs",
+        "Chummer.Presentation/Overview/WorkspaceXmlMutationCatalog.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/Chummer.CommonWizard.ObservationTests.csproj",
+        "tests/Chummer.CommonWizard.ObservationTests/Program.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/README.md",
+        "tests/Chummer.ConditionWizard.ObservationTests/Chummer.ConditionWizard.ObservationTests.csproj",
+        "tests/Chummer.ConditionWizard.ObservationTests/Program.cs",
+        "tests/Chummer.ConditionWizard.ObservationTests/README.md",
+    }
+)
+
 ALLOWED_RECIPE_PATHS = frozenset(
     {
+        *WIZARD_SOURCE_FILES,
         "Chummer.Tests/DesktopPreferenceRuntimeTests.cs",
         # UI #609: exact online visibility and settings integration sources.
         "Chummer.Avalonia/DesktopAnarchyWindow.cs",
@@ -784,15 +809,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 MAX_UNSEALED_RECOVERY_DEPTH = 128
 NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "853711fde1fbd0a7730b5bde485c6575ea47aee3",
-        "commit": "531ecd2dac25b4a43f8454b04e051b104475ca78",
+        "blob": "c11ec76522099c29082b5be0c60026d07f65359c",
+        "commit": "edb5adb8b93432f290963ffda6882c4931cfa673",
         "path": "config/package-plane.lock.json",
         "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
-        "rawSizeBytes": 80210,
-        "semanticCanonicalSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
-        "semanticCanonicalSizeBytes": 80210,
-        "tree": "872a6eebd13c580d9dc4af0a29e5a5cae7e13fe3"
+        "rawSha256": "48889724f5121817764da15a9fe87d3666276bc1c8ea60d8dfba2c6dc1fdd85b",
+        "rawSizeBytes": 82372,
+        "semanticCanonicalSha256": "48889724f5121817764da15a9fe87d3666276bc1c8ea60d8dfba2c6dc1fdd85b",
+        "semanticCanonicalSizeBytes": 82372,
+        "tree": "8b77e97ce0796dea2bc2cff980905388bcb48ac8"
     },
     "producerLock": {
         "absentAtCommit": True,

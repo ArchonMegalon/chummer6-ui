@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using Chummer.Application.Owners;
 using Chummer.Application.Session;
 using Chummer.Contracts.Characters;
@@ -209,7 +211,7 @@ public sealed class Sr5LocalPlayConsumerTests
 
     private sealed class Fixture : IDisposable
     {
-        public string Directory { get; } = Path.Combine(Path.GetTempPath(), "sr5-local-play-consumer-" + Guid.NewGuid().ToString("N"));
+        public string Directory { get; } = System.IO.Directory.CreateTempSubdirectory("sr5-local-play-consumer-").FullName;
         public Sr5LocalPlayContext Context { get; set; } = new(new LocalOwnerContextAccessor().Capture(), "runner", 1, "runtime", 1, 1, true);
         public ProjectionClient Client { get; } = new();
         public Sr5LocalPlayPresenter Presenter { get; }
@@ -217,7 +219,6 @@ public sealed class Sr5LocalPlayConsumerTests
         public int RuntimeReads { get; private set; }
         public Fixture()
         {
-            System.IO.Directory.CreateDirectory(Directory);
             Presenter = new(Client, new(Directory), () => Context, mutations, () => Task.CompletedTask,
                 _ => { RuntimeReads++; return true; });
         }
