@@ -76,6 +76,8 @@ OWNER_CONTEXT_RECIPE_PATHS = frozenset(
         "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.cs",
         "Chummer.Presentation/Overview/Sr5LocalPlayProjectionFailure.cs",
         "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs",
         "Chummer.Desktop.Runtime/DesktopInstallLinkingRuntime.cs",
         "Chummer.Desktop.Runtime/DesktopInstallOwnerContextAccessor.cs",
         "Chummer.Desktop.Runtime/GrantBoundDesktopWorkspaceRoamingSync.cs",
@@ -800,15 +802,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 MAX_UNSEALED_RECOVERY_DEPTH = 128
 NEXT_AUTHORITY_ORACLE = {
     "canonicalLock": {
-        "blob": "79677396ca720b44137d71decb8e7f69a4afe87e",
-        "commit": "8d48633f34320c2dc6e375147f41979541065ccd",
+        "blob": "c645aba9c20cbc78b78274ee938591537bf8ea6b",
+        "commit": "c89f47beefc2166fae721fb691d2c87dc5f91cc0",
         "path": "config/package-plane.lock.json",
         "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "cd3513131385c31f3eaed27313b18ee662bdea9c08ba99a507a5fc025428e12c",
-        "rawSizeBytes": 82089,
-        "semanticCanonicalSha256": "cd3513131385c31f3eaed27313b18ee662bdea9c08ba99a507a5fc025428e12c",
-        "semanticCanonicalSizeBytes": 82089,
-        "tree": "eb613449e5224a923033ee0cb922251bed31d269"
+        "rawSha256": "62e26f1f31a9d394ce72d284f433adf2b9d3717e75a43d33d31a18a91ff3cbf1",
+        "rawSizeBytes": 82372,
+        "semanticCanonicalSha256": "62e26f1f31a9d394ce72d284f433adf2b9d3717e75a43d33d31a18a91ff3cbf1",
+        "semanticCanonicalSizeBytes": 82372,
+        "tree": "a7baf2738142e47bc711cac53684757539a4376e"
     },
     "producerLock": {
         "absentAtCommit": True,

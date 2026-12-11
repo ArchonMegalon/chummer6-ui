@@ -362,7 +362,7 @@ def test_bootstrap_source_anchor_fixtures_have_exact_recipe_membership() -> None
 
 def test_owner_context_recipe_accepts_only_exact_reviewed_file_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     members = preseal.OWNER_CONTEXT_RECIPE_PATHS
-    assert len(members) == 107
+    assert len(members) == 109
     assert {
         "Chummer.Desktop.Runtime/InProcessChummerClient.LocalRoster.cs",
         "Chummer.Desktop.Runtime/WorkspaceOwnerLeaseAdmission.cs",
@@ -1507,6 +1507,34 @@ def test_forged_deletion_marker_metadata_cannot_replace_exact_base_binding(tmp_p
         preseal.validate_preseal(repository, base=base, head=forged)
 
 
+
+
+@pytest.mark.parametrize("name", [
+    "Sr5LocalPlayJournalCapacityTests.cs", "Sr5LocalPlayPresenterIsolationTests.cs",
+])
+def test_shared_play_regressions_have_exact_source_only_recipe_membership(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str,
+) -> None:
+    member = f"Chummer.Tests/Presentation/{name}"
+    assert member in preseal.OWNER_CONTEXT_RECIPE_PATHS
+    assert member in preseal.ALLOWED_RECIPE_PATHS
+    payload = (REPO_ROOT / member).read_bytes()
+    monkeypatch.setattr(preseal, "git", lambda *args, **kwargs: f"A\t{member}")
+    monkeypatch.setattr(preseal, "commit_bytes", lambda *args: payload)
+    monkeypatch.setattr(preseal, "commit_blob", lambda *args: "c" * 40)
+    assert preseal.diff_rows(tmp_path, "a" * 40, "b" * 40) == [{
+        "path": member, "status": "A", "blob": "c" * 40,
+        "sha256": preseal.sha256_bytes(payload), "sizeBytes": len(payload),
+    }]
+    for forbidden in (
+        "Chummer.Tests/Presentation/Sr5LocalPlayUnreviewedTests.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlay*.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Unreviewed.cs",
+        *preseal.CANONICAL_LOCK_PATHS, preseal.MARKER_PATH,
+    ):
+        monkeypatch.setattr(preseal, "git", lambda *args, name=forbidden, **kwargs: f"A\t{name}")
+        with pytest.raises(preseal.PresealError, match="path is not allowed"):
+            preseal.diff_rows(tmp_path, "a" * 40, "b" * 40)
 
 
 def test_pipeline_app_source_inputs_are_explicit_preseal_recipe_paths() -> None:
