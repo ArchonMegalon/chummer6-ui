@@ -1,0 +1,1133 @@
+{
+  "approvedPackageSources": [
+    "same-run-local-feed"
+  ],
+  "canonicalOwnerFeed": {
+    "inventoryContract": "chummer-hub.external-package-inventory/v4",
+    "inventoryFileName": "chummer-hub-packages.inventory.json",
+    "inventorySha256": "1666a6546bbad85fe88c8cf6074c1b4f7f080a410d87e82ba2efe5a6eee1ea9a",
+    "lockContract": "chummer-hub.package-plane-lock/v5",
+    "lockPath": "eng/package-plane.lock.json",
+    "lockSha256": "e200570961fe6df49dcc375e289d406954ecd46435356d4f2ddcf027d6e4ae69",
+    "packageVersion": "0.1.1-packageplane.20260927.1",
+    "packages": [
+      {
+        "commit": "af9a7e19c3bf331e96411dfb8f9e7820a98cab29",
+        "fileName": "Chummer.Hub.Registry.Contracts.0.1.1-packageplane.20260927.1.nupkg",
+        "packageId": "Chummer.Hub.Registry.Contracts",
+        "project": "Chummer.Hub.Registry.Contracts/Chummer.Hub.Registry.Contracts.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-hub-registry.git",
+        "sha256": "354f68b2ef919934b5c809ea6e130dc90f3e761f5705cec2844587ef5844d3ce",
+        "sizeBytes": 524814,
+        "version": "0.1.1-packageplane.20260927.1"
+      },
+      {
+        "commit": "af9a7e19c3bf331e96411dfb8f9e7820a98cab29",
+        "fileName": "Chummer.Run.Registry.0.1.1-packageplane.20260927.1.nupkg",
+        "packageId": "Chummer.Run.Registry",
+        "project": "Chummer.Run.Registry/Chummer.Run.Registry.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-hub-registry.git",
+        "sha256": "7472fc5cc37257a4a2dac512a5fe6ce682c87e18810641d2094d8098ee0528ea",
+        "sizeBytes": 345254,
+        "version": "0.1.1-packageplane.20260927.1"
+      },
+      {
+        "commit": "fdd5aaa8dd32922aa3e6d0a14d5b592bc15333a9",
+        "fileName": "Chummer.Play.Contracts.0.1.1-packageplane.20260927.1.nupkg",
+        "packageId": "Chummer.Play.Contracts",
+        "project": "Chummer.Play.Contracts/Chummer.Play.Contracts.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-hub.git",
+        "sha256": "f229b3754be13ee7d1ff2b231673ff7021c21d5f4a1d02dc2ae555a2073f19b7",
+        "sizeBytes": 322516,
+        "version": "0.1.1-packageplane.20260927.1"
+      },
+      {
+        "commit": "fdd5aaa8dd32922aa3e6d0a14d5b592bc15333a9",
+        "fileName": "Chummer.Run.Contracts.0.1.1-packageplane.20260927.1.nupkg",
+        "packageId": "Chummer.Run.Contracts",
+        "project": "Chummer.Run.Contracts/Chummer.Run.Contracts.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-hub.git",
+        "sha256": "002dbe7ccf56cc306d9fecd048d6c3025481547b0bf082b94ceac5bc6d563f30",
+        "sizeBytes": 1862480,
+        "version": "0.1.1-packageplane.20260927.1"
+      }
+    ],
+    "producerCommit": "c77395de9f733427ef952c851f4a95b063cb5573",
+    "producerDirectory": "chummer.run-services",
+    "producerPath": "scripts/ai/bootstrap-hub-package-feed.py",
+    "producerRepository": "https://github.com/ArchonMegalon/chummer6-hub.git",
+    "producerSha256": "d53c2eb391082c8d0513ad0d4ce3bed2b07c373dcffc8505b4a670dc83849933",
+    "receiptContract": "chummer-hub.no-siblings-package-plane/v2",
+    "receiptFileName": "HUB_NO_SIBLINGS_PACKAGE_PLANE.generated.json",
+    "receiptSha256": "24dce845a84941621eafd26269cfdcd1af619a36df7b499849c8a5642814950c"
+  },
+  "consumer": {
+    "buildProjects": [
+      "Chummer.Presentation/Chummer.Presentation.csproj",
+      "Chummer.Desktop.Runtime/Chummer.Desktop.Runtime.csproj",
+      "Chummer.Workspaces.Postgres/Chummer.Workspaces.Postgres.csproj",
+      "Chummer.Avalonia/Chummer.Avalonia.csproj",
+      "Chummer.Blazor.Desktop/Chummer.Blazor.Desktop.csproj"
+    ],
+    "sourceFiles": {
+      "Chummer.Avalonia/AmendedRunnerExportCheck.cs": "b7391d4a19b6607e7e49e32b51bd51f376d2694b3153db5228d9b1432832bafd",
+      "Chummer.Avalonia/CharacterOverviewViewModelAdapter.cs": "74ebb68a2ed8203812cb5d7d5b1135e13ebfc849fc4fe1f870adf2a76a2411f7",
+      "Chummer.Avalonia/Chummer.Avalonia.csproj": "56228d9a98e8feda172b3d8e1f2b88de024d5dfa1bca93a8b837984e6f8008f6",
+      "Chummer.Avalonia/Controls/SectionHostControl.axaml.cs": "d13aa756da9de384f9f9f12c864897a0feb8fdeea96a61c91a8b49aa8c2f1940",
+      "Chummer.Avalonia/Controls/Sr6CareerAttributeAdvanceWindow.cs": "117db12db9928d67daf89beb9d728affe384f76d8836cef9082cb604867abb2a",
+      "Chummer.Avalonia/Creation/CreationQualitiesReviewWindow.cs": "fa17e6d1b4cf267b64560b5aa4d58acc2f06fb51fad4be2cb7d074f1d8db7402",
+      "Chummer.Avalonia/Creation/CreationSkillsAllocationWindow.cs": "a93e14c96c52ca20b181e102197344af6fae7708c523bdc3784ba500ed9db2f6",
+      "Chummer.Avalonia/DesktopAnarchyWindow.cs": "15e04e32f734ce17b77bf7b28d1f3335d9a326e3a0506e806da60ba3d2f00e59",
+      "Chummer.Avalonia/DesktopBlackLedgerWindow.cs": "3acdf70eed1dfd58caa1587f27cce3b9a51c7bf04cebbdca1f3e8cd99c1aaa15",
+      "Chummer.Avalonia/DesktopCharacterFileReader.cs": "08fd674c4e8e3cd1927bbf6f9f43e143a4a279f3ed23734ce0aaea9b85a2064b",
+      "Chummer.Avalonia/DesktopCoreContentRootResolver.cs": "19ab0a3a7b418828026590bd4fc30b8814b2c91700e68df172d2924cae85f2ad",
+      "Chummer.Avalonia/DesktopDialogWindow.axaml.cs": "f77bd4c685fa20b2e436b4cf3fe370d0df7e301fb7c9a6e0f76f3610ec54f77d",
+      "Chummer.Avalonia/DesktopGhostwireWindow.cs": "50525e91e92ab907d451738050ce7c09dcc8bca927a0d31c3527e75411a113e4",
+      "Chummer.Avalonia/DesktopHomeWindow.cs": "7c14ccaf8edc9094f4352a27a540efcdd64eaa542b6e3fbd793711f107c7a106",
+      "Chummer.Avalonia/DesktopHorizonWorkbenchLauncher.cs": "500066b876f1d70956166ca31acb2a4b3a95a0f479b26848d9d3b53ccd68b9eb",
+      "Chummer.Avalonia/DesktopHorizonsWindow.cs": "fde5aa6969cdc0f9dd020cf8ce0714780025bcf342f75ead2ae37a2f79629909",
+      "Chummer.Avalonia/DesktopMouseFirstJourneyRunner.cs": "39fb971c30d6128c76632d3153a63fbbda004948067f0626b84c4e9725c3299a",
+      "Chummer.Avalonia/DesktopRunControlWindow.cs": "6cc6d4898199314a0b96469fd7a39681e032762bfe97ca1ff01a81d74d2088b8",
+      "Chummer.Avalonia/DesktopRunsiteWindow.cs": "92341af45fad9d4876eb06b166bec3f330a8d933e461fc16cc6b588e68f70e0f",
+      "Chummer.Avalonia/DesktopTablePulseWindow.cs": "255811cdf7122bd7f18c38da8e9a6a96eab9e2d36691b549a0bf35d54257af96",
+      "Chummer.Avalonia/MainWindow.CareerEdit.cs": "8f46e8df48fccd591cca88aa345de180255f7766b96c09d055b7dd477d9d2ae4",
+      "Chummer.Avalonia/MainWindow.InteractionCoordinator.cs": "d39f11c270a1e62d1eab0d0b12389d46ebfc3ee801830ddc0d53057056745c44",
+      "Chummer.Avalonia/MainWindow.axaml.cs": "94de6a50c005db7f27c9f54661c573dcc74e047f20de9181440b6d9a261c1379",
+      "Chummer.Blazor.Desktop/Chummer.Blazor.Desktop.csproj": "ef8462cc2b46abf80500cb3e87b67c137797b60c798359368f6f2b0d6fa5b38d",
+      "Chummer.Blazor/Chummer.Blazor.csproj": "7bd5de646297d9a74a2f698b312284faad0e50a8fac7a16094b8095f316e2a1b",
+      "Chummer.CreationWizard.CoreProjection.Tests/CoreCreationProjectionScenario.cs": "2b05365398c4362b8d2436fea268d3e2a293ae5e6cd06d96687d615c2d66bcb2",
+      "Chummer.CreationWizard.Presentation.Tests/CharacterCreationContactsInteractionPresenterTests.cs": "64c762663ed6cfd18d1d5f08c0399ab13b99ce6644fb246fef196cbc92d26c59",
+      "Chummer.CreationWizard.Presentation.Tests/CharacterCreationCoreContentBundleTests.cs": "5ebe0b3badfbe8cdd04e12241c91e14ceaf10c85ef0ff6e72d1e08586b8c78c4",
+      "Chummer.CreationWizard.Presentation.Tests/CharacterCreationFoundationInteractionPresenterTests.cs": "2a52b03cf60ab5cb9f6c9cb52d06b2cf8d76779fcc9044bbe1fac45952be5911",
+      "Chummer.CreationWizard.Presentation.Tests/CharacterCreationGearInteractionPresenterTests.cs": "7d36468a10a337eb1e817936ecd2cc77fa6d6cdac07cc2bfc5fcf795a4bed044",
+      "Chummer.CreationWizard.Presentation.Tests/CharacterCreationLoadoutInteractionPresenterTests.cs": "2a1935a6a855e55f92da3a60fa130e3871f759f04e206e1cc86a368ca4586375",
+      "Chummer.CreationWizard.Presentation.Tests/CharacterCreationMagicResonanceTestFixture.cs": "68dfd6e75409805a6a0ace64a87cd42916ac5be0f3773487b6c73a1ea41f344c",
+      "Chummer.CreationWizard.Presentation.Tests/CharacterCreationMagicResonanceWorkflowTests.cs": "bf2b8e4a24aa626efd3571c3d58f5ae7d170e9a802568de6731a7ab8ec2e29db",
+      "Chummer.CreationWizard.Presentation.Tests/CharacterCreationWizardDesktopSessionTests.cs": "14b1328a36e50b3fa33d1ab804f2a5e40a4c423130bcec4caed1d7c7482e83b6",
+      "Chummer.CreationWizard.Presentation.Tests/CharacterCreationWizardPresentationTests.cs": "92e24f4077c50a2ee4a1f845f01cebf50f93a7af5010d1f66aeb4ee50ecc0a5e",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionKarmaRecommendationBuilderTests.Qualities.cs": "d40915e77f129455bf35868593797893e951fb62d808c95b7d85c9632cb4b7b4",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionKarmaRecommendationBuilderTests.cs": "10b51c1f05f55fde2c27de887a92a88a19ae47f9179c7725a3c5ba223d1a5176",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionLoadoutRecommendationBuilderTests.Equipment.cs": "af4bf592f540620922c2746c6152f4e1241159bce0f30182a09a2a889555cdbd",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionLoadoutRecommendationBuilderTests.SavedLoadout.cs": "ead3e6603e73cb7696a9b0cd4c11c01b723791addb07c468918ee9dfd5cf2b4d",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionLoadoutRecommendationBuilderTests.cs": "64786775ef5fe6f69c3473a9a72e09f9e08f4db44ea167b21dab50015222a38f",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionMagicRecommendationBuilderTests.cs": "13c9bf57423d97b6548691612761eae1b478abf1b5bdba85fb971a89096a20b5",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionRecommendationBuilderTests.cs": "1132efa2f665cecbc8f033dd161410fcc053b75a9cb806e6f0c85deb379c8c33",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionRecommendationPlanningReuseTests.cs": "793ca220737b75a594589d3cd01ddf80798e1f9a8651faf049f8b3131b54b4fa",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionRecommendationTestFixture.cs": "86dc073dc0c5c6018d4e3900907b916f4d6791a82e9c28b1b56cca2319c10376",
+      "Chummer.CreationWizard.Presentation.Tests/CompletionResourceRecommendationBuilderTests.cs": "f5ce1df1a7c0725e0dd9d51f666751a3e4b1f04b37ad8458befaa544e01fefd3",
+      "Chummer.CreationWizard.Presentation.Tests/NewRunnerBuildMethodTests.cs": "53ba4dceefff06d03070ba187f1ca798c5533a025119bd228b6aafcfb592d9f8",
+      "Chummer.CreationWizard.Presentation.Tests/OriginStoryDecisionTextTests.cs": "47a2fb847644e9e217764a4a099c37e605cd83165d051ec5235b3d656c05347e",
+      "Chummer.CreationWizard.Presentation.Tests/Sr6BuildMethodSelectionTests.cs": "4fddeb07b0e5d1336a730711dc175db1b0c81bab236fbd6f21e05ec571d6426b",
+      "Chummer.CreationWizard.Presentation.Tests/WorkspaceOverviewFinalizationOwnerTests.cs": "bb88d86b86e356716d796cf1126eaa5afc57a8406b46c497026b0e247a04591a",
+      "Chummer.CreationWizard.Presentation.Tests/WorkspaceOverviewPreparationTests.cs": "36a11f46faee9ffa71598023b34aacb3a64a6ac1598765a1660172c699c94ede",
+      "Chummer.Desktop.Runtime.Tests/Chummer.Desktop.Runtime.Tests.csproj": "709efd8ca32262dadf37553d621b283d9fd34e1997fad7e8c4c5a934865f8fb3",
+      "Chummer.Desktop.Runtime.Tests/GrantBoundRoamingSyncLedgerTests.cs": "7a494510a0e4c4ab627a04c33b49cb3bfa5c19af26844806237250fd2dad1b39",
+      "Chummer.Desktop.Runtime/Chummer.Desktop.Runtime.csproj": "01e344f806835c90ec8dca947dbfba0639761b5229da3168e0f6c793fc9f39bb",
+      "Chummer.Desktop.Runtime/DesktopInstallLinkingRuntime.cs": "3fa3ec3d4d85415d9176aed4f69174493809e3983ff3f70d059b214aa8692f20",
+      "Chummer.Desktop.Runtime/DesktopInstallOwnerContextAccessor.cs": "432000f74109257192aba4e1caa3d3aeb2848d56bb6bb809671219da7fe67bc3",
+      "Chummer.Desktop.Runtime/DesktopMouseFirstJourneyRuntime.cs": "a8de4f2abbfeda9e7b32a84613ba0df2134c8bf0bd9c430a5f160f7f6ebc9db8",
+      "Chummer.Desktop.Runtime/DesktopUpdateManifest.cs": "c4ef8f08cc1bb38a0b68dcbb108cb13a45e4056c2575e10dbaf76eaae61e3a8c",
+      "Chummer.Desktop.Runtime/FileCareerRewardRecoveryStore.cs": "cbbaa6026af8af0049546629b5d058c5d219002d09910df261402b1b9ebc07c9",
+      "Chummer.Desktop.Runtime/FileSr6CareerAttributeRecoveryStore.cs": "4e879dfaf5fdcca08e84ac2df41965b7a50cacad7b1f3e5b51e9b602fc64c7f2",
+      "Chummer.Desktop.Runtime/GrantBoundDesktopWorkspaceRoamingSync.cs": "9d0679ba7c8f13ad925ddf7f048033dedee12a51cf674bc76f3b543a5b344e4d",
+      "Chummer.Desktop.Runtime/GrantBoundRoamingSyncLedger.cs": "8d6510bba3c8ab1a5d8de1866d33441e0068f0662cade598e6f8d8aa24637e2d",
+      "Chummer.Desktop.Runtime/IDesktopWorkspaceRoamingSync.cs": "5ba76963831ea8a17d195296a0758de158538bbee6c54d92a3eacde5b83a83c3",
+      "Chummer.Desktop.Runtime/InProcessChummerClient.CareerQuality.cs": "c67abc458d1518c4e52876861d711189401c7617d84ece928b07d0acacdac2be",
+      "Chummer.Desktop.Runtime/InProcessChummerClient.Continuation.cs": "404dba221615793fc7ae60e62ba5b97736ec7465cdc44eaf4eda81897f0ea29d",
+      "Chummer.Desktop.Runtime/InProcessChummerClient.LocalRoster.cs": "bafdd325c90ad4604fa4a6097f1c9e38270a0fc0aa778ae5bb5248682fc78b03",
+      "Chummer.Desktop.Runtime/InProcessChummerClient.OutputOwnerContext.cs": "8c42c9a8ea9199bf48b04db0d493d3bf92f14a029053e9932c424d33208bc26b",
+      "Chummer.Desktop.Runtime/InProcessChummerClient.PersistenceOwnerContext.cs": "1d229376dc923e8aa9f3a330a0867363897b64749e123b6f37ab4b05e19ff200",
+      "Chummer.Desktop.Runtime/InProcessChummerClient.ShellOwnerContext.cs": "d3db13bdd93d3a81fe9f9670b62f9fd8dde034f4d643e5ac279b097ecc4f799a",
+      "Chummer.Desktop.Runtime/InProcessChummerClient.Sr6CareerAttribute.cs": "57b83c903db17ac0671e4fc2618c78dcc3a2100e142d925d51c605a00e582f6c",
+      "Chummer.Desktop.Runtime/InProcessChummerClient.WizardMutation.cs": "9f80246ff135de868fedda7fd35fdf4e457beeb1d65f0d6f63dca98dcf5df256",
+      "Chummer.Desktop.Runtime/InProcessChummerClient.cs": "60c28813c9ece22b3b0cba1f23673863d5b9d969cedabb08da6ed77050e0abab",
+      "Chummer.Desktop.Runtime/InProcessSessionClient.Ammunition5706.cs": "f962c49caee20787f1f70c5a02e2f285bf45194ebb0ac83ca011396c68dd3ff9",
+      "Chummer.Desktop.Runtime/InProcessSessionClient.cs": "9c12c58a51c0ffbdf2d32ae87e3ebf08562b29b88e68075e558b56161f6b3913",
+      "Chummer.Desktop.Runtime/ServiceCollectionDesktopRuntimeExtensions.cs": "8fd02662f1626272d104b06d1d164b80df2d9018cf4815d851729f8e6c835383",
+      "Chummer.Desktop.Runtime/WorkspaceOwnerLeaseAdmission.cs": "879d36240a725c961e3bb65e4603aa23d05ba55fa59277f7742337f3dc343746",
+      "Chummer.Desktop.Runtime/WorkspaceRuleEnvironmentClient.cs": "e060050cdc4e88f87007b8ba784b52f0771492e142df53a9df9d41e4eae25dfb",
+      "Chummer.Presentation/AssemblyInfo.cs": "c7d139201d18db4cc00d35894cdd6da85085994b0e2a073e3baffc3271849741",
+      "Chummer.Presentation/Chummer.Presentation.csproj": "4b05b35a841572de92a149b4e084ed8ea9dd71f6c354772541a3e5395546ed41",
+      "Chummer.Presentation/Content/CoreContentRootDiscovery.cs": "b362a785f37cf0672a5c393e2d2a36f53234e4c3bd6c59254f37fa68776e9f72",
+      "Chummer.Presentation/Creation/CompletionAnalysisProgress.cs": "2b46799986751e81085a86ec56ef51d40cfbed87f12dd6cee2040e66a12861f6",
+      "Chummer.Presentation/Creation/CompletionAssistantModels.cs": "7ddee90d3db5932dec19f8f442d6d69dfb52fb024a0fda82688772de84f62185",
+      "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Equipment.cs": "d62e48ff1fd74b93c39cae37a5b79a72773bd73c3b27403bc1480db43680275c",
+      "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Karma.Qualities.cs": "a5e866771ebc93ce8cc7044934f8dd83b5828a6c58396c8ec0b8359d420626fc",
+      "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Karma.Search.cs": "1886aeb8802faead964653ca577b9d14ec8f849dbae1d05b46b79c95d938e929",
+      "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Karma.cs": "7b6c49f304d5cea7416a93473742d5c10d3eb77e8d5e7279876743cb505f0563",
+      "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Loadout.cs": "885006f1c38e2d893eb01cc2dae181418e76cfc75bdf3ef77e4b74d543b48725",
+      "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Magic.cs": "82b7641d0bd204d86a68094468111de91ab225cac2a36d9a67229ea1e2bbca82",
+      "Chummer.Presentation/Creation/CompletionRecommendationBuilder.ResourceAdvice.cs": "8f4b81cd1b77579645535171bb7614e1fe314df07556f8fd0f33150a82eec918",
+      "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Resources.cs": "96e1da73b4489e587c87abafef02aabfc33f4b3b57e080c8b001e3060d0743cd",
+      "Chummer.Presentation/Creation/CompletionRecommendationBuilder.cs": "9fd3ec879d756ba106c234c68f56cd36869bbd0a7842716048b09d505c89f587",
+      "Chummer.Presentation/IChummerClient.cs": "3a6d1170603b634f6c16a67f3aef64c822876aa4ef3826c5101b624c5dbfec18",
+      "Chummer.Presentation/IOwnerBoundWorkspaceContinuationClient.cs": "7466444b47ae3ee52372af1f55b6b59e9acde7c64114c68b358c492e18490b28",
+      "Chummer.Presentation/IOwnerBoundWorkspaceDisplayObservationClient.cs": "bd98a399b22928b99c9a3c8a98312369cfe9105461467ca42666cf8812e63a19",
+      "Chummer.Presentation/IOwnerBoundWorkspaceMutationClient.cs": "6a80d4e3c6da7993051caff89c9d3937f61f1e32ea38e0a5ed7f5ae86171d2cf",
+      "Chummer.Presentation/IOwnerBoundWorkspaceOutputClient.cs": "347d05c58c8f72274ce7e5fffd962cf9d282063a4e1d367b89359e23970b1103",
+      "Chummer.Presentation/IOwnerBoundWorkspacePersistenceClient.cs": "c43d6453fbbb20b75d21a0bb96597d8e8866401f2d3751c561468853f964cae4",
+      "Chummer.Presentation/IOwnerBoundWorkspaceRuleEnvironmentClient.cs": "e8ecc20fc7729e0a64a4aaa25c06322c0ed98faa0822a1fc6c844f5cafc43872",
+      "Chummer.Presentation/ISessionClient.cs": "bc8a82319c1a30e9e5ea88dfafd8e6c6519de632f45ddf53dd9462593c88f0ee",
+      "Chummer.Presentation/IWorkspaceWizardMutationClient.cs": "b3988165c77be3ae6cd450891f37e1fe5fb81c0c37e318a4506a3824107cef6b",
+      "Chummer.Presentation/OriginBooks/OriginBookAuthoringSource.cs": "b45bef6e0198836874030888881a07833e24aa8a94db09a6ee8e65ef1152bfac",
+      "Chummer.Presentation/OriginBooks/OriginBookChapterText.cs": "e27e82cfb0edf87809001d50c7356fe7b8d3fa46d63b8bbf08b7013e5fe3f9fe",
+      "Chummer.Presentation/OriginBooks/OriginBookProseDraft.cs": "c06ceece5f93d7ca4d681e0c04565febd257fc8d56872004f6a551f816fd9845",
+      "Chummer.Presentation/OriginBooks/OriginStoryDecisionText.cs": "80be381ea8ccf148c7120955f2a0c9d545fd7f227ce5410769364e63e6b2c8f7",
+      "Chummer.Presentation/Overview/CareerReputationEditRequest.cs": "e8ea9445319890ccad09ef0d28eb5e4f0a558c94377d4d45e7263c930df326b2",
+      "Chummer.Presentation/Overview/CareerRewardRecoverySurface.cs": "371b38b382d1de778124aad9a27376fd8761f02249252c085c757e3fb62fd4e6",
+      "Chummer.Presentation/Overview/CharacterCreationContactsInteractionPresenter.cs": "d03f56617b9e613dae458c23edb6ff762453d107555b9b5c759162a4dafa4172",
+      "Chummer.Presentation/Overview/CharacterCreationLifestylesInteractionPresenter.cs": "a40bda2b5b83f8c1d633faf0080ec9101ba3d2731a116a0ee484b6e7944be257",
+      "Chummer.Presentation/Overview/CharacterCreationLoadoutInteractionPresenter.cs": "5387a457a2d5cf74d3d7fd1e97c2aac7d9a012e1723515accfe8e06169fa5c94",
+      "Chummer.Presentation/Overview/CharacterCreationWizardProjector.cs": "01c30ffad93374b9030d149a034dd0578ff7d4d656d1ff01b45cb4c282cfcf77",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.CareerRewardRecovery.cs": "32020ada8d9249860f613531a3e6d11beae55ee9718184a74cd0575f5c3a5162",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.CareerRewards.cs": "f379cc0983a2851eb856828d4a540111f1395eb481f0d0bf70b9fc7fada1b0ef",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.Commands.cs": "bc4f6f47120adf62fd36a139e7f251e024e4bacbcc0e3f83d6acf9ef3cedfb26",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.ConditionMonitor.cs": "b96c7bc0f9bb76cd6d2f622af1db74a3df2d2b1140189850ef45faf45529708e",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.Continuation.cs": "ea9d7b6f04a3f897907d4ca112bca6e9602ab3adff73bc17c90cfe91714fa57a",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.CreationBootstrap.cs": "827fcbd0e3fe619fa68df816d309d5a371c01bbaf11289e073b76eae91928aef",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.Dialogs.cs": "5b8fe484f48c55cbdbeee468b70ab57068cbaf459c505c9ef791d0c97b595a24",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.Persistence.cs": "63056855d4a318faa850e9e13b970fa464f8cca067ad3ab57783e22c1d5892a0",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.SaveObservation.cs": "15e29ae41949ff7d1c22e6e1d185ddf05b0a46d52a0e796fd75a475205960b46",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.Sr6Recovery.cs": "6e6749516f3fe25911643fcb2691e960ccba103af08141813ecf1da563f98027",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.StoredDeletion.cs": "2176eca3487d4818592789b3967bd9627209c2ec199b73254f6840b8d831cfe2",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.WizardMutation.cs": "6ec0829e0620454404d8dffd4adac7cef8cf64202228aa483312cec654d15994",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.Workspace.cs": "0711941669578ad80d063c10c39c83baec22351f57aea0449c0bf114c2a799a6",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceMutations.cs": "3c9200e18b688c4f7e83427030ec9239fa883659a89e5c68c5458d457f0aca57",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceRendering.cs": "d0890a911c48f0ef27059a9cbab0582bf5930cc0cb91ea0d816822dd8477c0e9",
+      "Chummer.Presentation/Overview/CharacterOverviewPresenter.cs": "4ea83df06e200fa0d24dfe9c3b105a074ec2146ea4ff57b603e28049c85d10e9",
+      "Chummer.Presentation/Overview/CharacterOverviewState.cs": "ace8e9fe23179512ed106ee765140a0b58d9427f351a8093fbf03bdf4e16d568",
+      "Chummer.Presentation/Overview/ConditionMonitorEditorState.cs": "31a0f903e393a6c2e3af97836bf44fd49a31280be84d7e9c18abb1c6c3d68487",
+      "Chummer.Presentation/Overview/DesktopDialogFactory.cs": "754f2d8d036cd9627b3f9fa7c162c7804e67b494e8d004a892c030863a080442",
+      "Chummer.Presentation/Overview/DesktopDialogModels.cs": "18f4f428c396423d09adce918683305e90f14154843d53ca7c2666a1fdbd83ab",
+      "Chummer.Presentation/Overview/DesktopPreferenceState.cs": "86072a5c018c37e890a85188dd4b59c0da7b5e0405bdba23f38f164cea6dadc3",
+      "Chummer.Presentation/Overview/DialogCoordinator.cs": "a4ed549be6beaa6271644991352831f1cc6d2ca66c3e762483d1ecf97d1ca14b",
+      "Chummer.Presentation/Overview/ICharacterOverviewPresenter.cs": "c1a1d229ca313f595e53a0feac19af0fdf6c8ba152f94bfc1ea71b41724196e2",
+      "Chummer.Presentation/Overview/IDialogCoordinator.cs": "15a3a7a9c875030ed56dd0501173cfa8d21749a0ec36ef1e014592a623cb3fa4",
+      "Chummer.Presentation/Overview/IOwnerBoundWorkspaceCleanupPresenter.cs": "de88e4b98487e5eb9b175dea9d59e572e9b197c02ce7de222412c271a16b8b0d",
+      "Chummer.Presentation/Overview/IOwnerBoundWorkspaceContinuationPresenter.cs": "23e736842926b8f371ac7756888c8ad2d933a8e34c2d5c3001ad6103a8e49ddd",
+      "Chummer.Presentation/Overview/IWorkspaceOverviewLifecycleCoordinator.cs": "d60f412f59b53be30b0fd969dbde2ca2c2a5741d981ee9d04b6b007556e933cd",
+      "Chummer.Presentation/Overview/IWorkspaceOverviewLoader.cs": "604f3e796a294ddb6a65d0ab9a347b289cc8ceef684587301769c5812c181010",
+      "Chummer.Presentation/Overview/IWorkspaceOverviewPreparationFactory.cs": "9d603b27ca971b3673696faaf58c7ab1269cb61cd44c994898e2ed12a0714e3f",
+      "Chummer.Presentation/Overview/IWorkspaceOverviewStateFactory.cs": "c1d9c7fe9fb886817e0c0d8e34c5011c761e3ee3fa498bf737eede1fc36e4b66",
+      "Chummer.Presentation/Overview/IWorkspacePersistenceService.cs": "b65c09a2555d5b4f22bdcce8d8437db24dbbfd07ffbe590397987158445cec99",
+      "Chummer.Presentation/Overview/IWorkspaceRemoteCloseService.cs": "d39868dfd272eac1cb5320c436e04cfdcfee2653f6dbcb422157ffb8a93af4f1",
+      "Chummer.Presentation/Overview/IWorkspaceSectionRenderer.cs": "6529744e4c4f1481619ff1348ac5e1b34d63fcd6ef420793ce3a281c772800e6",
+      "Chummer.Presentation/Overview/IWorkspaceSessionActivationService.cs": "3234d8d57341d07eb4278c06f6a9268d5c5f00f8797476c50efe4db4cb082bc5",
+      "Chummer.Presentation/Overview/IWorkspaceSessionPresenter.cs": "837d924ed29d4c4eb57756cc170b10043a082ebdbd937eb76eb3b6ad0e3c60de",
+      "Chummer.Presentation/Overview/IWorkspaceViewStateStore.cs": "6f0c787b763de43f9695e03bcc009fc85e00d1d2c27a98f015a7efda597980ba",
+      "Chummer.Presentation/Overview/OverviewCommandPolicy.cs": "5841d0619592663447b58701335f631044c9494749c960ab93e73fa3786a2329",
+      "Chummer.Presentation/Overview/OverviewFeedbackProvenance.cs": "b7405d65235b278b33e197bc80e44447ee1fdf619eac2c5ab3fd177ddfb9eb64",
+      "Chummer.Presentation/Overview/Sr5LocalPlayJournal.cs": "aa4b12c80019112c27bbdfc19eb664ca79cc8a8a91d20805cd779a31cdaf78a6",
+      "Chummer.Presentation/Overview/Sr5LocalPlayModels.cs": "53c0605dbb3282deaf2d4c4bc38aa28f627c53918aaff1d38b8f34512fb94e26",
+      "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Ammunition5706.cs": "64e32c90eed77fc99e12941012d7b5d1a5b5d2b24972dcb57079b27734713d74",
+      "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Casting.cs": "d321e84a35be803c08b75d3aa234571c2119c3275662f17eacfa3093fdddf668",
+      "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.DroneAttack.cs": "791be90e624c60eae92d87b0afa3f0c50cdfaef2f3eefad9a136255195dcb5c7",
+      "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.ElementalFollowups.cs": "2789db3dcde4569e4920ba4fb9392ff18f56e758a4abfd2dd82caa4cc45c949b",
+      "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Melee.cs": "2017a6b2603e772ca7abc100082bcb1df2687bf327c52d6b05861631de914800",
+      "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.SustainingEffects.cs": "87fb652676807e93d96ad27d3bb4b65d0adb89d5076fd7fbbd8b761de9e0473c",
+      "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Threading.cs": "39e0ee8328ac5a4b97c43598e4fe0d7098274ede4b9343c0a185bdb335c48f24",
+      "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.cs": "7a9381d776010349f3abda12c08b7478559cb298f43e1ddf03759e06127d46ec",
+      "Chummer.Presentation/Overview/Sr5LocalPlayProjectionFailure.cs": "bb960c7be3927e2ebe71ad7398df7689e54bb00ec7a331767bb42fd707c3d688",
+      "Chummer.Presentation/Overview/Sr6CareerAttributeAdvanceSurface.cs": "b1ffdc32714c861a0cfe914f9bf09f9601ce9215260a932a29e798cfd1ec8b89",
+      "Chummer.Presentation/Overview/WorkspaceLinkedCharacterMutationPreview.cs": "a843b2ca9be0ef9c9b89efa17c7a8139beb204cfe04cd1779d115bf2db716a8e",
+      "Chummer.Presentation/Overview/WorkspaceOutputBinding.cs": "087f8a883b33da8eb21ed8ee83fca545dce3b9ba9e7bca4021c109347ff9fe2e",
+      "Chummer.Presentation/Overview/WorkspaceOverviewLifecycleCoordinator.StoredDeletion.cs": "bf6ecfd922236cd000fa254bd9f44f0386453138388e2713decc64d0c73d806f",
+      "Chummer.Presentation/Overview/WorkspaceOverviewLifecycleCoordinator.cs": "9af6afcf395d0320b9b1f5d24a1739c305158f37122deb2ef25824280fb04a28",
+      "Chummer.Presentation/Overview/WorkspaceOverviewLoader.cs": "3a467e322cc7cbe25e10012f64e0bdd05215f8489c165aa58c1c28447a9f82ec",
+      "Chummer.Presentation/Overview/WorkspaceOverviewStateFactory.cs": "1b912c54d95bf456dc3c54c156895ac045eea9feac05e3a932a707d4e84548dd",
+      "Chummer.Presentation/Overview/WorkspacePersistenceService.cs": "7c90dcb4d9b38fb9a9c3aa0e99a6b51989379430114739dcd11edacba99c9073",
+      "Chummer.Presentation/Overview/WorkspaceRecoveryComposition.cs": "be89199aa0db63dd87d444ffeefa30f4eaa651703f8da897a4e835eb552fd9e1",
+      "Chummer.Presentation/Overview/WorkspaceRecoveryPayloadStore.OwnerContext.cs": "7e7cec78be7e1edc0af1189b8426699ddfb582423c071efbf56973f202a0e2d2",
+      "Chummer.Presentation/Overview/WorkspaceRecoveryPayloadStore.cs": "ddff2e6884bd878cd467168d7aab35d1d31c8341a4ddf795137f1736b533f196",
+      "Chummer.Presentation/Overview/WorkspaceRemoteCloseService.cs": "7fbf68a19082f2cbd39926d56fae624c420c1711f362dc7ca522de4319446b0d",
+      "Chummer.Presentation/Overview/WorkspaceSectionRenderer.cs": "192bf029cc3f7ea84f3bbb1fdb9671fa56e7388ba7fd3d85ad6e39d01e127437",
+      "Chummer.Presentation/Overview/WorkspaceSessionActivationService.cs": "3b5c3f8308c6f906749c4b7ded41b4e75e24529ccac871b1367bc953fc483cc4",
+      "Chummer.Presentation/Overview/WorkspaceSessionPresenter.OwnerContext.cs": "26f9af4507fce2cc901270cefc53849d64d031f7f6c2a4790848f0a301b581f3",
+      "Chummer.Presentation/Overview/WorkspaceSessionPresenter.cs": "0962eb2ccdf372c7291259144e03611466a3cd9780f08c3cb194f84064316880",
+      "Chummer.Presentation/Overview/WorkspaceSessionState.cs": "1c1b7973049ba53ba8af9686dbc35f1a8aedb670eccb00c79eb0d4b61ebad3f2",
+      "Chummer.Presentation/Overview/WorkspaceViewStateStore.cs": "2450f039ef0ece1eb583fcfa0905b144f0740ff688cecd4454be41f3a373fb29",
+      "Chummer.Presentation/Overview/WorkspaceXmlMutationCatalog.cs": "f7c9c6ebbd65a9072bad82f571a2b4f417dfb7865d0df379a1cd3e82167745b9",
+      "Chummer.Presentation/Shell/IOwnerBoundShellStateClient.cs": "9ca10be64c2e4b52cb1e77af62a3647bccc953c2f07348e74883249beb215144",
+      "Chummer.Presentation/Shell/IShellBootstrapDataProvider.cs": "b4bfcf6ff3e589bed978def2ecf9d9db960b826a0adfa8a4ec927bf349ce8fea",
+      "Chummer.Presentation/Shell/IShellPresenter.cs": "b8c2835e93f1392034a1e62a7b7c377d6ee3ab183fb4c14654420e506ec6a024",
+      "Chummer.Presentation/Shell/ShellBootstrapDataProvider.cs": "eb44ab259915dffbbac8d658a00a8a6aac9de82a51903fdf648d2e327c04c71f",
+      "Chummer.Presentation/Shell/ShellOverviewFeedback.cs": "a5ffcd4b6c65176179984008c5f8875e20f2d1826ee7738a1aa4f4b76db9e3dc",
+      "Chummer.Presentation/Shell/ShellPresenter.cs": "81d7ddd811e18feddec960660726aeb307900ba749a10a71536adae2df6c7948",
+      "Chummer.Presentation/Shell/ShellState.cs": "bb96667558863383ab9c31959725a08c0c3e60ad12e5277b8d5ca034f393311a",
+      "Chummer.Presentation/Shell/ShellWorkspaceContextSynchronization.cs": "ae77eab6a3ad122e2b4005fc722c1e69b71ae164e9d87b96856e5611502704d4",
+      "Chummer.Presentation/WorkspaceRuleEnvironmentReader.cs": "9edc6c1064e92909266d38fcdf115b2247dc12d44b428f665187872b1f1edf34",
+      "Chummer.Presentation/WorkspaceTransferHttpRetry.cs": "d7e7f5082a5fe753f97f55c32c1efbc7234f45921b6ef4921faf0795deea92d0",
+      "Chummer.Product.UnitTests/Chummer.Product.UnitTests.csproj": "d48089d272bc6f66134a6e313c46f6f200d42af9ad5edc856e631bf0c78e58b4",
+      "Chummer.Product.UnitTests/CreationWizardCoreProjectionTests.cs": "ea3b652f6f206e4c263807e091ae5ba77591889daa3c396bb4302bf67fe57c69",
+      "Chummer.Product.UnitTests/DesktopUpdateArtifactTests.cs": "f4bb5312f979860e5f146b58ac01f273b5726c4c69ef913fb2121b8aa3d5daaf",
+      "Chummer.Tests/Chummer.Tests.csproj": "eaee9dea6096371b43ccb0a1b5f4a02d5dc21d0e6ea23a6483bf91bd77f63341",
+      "Chummer.Tests/DesktopCrashRuntimeTests.cs": "465265c02dbcb9d6ee1b7530eb42a8919a411911913ad76f3deaf489f76a40f0",
+      "Chummer.Tests/DesktopInstallLinkingRuntimeTests.cs": "ac35639105e9b8388ce869fd57a36d82be6746166c9e766e34722c70dd47f366",
+      "Chummer.Tests/DesktopPreferenceRuntimeTests.cs": "082d01193032f64dc4e659554a442d2b0a6675a3bd947de18c813ef58ea6399f",
+      "Chummer.Tests/DesktopStartupSmokeRuntimeTests.cs": "481991b506a5b6ba045d9fc289e9f59ddaf00bbd163c155215b21c563456b029",
+      "Chummer.Tests/DesktopUpdateRuntimeTests.cs": "d051dfee1843f7de301772b29066410ca63f088f478afadd229052b77aac1629",
+      "Chummer.Tests/GrantBoundDesktopWorkspaceRoamingSyncTests.cs": "7e48a8afec7034a421e6e3f9ba217bbf3d11432907583e057013402e51a57b18",
+      "Chummer.Tests/InProcessCareerQualityTests.cs": "8cc473747399b792337dd62a0402238278effdc179ccb7be3dc2155998fe9210",
+      "Chummer.Tests/InProcessChummerClientRulesetPluginTests.cs": "cd00e605080ce66edda1ab6c14530507ec31c9609de12811521ecac26e804a73",
+      "Chummer.Tests/InProcessLocalRosterTests.cs": "dba519d953827e7bf3b51cae7ff2e63cae4839afdd5a15f4930dd0540a873239",
+      "Chummer.Tests/InProcessShellOwnerContextTests.cs": "1d77c3fec66d68af663b6db0443c6884468b34abb83ee275909e8603ef034bd0",
+      "Chummer.Tests/InProcessWorkspaceContinuationTests.cs": "2989ade3bd0cf625c73f5110da1ff8e41270355750e60658c00b3af163ba1a43",
+      "Chummer.Tests/Presentation/CareerActiveSkillAdvanceParityTests.cs": "44827dc0ddaaecd0f0a26d46a1024dd9611a032154520ab423be24527c697b59",
+      "Chummer.Tests/Presentation/CareerAttributeAdvanceParityTests.cs": "cd2db88898fdef4968f81038b5084b3f962c9a1f1f43701e6b2030ae98c06f27",
+      "Chummer.Tests/Presentation/CareerAttributeAdvanceUiTests.cs": "257e5deeb561dc849b7718cff4d468f2fdffbd067ded79f945456dce4b8afeb9",
+      "Chummer.Tests/Presentation/CareerFreeSkillRatingTests.cs": "495ba754acff4457e9f72128ddf260f4f7b81f5a99661cf1b57d5528d0eeb5aa",
+      "Chummer.Tests/Presentation/CareerKnowledgeSkillAdvanceParityTests.cs": "f2fecad8145f3b9287027efd5939558554432de7fda20328842a903baad71ff0",
+      "Chummer.Tests/Presentation/CareerRewardRecoveryStoreTests.cs": "b1ba3d77eca68e943d304f2d20579709c2c46ce2751803eb3b9bd8950f91103c",
+      "Chummer.Tests/Presentation/CareerSkillGroupAdvanceParityTests.cs": "39761da6ef03fa4efa4f4fcb6755bd7d20f97e12d8e4eadb9405abeae01703b1",
+      "Chummer.Tests/Presentation/CareerSkillSpecializationParityTests.cs": "54416bd311004f040ec0b05bd4552810e32c6db89ab9afd787ffb5a99496cbb8",
+      "Chummer.Tests/Presentation/CareerWeaponFireParityTests.cs": "67792405860e2c5ae842be11bf7bba504779cd9d23f5b156f91966c3c8c66ad7",
+      "Chummer.Tests/Presentation/CharacterCreationLifestylesOwnerTests.cs": "9a4429f4697379905a3695abb8f69b1f17eb4ed4a5553c38fcfd0759409a1100",
+      "Chummer.Tests/Presentation/CharacterCreationWizardProjectorAuthorityFixtures.cs": "a67812fa7a11f40d42331a0d367032f74bd5367a93213c9df35ba577c88444ea",
+      "Chummer.Tests/Presentation/CharacterOverviewPresenterTests.cs": "f8d7d20c935d357b05d69f0e21ad2f6c9235d096b6d5e26da09f6731a7703498",
+      "Chummer.Tests/Presentation/CharacterOverviewViewModelAdapterTests.cs": "37586979bfc1a00b4fee01bd4713c0337c385ef8a9a807bf04cf5fc97619aba8",
+      "Chummer.Tests/Presentation/DesktopDialogFactoryTests.cs": "07024572e2ddc41e436c382a339e3d9b513dc882f4e075dd0fd35da3afbf61f0",
+      "Chummer.Tests/Presentation/DesktopHorizonsWindowTests.cs": "7f538d57087dcf1d108a0e549c699f5a53d71660e4c5cc11c3445d729b2db23b",
+      "Chummer.Tests/Presentation/DesktopMouseFirstJourneyManualModeTests.cs": "013bec629ad47a6987bcb1a61514616f29d37f92e2810e8a861099051c36f112",
+      "Chummer.Tests/Presentation/DesktopMouseFirstJourneyRuntimeTests.cs": "4b9f3824524333b4dd940c7b8be215e44632d0498b0d131747d9b9dca5f83d21",
+      "Chummer.Tests/Presentation/OverviewCommandPolicyTests.cs": "659c0c98b4714e9ff74a8af1f1c1952e3075078d8bc5f086c24d7aed768e6183",
+      "Chummer.Tests/Presentation/ShellBootstrapDataProviderTests.cs": "bc958aa9a135c74d2acb1e896b0e30350bd51f8ab5de201b5f0e62684f2a2699",
+      "Chummer.Tests/Presentation/ShellPresenterTests.cs": "a9b873cbe2bb8128c93d6e03cf4b38abe818880e4e71288d3b9066267952c4af",
+      "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs": "0159eebcc5753cb4d8ab0866f1449fc92cc1f6a4a1e3c9a8e63f7c3ae2c1aa56",
+      "Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs": "3f488c5d55d0e3fdaa200308fa221e96590f2c57da45634d86500ea5976b2be6",
+      "Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs": "ee640b45d9c0bb31cdc7502477a59d3226f8e4af814f60b27666e13af6eda853",
+      "Chummer.Tests/Presentation/Sr6CareerAttributeAdvanceFlowTests.cs": "2912b460837a9307e3926ca0b66333a269b480a526a73142e84163989886a8cc",
+      "Chummer.Tests/Presentation/Sr6CareerAttributeRecoveryStoreTests.cs": "cd1f94374fd882636afb1f43894a0a1383417e689a7396e95dabb522afe2ba23",
+      "Chummer.Tests/Presentation/WorkspaceOverviewLoaderTests.cs": "bbf2d04037e97df95ee0be964870cb69366bbedb0490bbf932d2072455231aa2",
+      "Chummer.Tests/Presentation/WorkspaceRecoveryOwnerTests.cs": "2e1cce796f5166bbb37ae5dcb11148a85feaf44de924ef015b6ada235b313e1b",
+      "Chummer.Tests/Presentation/WorkspaceSessionActivationServiceTests.cs": "6baec51131ed5b497f05d153e7c62007181e3df80bcc251696759fdfe425ba78",
+      "Chummer.Tests/Presentation/WorkspaceSessionPresenterTests.cs": "c0daf4929eba16c0684eabd56871cadb41329cdd7338ddeadaa97c5c1cc078e9",
+      "Chummer.Tests/Presentation/WorkspaceViewStateStoreTests.cs": "1bfb88e5a7b5524746bd494fa0e7f79b7aec4d882e1cab9a5f7aa9a70d8480ee",
+      "Chummer.Tests/Presentation/WorkspaceXmlMutationCatalogTests.cs": "b22a231d00403e6caa6b1455093d49005910348c6072df2cadfe88dcd08e24bb",
+      "Chummer.Tests/RestartSafeWorkspacePersistenceTests.cs": "53c9dc1cc272372cb4e15460efd8dcec6e7d001258cedb7c6f1d3729c86c62d0",
+      "Chummer.Tests/ServiceCollectionDesktopRuntimeExtensionsTests.cs": "aefebda6919530a57ec275af767fb074a390f6822fa72c1b4d08e0f0ffdcbac0",
+      "Chummer.Tests/WorkspaceRevisionHttpBoundaryTests.cs": "f9ed0ca735d2b590b0b9313958b02bb3acc90997bdaa0d9ff243b4f167cf30ca",
+      "Chummer.Tests/WorkspaceRuleEnvironmentStartupTests.cs": "6afe608306e1a13a70de597ace322533ca60255a90f735da082d3d6d031a786b",
+      "Chummer.Tests/WorkspaceTransferCompatibilityTests.cs": "d1374fe61ead2f86d54a0532d6757881d8355b93a64697c012f32c1df7f719d2",
+      "Chummer.Workspaces.Postgres/Chummer.Workspaces.Postgres.csproj": "09a87e9e0d5b42bf168d4ff3749d8d33e93b1af1a3e0620f791aa33e27d41a20",
+      "Directory.Build.props": "e047391c4ec790bf5bfa04fcc5f5f168fc5a32c4a1b5b384be1053af4a9543b4",
+      "Directory.Build.targets": "204a6211bffa0e28b2ffe5fc919aef4d4882046267b7ea88085e44dede588c14",
+      "global.json": "6f0b2a83ada111972aea33bab78aff3a17c15095d48514eec0ce7dde4f00989a",
+      "scripts/ai/verify.sh": "4201ded5b73db0893420ce6c9dcc7f2c4dff5c04454918b57ddb048570f94dbf",
+      "scripts/ai/with-package-plane.sh": "8a0af26d0a2b3d0e361beb87c3fcd611091d22c2c1d3c74119911b3b97ca0e0a",
+      "scripts/build-core-content-bundle.py": "6d081662b32452d9e21cb8cdb78e700dcbcb7f40aa0d33c9c993f1ffedb2fcee",
+      "tests/Chummer.CommonWizard.ObservationTests/Chummer.CommonWizard.ObservationTests.csproj": "22e7078f373fef61afc25f1cb592681f48edb5ba2cc44601d6e7b59f45a2570b",
+      "tests/Chummer.CommonWizard.ObservationTests/Program.cs": "e56e428f29e637f74b2ebfdc935c9462582199144c403539f9596d67374393f6",
+      "tests/Chummer.CommonWizard.ObservationTests/README.md": "679719055923ec2164f3a465dc4082ea1cea36b0b84fa845be12cd3e55c8eec7",
+      "tests/Chummer.ConditionWizard.ObservationTests/Chummer.ConditionWizard.ObservationTests.csproj": "22e7078f373fef61afc25f1cb592681f48edb5ba2cc44601d6e7b59f45a2570b",
+      "tests/Chummer.ConditionWizard.ObservationTests/Program.cs": "40bd4883d9bbdad2419f0aa471e6ca6e7ac88cbfe4a0fded00cd9812ec25a7de",
+      "tests/Chummer.ConditionWizard.ObservationTests/README.md": "fcb12b3dc598be894085e54b16ed395562136c07b80aea2ea7bc8e29f586110f"
+    },
+    "testProjects": [
+      "Chummer.Product.UnitTests/Chummer.Product.UnitTests.csproj"
+    ]
+  },
+  "contractName": "chummer6-ui.fresh-package-plane-lock",
+  "contractVersion": 10,
+  "coreRuntimeFeed": {
+    "inventoryContract": "chummer-core.runtime-package-inventory/v1",
+    "inventoryFileName": "chummer-core-runtime-packages.inventory.json",
+    "inventorySha256": "c081c496f3f666b5788889a1ad91c0b71ec64c5cee18a179e6a0ca5af4cb3a74",
+    "lockContract": "chummer-core.runtime-package-plane-lock/v1",
+    "lockFileName": "runtime-package-plane.lock.json",
+    "lockSha256": "460d9a73dde8ed366a90fe9cf5d5eb2dc0b798851bc4bfecb957ca1209dc6fe5",
+    "packageRecipeCommit": "7867149e07344446a362616591de13f3d7bcab89",
+    "packageVersion": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec",
+    "packages": [
+      {
+        "commit": "5ff17bbc636ec160e26a46ef4a89eef73da37a3a",
+        "fileName": "Chummer.Engine.Contracts.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
+        "packageId": "Chummer.Engine.Contracts",
+        "project": "Chummer.Contracts/Chummer.Contracts.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+        "sha256": "6dc162c8967d71958edfbc2007a40243c0fc299f4293c5efff933ad59c9217dd",
+        "sizeBytes": 3677725,
+        "version": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec"
+      },
+      {
+        "commit": "5ff17bbc636ec160e26a46ef4a89eef73da37a3a",
+        "fileName": "Chummer.Application.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
+        "packageId": "Chummer.Application",
+        "project": "Chummer.Application/Chummer.Application.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+        "sha256": "bad6ab23d0d2fa2742f901ed00b72745ce926f543b9f044c66f2938f21875e0e",
+        "sizeBytes": 2867113,
+        "version": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec"
+      },
+      {
+        "commit": "5ff17bbc636ec160e26a46ef4a89eef73da37a3a",
+        "fileName": "Chummer.Rulesets.Hosting.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
+        "packageId": "Chummer.Rulesets.Hosting",
+        "project": "Chummer.Rulesets.Hosting/Chummer.Rulesets.Hosting.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+        "sha256": "f5d387054c9912e3a5f78645e67fcbdd0e92a01febae427478ef822624b08fea",
+        "sizeBytes": 14396,
+        "version": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec"
+      },
+      {
+        "commit": "5ff17bbc636ec160e26a46ef4a89eef73da37a3a",
+        "fileName": "Chummer.Rulesets.Sr5.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
+        "packageId": "Chummer.Rulesets.Sr5",
+        "project": "Chummer.Rulesets.Sr5/Chummer.Rulesets.Sr5.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+        "sha256": "567d6dd12f211ebf8e5d7d3e4825312328391cb68b5352e7ff0a3fe43176e505",
+        "sizeBytes": 32509,
+        "version": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec"
+      },
+      {
+        "commit": "5ff17bbc636ec160e26a46ef4a89eef73da37a3a",
+        "fileName": "Chummer.Rulesets.Sr6.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
+        "packageId": "Chummer.Rulesets.Sr6",
+        "project": "Chummer.Rulesets.Sr6/Chummer.Rulesets.Sr6.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+        "sha256": "c5236ff12994b7ccc0b8282d3335155b95f56c1b0cc4a3f59a82a796334b6e4d",
+        "sizeBytes": 130368,
+        "version": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec"
+      },
+      {
+        "commit": "5ff17bbc636ec160e26a46ef4a89eef73da37a3a",
+        "fileName": "Chummer.Infrastructure.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
+        "packageId": "Chummer.Infrastructure",
+        "project": "Chummer.Infrastructure/Chummer.Infrastructure.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+        "sha256": "9171853779797fee5276001c9e51390d58b3813708c7fbe9129ad806cdabd8fb",
+        "sizeBytes": 3860758,
+        "version": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec"
+      },
+      {
+        "commit": "5ff17bbc636ec160e26a46ef4a89eef73da37a3a",
+        "fileName": "Chummer.Rulesets.Sr4.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
+        "packageId": "Chummer.Rulesets.Sr4",
+        "project": "Chummer.Rulesets.Sr4/Chummer.Rulesets.Sr4.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+        "sha256": "eb16194d307bdfc9b5b1fb8e820cc61aaa976387bec7ecd63dcfd31f0602d5fa",
+        "sizeBytes": 34066,
+        "version": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec"
+      },
+      {
+        "commit": "5ff17bbc636ec160e26a46ef4a89eef73da37a3a",
+        "fileName": "Chummer.Engine.GmCharacterEdits.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
+        "packageId": "Chummer.Engine.GmCharacterEdits",
+        "project": "Chummer.GmCharacterEdits/Chummer.GmCharacterEdits.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+        "sha256": "517ab542b7e2fd7886289a6f5ceb8235c422fdbcb1c76aeb8b3b6a33b6366788",
+        "sizeBytes": 6901146,
+        "version": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec"
+      }
+    ],
+    "receiptContract": "chummer-core.no-siblings-package-plane/v3",
+    "receiptFileName": "no-siblings.v3.receipt.json",
+    "receiptSha256": "ebb7bbc5dfcdae3e3b581113ec0714e0defa5b88daf4f1d8a71f9cd52d45f348",
+    "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+    "runtimeSourceCommit": "5ff17bbc636ec160e26a46ef4a89eef73da37a3a"
+  },
+  "currentOwnerContractFeed": {
+    "inventoryContract": "chummer-core.owner-contract-package-inventory/v1",
+    "inventoryFileName": "chummer-owner-contracts.inventory.json",
+    "inventorySha256": "81c92d4c8ce94a302fd094f6eb666bf32e338e5047b9c91b8fb37058192ab4d0",
+    "lockContract": "chummer-core.package-plane-lock/v1",
+    "lockPath": "eng/package-plane.lock.json",
+    "lockSha256": "ac731fe6e4ce7f9f2b7173fcec600769f0f76566734dc962f0ed61f68527e1fd",
+    "ownerDirectory": "chummer-core-engine",
+    "packageFeedInventorySha256": "ad220c6384644fcd83135e70bb33913e546c758eedfa2fd6da514714730285ca",
+    "packageVersion": "0.0.0-packageplane.20260721.1",
+    "packages": [
+      {
+        "commit": "0612fb3ebf2be2ae6a10ec63becf31de95bdb04e",
+        "fileName": "Chummer.Engine.Contracts.0.0.0-packageplane.20260721.1.nupkg",
+        "packageId": "Chummer.Engine.Contracts",
+        "project": "Chummer.Contracts/Chummer.Contracts.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-core.git",
+        "sha256": "45d77b32fd5eb63b5bfe0a1ee0fe2af0406ec20dbbd07efa58cd203ceac2977a",
+        "sizeBytes": 412578,
+        "version": "0.0.0-packageplane.20260721.1"
+      },
+      {
+        "commit": "af9a7e19c3bf331e96411dfb8f9e7820a98cab29",
+        "fileName": "Chummer.Hub.Registry.Contracts.0.0.0-packageplane.20260721.1.nupkg",
+        "packageId": "Chummer.Hub.Registry.Contracts",
+        "project": "Chummer.Hub.Registry.Contracts/Chummer.Hub.Registry.Contracts.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-hub-registry.git",
+        "sha256": "542844e6c7a349b5c0ec563e1911cf28831eb9736cad77e672996c8263239905",
+        "sizeBytes": 161221,
+        "version": "0.0.0-packageplane.20260721.1"
+      },
+      {
+        "commit": "7c1faef298fb9028e77069c2467686f92624566c",
+        "fileName": "Chummer.Play.Contracts.0.0.0-packageplane.20260721.1.nupkg",
+        "packageId": "Chummer.Play.Contracts",
+        "project": "Chummer.Play.Contracts/Chummer.Play.Contracts.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-hub.git",
+        "sha256": "eb9e7fe81920109b9dba662727cedb2fa1f960942b8bef7e1a3ee207c841db46",
+        "sizeBytes": 103938,
+        "version": "0.0.0-packageplane.20260721.1"
+      },
+      {
+        "commit": "7c1faef298fb9028e77069c2467686f92624566c",
+        "fileName": "Chummer.Run.Contracts.0.0.0-packageplane.20260721.1.nupkg",
+        "packageId": "Chummer.Run.Contracts",
+        "project": "Chummer.Run.Contracts/Chummer.Run.Contracts.csproj",
+        "repository": "https://github.com/ArchonMegalon/chummer6-hub.git",
+        "sha256": "1730990ececc0d5cf6a4a310b0999d701065ddd0e83613e7980075e491e3b3c2",
+        "sizeBytes": 406660,
+        "version": "0.0.0-packageplane.20260721.1"
+      }
+    ],
+    "producerCommit": "ed36cd2d2fab3344a44dbddc2f4b1866d362877d",
+    "producerPath": "scripts/ai/bootstrap-owner-contracts-feed.py",
+    "producerRepository": "https://github.com/ArchonMegalon/chummer6-core.git",
+    "producerSha256": "5beffe15d1708f4cf2c096f376822cd48b9502b5fb1acb69b95db3c86c474786",
+    "selectedForCoreRuntimeCompatibility": true
+  },
+  "externalPackages": [
+    {
+      "fileName": "avalonia.11.3.7.nupkg",
+      "packageId": "Avalonia",
+      "sha256": "16c073de6c129fe259bd2002105646cd805d5fee2b14748541f97d4584fb0403",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia/11.3.7/avalonia.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "avalonia.angle.windows.natives.2.1.25547.20250602.nupkg",
+      "packageId": "Avalonia.Angle.Windows.Natives",
+      "sha256": "2c4fe510d007a6d9b3eaddd3fc0a09c2786975afb1b3b3eaae2346cdd71f83c3",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.angle.windows.natives/2.1.25547.20250602/avalonia.angle.windows.natives.2.1.25547.20250602.nupkg",
+      "version": "2.1.25547.20250602"
+    },
+    {
+      "fileName": "avalonia.buildservices.11.3.1.nupkg",
+      "packageId": "Avalonia.BuildServices",
+      "sha256": "258700fc38131d1274dbf15c511aad2675d8861773922f0318408b919e3338d8",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.buildservices/11.3.1/avalonia.buildservices.11.3.1.nupkg",
+      "version": "11.3.1"
+    },
+    {
+      "fileName": "avalonia.desktop.11.3.7.nupkg",
+      "packageId": "Avalonia.Desktop",
+      "sha256": "651b4a4ed4b7fc1fc4cac4163689374b1de52ff102bec6dcde23f148c4c13ee1",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.desktop/11.3.7/avalonia.desktop.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "avalonia.fonts.inter.11.3.7.nupkg",
+      "packageId": "Avalonia.Fonts.Inter",
+      "sha256": "f4e0c5e64d5a00821807ecafd13351b5fba56905bd006954008f09f32673a77c",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.fonts.inter/11.3.7/avalonia.fonts.inter.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "avalonia.freedesktop.11.3.7.nupkg",
+      "packageId": "Avalonia.FreeDesktop",
+      "sha256": "917aedd247541f54c113ce993a908a483f2c319bf70cfe9aae2b37ff4a0e04f4",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.freedesktop/11.3.7/avalonia.freedesktop.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "avalonia.native.11.3.7.nupkg",
+      "packageId": "Avalonia.Native",
+      "sha256": "cb5aee4300eb1aff39f450d6180a31bbcbee6fa9aa584f8b40f6fd91bd73acf3",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.native/11.3.7/avalonia.native.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "avalonia.remote.protocol.11.3.7.nupkg",
+      "packageId": "Avalonia.Remote.Protocol",
+      "sha256": "03716e6d11fc2e2f35a5884450641ab4cd1eb658b99529037f6fa23f10fde60b",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.remote.protocol/11.3.7/avalonia.remote.protocol.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "avalonia.skia.11.3.7.nupkg",
+      "packageId": "Avalonia.Skia",
+      "sha256": "b80f6a039f924804fa23e178811b3c521af998f9140f895ee48ad021e20ec4a8",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.skia/11.3.7/avalonia.skia.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "avalonia.themes.fluent.11.3.7.nupkg",
+      "packageId": "Avalonia.Themes.Fluent",
+      "sha256": "49be16eebab33cf5e8aca705132e040ea872e059a9254daf485af733a01bf4dd",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.themes.fluent/11.3.7/avalonia.themes.fluent.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "avalonia.win32.11.3.7.nupkg",
+      "packageId": "Avalonia.Win32",
+      "sha256": "6a4b5f13a5f641ad490556a216dd85a994018934ec90f2ad1ecb0cdd9afd70fd",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.win32/11.3.7/avalonia.win32.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "avalonia.x11.11.3.7.nupkg",
+      "packageId": "Avalonia.X11",
+      "sha256": "a19e6c403158c31eafcab00b65cba9e17975c943de6fa586d5e8c901e71bc775",
+      "source": "https://api.nuget.org/v3-flatcontainer/avalonia.x11/11.3.7/avalonia.x11.11.3.7.nupkg",
+      "version": "11.3.7"
+    },
+    {
+      "fileName": "harfbuzzsharp.8.3.1.1.nupkg",
+      "packageId": "HarfBuzzSharp",
+      "sha256": "eb5e32bfa6caf729e17549ef5b8c08920a417b6b2a4e1dbc53d7036737613dcd",
+      "source": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp/8.3.1.1/harfbuzzsharp.8.3.1.1.nupkg",
+      "version": "8.3.1.1"
+    },
+    {
+      "fileName": "harfbuzzsharp.nativeassets.linux.8.3.1.1.nupkg",
+      "packageId": "HarfBuzzSharp.NativeAssets.Linux",
+      "sha256": "b016decfa7dcf5ac5572c05b2076e9421fcc33934794c2604aee85cae6735725",
+      "source": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp.nativeassets.linux/8.3.1.1/harfbuzzsharp.nativeassets.linux.8.3.1.1.nupkg",
+      "version": "8.3.1.1"
+    },
+    {
+      "fileName": "harfbuzzsharp.nativeassets.macos.8.3.1.1.nupkg",
+      "packageId": "HarfBuzzSharp.NativeAssets.macOS",
+      "sha256": "84adb429b5f63a97b020ee6a1b9816c39221e86a0b7080e014ea822488d747f4",
+      "source": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp.nativeassets.macos/8.3.1.1/harfbuzzsharp.nativeassets.macos.8.3.1.1.nupkg",
+      "version": "8.3.1.1"
+    },
+    {
+      "fileName": "harfbuzzsharp.nativeassets.webassembly.8.3.1.1.nupkg",
+      "packageId": "HarfBuzzSharp.NativeAssets.WebAssembly",
+      "sha256": "98b2a82ea238ed91d7a9330bc0fd540a6edf683a6d51f42e90dbddabac3fc71c",
+      "source": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp.nativeassets.webassembly/8.3.1.1/harfbuzzsharp.nativeassets.webassembly.8.3.1.1.nupkg",
+      "version": "8.3.1.1"
+    },
+    {
+      "fileName": "harfbuzzsharp.nativeassets.win32.8.3.1.1.nupkg",
+      "packageId": "HarfBuzzSharp.NativeAssets.Win32",
+      "sha256": "526e22c0b773f57b5a0d202cb6135975ebfa74c8b2ece0681ceae8accacc632a",
+      "source": "https://api.nuget.org/v3-flatcontainer/harfbuzzsharp.nativeassets.win32/8.3.1.1/harfbuzzsharp.nativeassets.win32.8.3.1.1.nupkg",
+      "version": "8.3.1.1"
+    },
+    {
+      "fileName": "microcom.runtime.0.11.0.nupkg",
+      "packageId": "MicroCom.Runtime",
+      "sha256": "55dc293f97ec725bcda89ba9a5a3afc04c2fda87e7008e594b3d95f9411d2c5d",
+      "source": "https://api.nuget.org/v3-flatcontainer/microcom.runtime/0.11.0/microcom.runtime.0.11.0.nupkg",
+      "version": "0.11.0"
+    },
+    {
+      "fileName": "microsoft.applicationinsights.2.23.0.nupkg",
+      "packageId": "Microsoft.ApplicationInsights",
+      "sha256": "e6c7f76e0ec26598c7b1e2be1777e839c84486655e8a878fc4c655bd2e918dbd",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.applicationinsights/2.23.0/microsoft.applicationinsights.2.23.0.nupkg",
+      "version": "2.23.0"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.app.internal.assets.10.0.3.nupkg",
+      "packageId": "Microsoft.AspNetCore.App.Internal.Assets",
+      "sha256": "090e7b488d345d82e555dab1e74a1b25c179966459c99b60aabd3e8d270409ff",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.app.internal.assets/10.0.3/microsoft.aspnetcore.app.internal.assets.10.0.3.nupkg",
+      "version": "10.0.3"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.authentication.jwtbearer.10.0.9.nupkg",
+      "packageId": "Microsoft.AspNetCore.Authentication.JwtBearer",
+      "sha256": "081ad5732ee90d382524635a72e2d798b96632945869b2f9c4721a9b76e05375",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.authentication.jwtbearer/10.0.9/microsoft.aspnetcore.authentication.jwtbearer.10.0.9.nupkg",
+      "version": "10.0.9"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.authorization.10.0.0.nupkg",
+      "packageId": "Microsoft.AspNetCore.Authorization",
+      "sha256": "83531a80a164645d0bb6d74ae462dd1c25dee1dd6a397bf9ee7833ed79e146b9",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.authorization/10.0.0/microsoft.aspnetcore.authorization.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.components.10.0.0.nupkg",
+      "packageId": "Microsoft.AspNetCore.Components",
+      "sha256": "9eb0ae08345bbc3e574329f7c925bf083e322980fa7280bbd491f691eeb1b572",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.components/10.0.0/microsoft.aspnetcore.components.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.components.analyzers.10.0.0.nupkg",
+      "packageId": "Microsoft.AspNetCore.Components.Analyzers",
+      "sha256": "da66d244107fd9e4f47d8a2e84328ce4e15164643426ff0781c40bbee7e81eae",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.components.analyzers/10.0.0/microsoft.aspnetcore.components.analyzers.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.components.forms.10.0.0.nupkg",
+      "packageId": "Microsoft.AspNetCore.Components.Forms",
+      "sha256": "7a5d93f69be335ec6ae657c9869fbbc5961aff5092e917212162a6b622a0faf2",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.components.forms/10.0.0/microsoft.aspnetcore.components.forms.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.components.web.10.0.0.nupkg",
+      "packageId": "Microsoft.AspNetCore.Components.Web",
+      "sha256": "c437f50c134171e0052aee1eaf68a79fa81429ad53d4bf13ddec2515cbb175d1",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.components.web/10.0.0/microsoft.aspnetcore.components.web.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.components.webview.10.0.0.nupkg",
+      "packageId": "Microsoft.AspNetCore.Components.WebView",
+      "sha256": "a8056117e0ff2fa8655247f2614f3954438b2d957e50408fd68cff71121cd832",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.components.webview/10.0.0/microsoft.aspnetcore.components.webview.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.metadata.10.0.0.nupkg",
+      "packageId": "Microsoft.AspNetCore.Metadata",
+      "sha256": "4f1ca25d4c7cb1675615669c05358568f78c6b7cf6f9999ce152bf420ab4611c",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.metadata/10.0.0/microsoft.aspnetcore.metadata.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.codecoverage.18.0.1.nupkg",
+      "packageId": "Microsoft.CodeCoverage",
+      "sha256": "1bacb98b21d9dd1dac8652c25bfb93bac8a8fd4a9c9d64fbf57f9401bc6f0d06",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.codecoverage/18.0.1/microsoft.codecoverage.18.0.1.nupkg",
+      "version": "18.0.1"
+    },
+    {
+      "fileName": "microsoft.extensions.configuration.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Configuration",
+      "sha256": "32c2ec9153e9902be8bf9f835886802c2b75a9f4515f8bb6dbc787c6fa44d1d8",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.configuration/10.0.0/microsoft.extensions.configuration.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.configuration.abstractions.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Configuration.Abstractions",
+      "sha256": "19c82b9d302278257b0154f5df3c8e8dfc302fce9ef7d8a23bf32230ec4f186d",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.configuration.abstractions/10.0.0/microsoft.extensions.configuration.abstractions.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.configuration.binder.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Configuration.Binder",
+      "sha256": "612896a00dd5411db693af9b484014a9e1bb503cd99497c75834ee6d43b957c5",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.configuration.binder/10.0.0/microsoft.extensions.configuration.binder.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.configuration.fileextensions.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Configuration.FileExtensions",
+      "sha256": "acdfb7aeaac78936817c780ff84e1d03c426d9c1493df6c471df77c8a2ecaa54",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.configuration.fileextensions/10.0.0/microsoft.extensions.configuration.fileextensions.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.configuration.json.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Configuration.Json",
+      "sha256": "54216e920b31890d8c14613a4433054c6a290476dc64bdadd0447b10d6855d16",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.configuration.json/10.0.0/microsoft.extensions.configuration.json.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.dependencyinjection.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.DependencyInjection",
+      "sha256": "2d89bd855968fd1f5cd9a00a1ec0d8279bd8f54d3edc9bdc9667b7a2edc1b6f4",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.dependencyinjection/10.0.0/microsoft.extensions.dependencyinjection.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.dependencyinjection.abstractions.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.DependencyInjection.Abstractions",
+      "sha256": "f62a1d5cfdfd62a831a269ce3cec5dfe6cdb1b425f3925f3168354de8993d8fb",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.dependencyinjection.abstractions/10.0.0/microsoft.extensions.dependencyinjection.abstractions.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.diagnostics.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Diagnostics",
+      "sha256": "a3b4240a2b04705221db6eea0547d615c8b69ece1c804a4baa95fb62f1c64e84",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.diagnostics/10.0.0/microsoft.extensions.diagnostics.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.diagnostics.abstractions.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Diagnostics.Abstractions",
+      "sha256": "722c7b43143f837b23eab797bb78e7d1c46fd918a3cdc79a2cb91c844193b791",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.diagnostics.abstractions/10.0.0/microsoft.extensions.diagnostics.abstractions.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.fileproviders.abstractions.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.FileProviders.Abstractions",
+      "sha256": "0870ecd8708df1071fb9842980d56ccd9e5d7d715ee324bd2b61a841779c736d",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.fileproviders.abstractions/10.0.0/microsoft.extensions.fileproviders.abstractions.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.fileproviders.composite.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.FileProviders.Composite",
+      "sha256": "b7d50ddca7dc1c96621fae15436fc8770496c91c7c3e9e340cbfc0686713f2a3",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.fileproviders.composite/10.0.0/microsoft.extensions.fileproviders.composite.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.fileproviders.embedded.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.FileProviders.Embedded",
+      "sha256": "6f82b4965c4d79e17ebe1396a89fe4f13e700a895a654e5bbf9f09bec72c6720",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.fileproviders.embedded/10.0.0/microsoft.extensions.fileproviders.embedded.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.fileproviders.physical.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.FileProviders.Physical",
+      "sha256": "d91c3f73004efbf037418d888cdfdcf18d0b86d0b5a9304bed5749883d49d944",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.fileproviders.physical/10.0.0/microsoft.extensions.fileproviders.physical.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.filesystemglobbing.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.FileSystemGlobbing",
+      "sha256": "1137d54ddb1d06da7af448202e0fc00114d05b894b41855d565757210aec8d90",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.filesystemglobbing/10.0.0/microsoft.extensions.filesystemglobbing.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.logging.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Logging",
+      "sha256": "3feccf01a74b2fade4fc6a8adf8fea0a1a908d8f5a211c597f1941f65aac4abb",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging/10.0.0/microsoft.extensions.logging.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.logging.abstractions.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Logging.Abstractions",
+      "sha256": "067860199734d47c134b1a206afabb51eab857b88c037c0f9db7d1c10e118469",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging.abstractions/10.0.0/microsoft.extensions.logging.abstractions.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.logging.configuration.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Logging.Configuration",
+      "sha256": "eff4d63b56aaf217606dc4c42830562238120bd2a914dde4467317fb5d9b3a45",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging.configuration/10.0.0/microsoft.extensions.logging.configuration.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.logging.console.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Logging.Console",
+      "sha256": "46c6e5a3b1923133abe37f3be8a91dbea4bac14f53ca9d72a052b7b4be740819",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging.console/10.0.0/microsoft.extensions.logging.console.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.options.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Options",
+      "sha256": "8f930ea9948a794b71c739998f364c1b2d2f10b1ddbcfadaab04d0410355b180",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.options/10.0.0/microsoft.extensions.options.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.options.configurationextensions.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Options.ConfigurationExtensions",
+      "sha256": "5c602ce43c4cbd69e68d7f1da91c0a634becb92e34487bec7c9a81d6b3b82fb9",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.options.configurationextensions/10.0.0/microsoft.extensions.options.configurationextensions.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.primitives.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Primitives",
+      "sha256": "0eea74f0a729b4b8e59e9379b79ffffa9e27f0551381102ae27ff0d6ceaeb3e2",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.primitives/10.0.0/microsoft.extensions.primitives.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.extensions.validation.10.0.0.nupkg",
+      "packageId": "Microsoft.Extensions.Validation",
+      "sha256": "05b98da8a96a35dff7ec85395f5c23737542c5fac14c0d5b915aa4d66c94f87d",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.extensions.validation/10.0.0/microsoft.extensions.validation.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.identitymodel.abstractions.8.0.1.nupkg",
+      "packageId": "Microsoft.IdentityModel.Abstractions",
+      "sha256": "ccf59429309f1a6e0c59c60f534dfb3737b3b0513583cb448a38d0930e62a282",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.identitymodel.abstractions/8.0.1/microsoft.identitymodel.abstractions.8.0.1.nupkg",
+      "version": "8.0.1"
+    },
+    {
+      "fileName": "microsoft.identitymodel.jsonwebtokens.8.0.1.nupkg",
+      "packageId": "Microsoft.IdentityModel.JsonWebTokens",
+      "sha256": "5eff4c5278dbeba537c5e47d76b39c497e67d838ce0882593cc3522a3587a3d6",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.identitymodel.jsonwebtokens/8.0.1/microsoft.identitymodel.jsonwebtokens.8.0.1.nupkg",
+      "version": "8.0.1"
+    },
+    {
+      "fileName": "microsoft.identitymodel.logging.8.0.1.nupkg",
+      "packageId": "Microsoft.IdentityModel.Logging",
+      "sha256": "15fc2b1ffd9e2d3e76d4aab0f91048a157f395337260caa558fdf3f93e96cb66",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.identitymodel.logging/8.0.1/microsoft.identitymodel.logging.8.0.1.nupkg",
+      "version": "8.0.1"
+    },
+    {
+      "fileName": "microsoft.identitymodel.protocols.8.0.1.nupkg",
+      "packageId": "Microsoft.IdentityModel.Protocols",
+      "sha256": "bf70c8a46eb27c84e8641a473a3b501d1a360615c60e813bd0456cea406dad18",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.identitymodel.protocols/8.0.1/microsoft.identitymodel.protocols.8.0.1.nupkg",
+      "version": "8.0.1"
+    },
+    {
+      "fileName": "microsoft.identitymodel.protocols.openidconnect.8.0.1.nupkg",
+      "packageId": "Microsoft.IdentityModel.Protocols.OpenIdConnect",
+      "sha256": "64729a671a844a4f8e5354854c51b1bd9ef5cdb7605aabf52fa113f7e7dd5d7d",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.identitymodel.protocols.openidconnect/8.0.1/microsoft.identitymodel.protocols.openidconnect.8.0.1.nupkg",
+      "version": "8.0.1"
+    },
+    {
+      "fileName": "microsoft.identitymodel.tokens.8.0.1.nupkg",
+      "packageId": "Microsoft.IdentityModel.Tokens",
+      "sha256": "6de55b6d5432f3be0795791329aacf4d3e7fafb5d1d4d18703fe74cb05a9ed80",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.identitymodel.tokens/8.0.1/microsoft.identitymodel.tokens.8.0.1.nupkg",
+      "version": "8.0.1"
+    },
+    {
+      "fileName": "microsoft.jsinterop.10.0.0.nupkg",
+      "packageId": "Microsoft.JSInterop",
+      "sha256": "ff2ea56b4233704e4dfed85118b0d962cbcd11e58f956d88c0426d22edec75a1",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.jsinterop/10.0.0/microsoft.jsinterop.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "microsoft.net.test.sdk.18.0.1.nupkg",
+      "packageId": "Microsoft.NET.Test.Sdk",
+      "sha256": "d1cdffae9f5d8b4c3b1395267d187a3ebae6dc07b28bc34e8f96e6da2ea3021d",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.net.test.sdk/18.0.1/microsoft.net.test.sdk.18.0.1.nupkg",
+      "version": "18.0.1"
+    },
+    {
+      "fileName": "microsoft.testing.extensions.telemetry.2.0.2.nupkg",
+      "packageId": "Microsoft.Testing.Extensions.Telemetry",
+      "sha256": "f1fdb75b7d76e4bd99004c51570bd749fb776bdde4fa949bff40995741e5162e",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.testing.extensions.telemetry/2.0.2/microsoft.testing.extensions.telemetry.2.0.2.nupkg",
+      "version": "2.0.2"
+    },
+    {
+      "fileName": "microsoft.testing.extensions.trxreport.abstractions.2.0.2.nupkg",
+      "packageId": "Microsoft.Testing.Extensions.TrxReport.Abstractions",
+      "sha256": "78f845224a16655b7bf53921bbad8cc58c8885e14c0617f53546c88a664867d7",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.testing.extensions.trxreport.abstractions/2.0.2/microsoft.testing.extensions.trxreport.abstractions.2.0.2.nupkg",
+      "version": "2.0.2"
+    },
+    {
+      "fileName": "microsoft.testing.extensions.vstestbridge.2.0.2.nupkg",
+      "packageId": "Microsoft.Testing.Extensions.VSTestBridge",
+      "sha256": "a1d9fa7d93bbc9a3ecdc468452bd761ab6951f96a7a74aff05a6c9a4997cabf7",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.testing.extensions.vstestbridge/2.0.2/microsoft.testing.extensions.vstestbridge.2.0.2.nupkg",
+      "version": "2.0.2"
+    },
+    {
+      "fileName": "microsoft.testing.platform.2.0.2.nupkg",
+      "packageId": "Microsoft.Testing.Platform",
+      "sha256": "2bc078b50698b259be9e3510e7d9f2be1e1fe1482b6cea3a0d080ef47c2dd1a6",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.testing.platform/2.0.2/microsoft.testing.platform.2.0.2.nupkg",
+      "version": "2.0.2"
+    },
+    {
+      "fileName": "microsoft.testing.platform.msbuild.2.0.2.nupkg",
+      "packageId": "Microsoft.Testing.Platform.MSBuild",
+      "sha256": "45b2f621efec431d3b85f7e26a8f12711fb233262a23c6acb650b4fee7f76f33",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.testing.platform.msbuild/2.0.2/microsoft.testing.platform.msbuild.2.0.2.nupkg",
+      "version": "2.0.2"
+    },
+    {
+      "fileName": "microsoft.testplatform.adapterutilities.18.0.1.nupkg",
+      "packageId": "Microsoft.TestPlatform.AdapterUtilities",
+      "sha256": "2c4e71b3273be4445f955fc40380380d5fa36b62c06f4291fc33e29c01be0202",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.testplatform.adapterutilities/18.0.1/microsoft.testplatform.adapterutilities.18.0.1.nupkg",
+      "version": "18.0.1"
+    },
+    {
+      "fileName": "microsoft.testplatform.objectmodel.18.0.1.nupkg",
+      "packageId": "Microsoft.TestPlatform.ObjectModel",
+      "sha256": "a096d2ed2678e91cf2390fa00b2b16eea251cbb57c4654156b977cb9a8dbf753",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.testplatform.objectmodel/18.0.1/microsoft.testplatform.objectmodel.18.0.1.nupkg",
+      "version": "18.0.1"
+    },
+    {
+      "fileName": "microsoft.testplatform.testhost.18.0.1.nupkg",
+      "packageId": "Microsoft.TestPlatform.TestHost",
+      "sha256": "39761fe6f838a620ebd74bded1b6766526fe9dbdf23a21dac8957772ee6c315e",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.testplatform.testhost/18.0.1/microsoft.testplatform.testhost.18.0.1.nupkg",
+      "version": "18.0.1"
+    },
+    {
+      "fileName": "mstest.analyzers.4.0.2.nupkg",
+      "packageId": "MSTest.Analyzers",
+      "sha256": "4a940e6c733d8abded11679b8800171b61bf4c6437341d1f58658e40b2e9c268",
+      "source": "https://api.nuget.org/v3-flatcontainer/mstest.analyzers/4.0.2/mstest.analyzers.4.0.2.nupkg",
+      "version": "4.0.2"
+    },
+    {
+      "fileName": "mstest.testadapter.4.0.2.nupkg",
+      "packageId": "MSTest.TestAdapter",
+      "sha256": "a74e850a8889b913df2d41973e652fe600aed0569dba5d1900ef00dc3c2342e9",
+      "source": "https://api.nuget.org/v3-flatcontainer/mstest.testadapter/4.0.2/mstest.testadapter.4.0.2.nupkg",
+      "version": "4.0.2"
+    },
+    {
+      "fileName": "mstest.testframework.4.0.2.nupkg",
+      "packageId": "MSTest.TestFramework",
+      "sha256": "479e82af824647b1c994e1a0b437b2cb10b07d92e94cad239b4cb025a1b3d3d5",
+      "source": "https://api.nuget.org/v3-flatcontainer/mstest.testframework/4.0.2/mstest.testframework.4.0.2.nupkg",
+      "version": "4.0.2"
+    },
+    {
+      "fileName": "newtonsoft.json.13.0.3.nupkg",
+      "packageId": "Newtonsoft.Json",
+      "sha256": "872fc189e638ab1056555b03aaa38f68bcb54286e221aa646eb1129babf63c77",
+      "source": "https://api.nuget.org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg",
+      "version": "13.0.3"
+    },
+    {
+      "fileName": "npgsql.10.0.3.nupkg",
+      "packageId": "Npgsql",
+      "sha256": "75d0970923a8c9fcbbd37e4ebe72fee0b10362a1e36723e86777df1b6728316d",
+      "source": "https://api.nuget.org/v3-flatcontainer/npgsql/10.0.3/npgsql.10.0.3.nupkg",
+      "version": "10.0.3"
+    },
+    {
+      "fileName": "photino.blazor.4.0.13.nupkg",
+      "packageId": "Photino.Blazor",
+      "sha256": "46c86e3ee7f32ff5189b3136792dffc2f8f83a97a077c402d3e9b0b7caed4777",
+      "source": "https://api.nuget.org/v3-flatcontainer/photino.blazor/4.0.13/photino.blazor.4.0.13.nupkg",
+      "version": "4.0.13"
+    },
+    {
+      "fileName": "photino.native.4.0.22.nupkg",
+      "packageId": "Photino.Native",
+      "sha256": "a3033b446c0577a5f96f0d6db4c81a43aa9ffb5e7b776387bf9209a7e565617b",
+      "source": "https://api.nuget.org/v3-flatcontainer/photino.native/4.0.22/photino.native.4.0.22.nupkg",
+      "version": "4.0.22"
+    },
+    {
+      "fileName": "photino.net.4.0.16.nupkg",
+      "packageId": "Photino.NET",
+      "sha256": "71bc433789eebb0605e246285de66bd87185c01d064eef105eb103ec7cf3ea9b",
+      "source": "https://api.nuget.org/v3-flatcontainer/photino.net/4.0.16/photino.net.4.0.16.nupkg",
+      "version": "4.0.16"
+    },
+    {
+      "fileName": "sharpcompress.0.50.1.nupkg",
+      "packageId": "SharpCompress",
+      "sha256": "00d8cc8306441317464186a654655f32868b0045e3e6c2f81bf2c39df80ad0f3",
+      "source": "https://api.nuget.org/v3-flatcontainer/sharpcompress/0.50.1/sharpcompress.0.50.1.nupkg",
+      "version": "0.50.1"
+    },
+    {
+      "fileName": "skiasharp.2.88.9.nupkg",
+      "packageId": "SkiaSharp",
+      "sha256": "8d9ff89d55d826daf3f5205feac61cfecd05c52ed178860ce24324ae1652fb6e",
+      "source": "https://api.nuget.org/v3-flatcontainer/skiasharp/2.88.9/skiasharp.2.88.9.nupkg",
+      "version": "2.88.9"
+    },
+    {
+      "fileName": "skiasharp.nativeassets.linux.2.88.9.nupkg",
+      "packageId": "SkiaSharp.NativeAssets.Linux",
+      "sha256": "990fe805aa9147bd567d2eba9890af71cdee296ec23441e83cdd898a50dbc3f0",
+      "source": "https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.linux/2.88.9/skiasharp.nativeassets.linux.2.88.9.nupkg",
+      "version": "2.88.9"
+    },
+    {
+      "fileName": "skiasharp.nativeassets.macos.2.88.9.nupkg",
+      "packageId": "SkiaSharp.NativeAssets.macOS",
+      "sha256": "aaf1ae0268d71a318a33338f06f3fd55645538809219beda3557a353494b7bf8",
+      "source": "https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.macos/2.88.9/skiasharp.nativeassets.macos.2.88.9.nupkg",
+      "version": "2.88.9"
+    },
+    {
+      "fileName": "skiasharp.nativeassets.webassembly.2.88.9.nupkg",
+      "packageId": "SkiaSharp.NativeAssets.WebAssembly",
+      "sha256": "be014be0f772dced51281a7e4fd3775b89e41fdcaead9d2cba8f2ede03e69a16",
+      "source": "https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.webassembly/2.88.9/skiasharp.nativeassets.webassembly.2.88.9.nupkg",
+      "version": "2.88.9"
+    },
+    {
+      "fileName": "skiasharp.nativeassets.win32.2.88.9.nupkg",
+      "packageId": "SkiaSharp.NativeAssets.Win32",
+      "sha256": "90fe573391a0c0719f3497dee13db23b934866d885ef50dda74a5dd6f1b957fe",
+      "source": "https://api.nuget.org/v3-flatcontainer/skiasharp.nativeassets.win32/2.88.9/skiasharp.nativeassets.win32.2.88.9.nupkg",
+      "version": "2.88.9"
+    },
+    {
+      "fileName": "system.identitymodel.tokens.jwt.8.0.1.nupkg",
+      "packageId": "System.IdentityModel.Tokens.Jwt",
+      "sha256": "856e1ff735acd1a7f13db70ca8203f1401af0596c115292e8083aeaecc289878",
+      "source": "https://api.nuget.org/v3-flatcontainer/system.identitymodel.tokens.jwt/8.0.1/system.identitymodel.tokens.jwt.8.0.1.nupkg",
+      "version": "8.0.1"
+    },
+    {
+      "fileName": "system.security.cryptography.protecteddata.10.0.0.nupkg",
+      "packageId": "System.Security.Cryptography.ProtectedData",
+      "sha256": "8684759555d51145df22d373276dff491c9b2c1a9a7f8658cc9063956807a523",
+      "source": "https://api.nuget.org/v3-flatcontainer/system.security.cryptography.protecteddata/10.0.0/system.security.cryptography.protecteddata.10.0.0.nupkg",
+      "version": "10.0.0"
+    },
+    {
+      "fileName": "tmds.dbus.protocol.0.21.3.nupkg",
+      "packageId": "Tmds.DBus.Protocol",
+      "sha256": "1d51081d27927b6f5eae01f1b0dbd662ede8ec08bc5592a8d3dc859fe9a24e72",
+      "source": "https://api.nuget.org/v3-flatcontainer/tmds.dbus.protocol/0.21.3/tmds.dbus.protocol.0.21.3.nupkg",
+      "version": "0.21.3"
+    },
+    {
+      "fileName": "microsoft.netcore.app.runtime.win-x64.10.0.3.nupkg",
+      "packageId": "Microsoft.NETCore.App.Runtime.win-x64",
+      "sha256": "ab861ec8530982a04d4ed6e1675c1fcf1ca5603d0435159b71fbeaacb9c455ef",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.win-x64/10.0.3/microsoft.netcore.app.runtime.win-x64.10.0.3.nupkg",
+      "version": "10.0.3"
+    },
+    {
+      "fileName": "microsoft.aspnetcore.app.runtime.win-x64.10.0.3.nupkg",
+      "packageId": "Microsoft.AspNetCore.App.Runtime.win-x64",
+      "sha256": "4dd1ba27142e6cfdebfff4d2bfda9da2f9fd0198d26a25a0c31b3fcb6a57e840",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.app.runtime.win-x64/10.0.3/microsoft.aspnetcore.app.runtime.win-x64.10.0.3.nupkg",
+      "version": "10.0.3"
+    },
+    {
+      "fileName": "microsoft.netcore.app.host.win-x64.10.0.3.nupkg",
+      "packageId": "Microsoft.NETCore.App.Host.win-x64",
+      "sha256": "191a97bcf1dc318cc3027f3c0a96d5424e1052b0eb752bb2fff02996a33e5f90",
+      "source": "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.host.win-x64/10.0.3/microsoft.netcore.app.host.win-x64.10.0.3.nupkg",
+      "version": "10.0.3"
+    }
+  ],
+  "owners": [
+    {
+      "commit": "7867149e07344446a362616591de13f3d7bcab89",
+      "directory": "chummer-core-engine",
+      "repository": "https://github.com/ArchonMegalon/chummer6-core.git"
+    },
+    {
+      "commit": "d51ecd99cf72098d4adc8db0192bff7bf9fd8e61",
+      "directory": "chummer-ui-kit",
+      "repository": "https://github.com/ArchonMegalon/chummer6-ui-kit.git"
+    }
+  ],
+  "packages": [
+    {
+      "fileName": "Chummer.Campaign.Contracts.0.1.0-preview.nupkg",
+      "ownerDirectory": "chummer.run-services",
+      "packageId": "Chummer.Campaign.Contracts",
+      "project": "Chummer.Campaign.Contracts/Chummer.Campaign.Contracts.csproj",
+      "version": "0.1.0-preview"
+    },
+    {
+      "fileName": "Chummer.Ui.Kit.0.1.0-preview.nupkg",
+      "ownerDirectory": "chummer-ui-kit",
+      "packageId": "Chummer.Ui.Kit",
+      "project": "src/Chummer.Ui.Kit/Chummer.Ui.Kit.csproj",
+      "version": "0.1.0-preview"
+    }
+  ],
+  "sdkArchive": {
+    "fileName": "dotnet-sdk-10.0.103-linux-x64.tar.gz",
+    "rid": "linux-x64",
+    "sha512": "bab94f13c57b2ac821d4924fe66084be9b44c41761ff7ff64522c8f7aba345659d31258401dcec31cc3cf6ccae1d012623075aca1c9b9165bcfe5ba9abda1c0c",
+    "source": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.103/dotnet-sdk-10.0.103-linux-x64.tar.gz",
+    "version": "10.0.103"
+  },
+  "sdkVersion": "10.0.103"
+}
