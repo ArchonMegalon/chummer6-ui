@@ -466,7 +466,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             await Task.Run(() => journal.Complete(pending, outcome)).ConfigureAwait(false);
             if (SameView(context)) PublishScreen(context, new(null, null, outcome.Failure is null
                 ? "Original local action recovered. Reload current play to continue."
-                : Failure(outcome.Failure))
+                : VerifiedOriginalFailure(pending, outcome))
             {
                 // Complete above verifies and durably retains the original result.
                 // Show its accepted values now; a fresh Load still owns new actions.

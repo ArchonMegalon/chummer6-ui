@@ -16,6 +16,9 @@ namespace Chummer.Tests.Presentation;
 [TestClass]
 public sealed class Sr5LocalPlayPresenterIsolationTests
 {
+    private const string SuccessorCode = "local-operation-not-applied";
+    private const string IndirectNotApplied = "The original indirect cast was not applied. It made no changes. Choose Reload current local play to continue.";
+    private const string LocalNotApplied = "The original local action was not applied. It made no changes. Choose Reload current local play to continue.";
     [TestMethod]
     public async Task Empty_recovery_discards_the_entire_previous_view_and_review()
     {
@@ -383,21 +386,117 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
     }
 
     [TestMethod]
+    public async Task Indirect_single_and_area_no_effect_feedback_survives_apply_and_fresh_reopen_without_replay()
+    {
+        foreach (var kind in new[] { "indirect-single", "indirect-area" })
+        foreach (bool reopen in new[] { false, true })
+        {
+            using var f = new Fixture();
+            var frame = await f.LoadAsync(kind);
+            var review = await f.ReviewAsync(frame);
+            Assert.AreEqual(SessionPlayEventTypes.IndirectSpellCast, review.Request.Events.Single().EventType);
+            f.Client.Inspection = _ => Task.FromResult(TerminalFailure(
+                f.Journal.ReadPending(f.Context.Owner.Owner.NormalizedValue, f.Context.CharacterId)!, SuccessorCode));
+            if (reopen)
+            {
+                f.Prepare(review);
+                f.Reopen();
+                await f.LoadAsync(kind);
+                await f.Presenter.RecoverAsync(default);
+            }
+            else
+            {
+                f.Client.AllowApply = true;
+                await f.Presenter.ConfirmCastingAsync(frame, review, true, default);
+            }
+            AssertNoEffect(f.Presenter.Screen, IndirectNotApplied);
+            Assert.AreEqual(reopen ? 0 : 1, f.Client.ApplyCalls);
+            Assert.AreEqual(1, f.Client.InspectionCalls);
+            Assert.AreEqual(0, f.Client.RecoveryCalls);
+            Assert.IsNull(f.Journal.ReadPending(f.Context.Owner.Owner.NormalizedValue, f.Context.CharacterId));
+            // Reopening again must not redispatch the terminal original.
+            f.Reopen();
+            await f.LoadAsync(kind);
+            Assert.IsNull(f.Presenter.Screen.Pending);
+            Assert.AreEqual(reopen ? 0 : 1, f.Client.ApplyCalls);
+            Assert.IsFalse(f.Presenter.Screen.MayResumeOriginal);
+        }
+    }
+
+    [TestMethod]
+    public async Task Ordinary_offered_actions_use_the_same_verified_no_effect_feedback_after_apply_or_reopen()
+    {
+        foreach (bool tracker in new[] { false, true })
+        foreach (bool reopen in new[] { false, true })
+        {
+            using var f = new Fixture();
+            var frame = await f.LoadAsync();
+            Sr5LocalPlayPending? original = null;
+            f.Client.Recovery = _ =>
+            {
+                original = f.Journal.ReadPending(f.Context.Owner.Owner.NormalizedValue, f.Context.CharacterId)!;
+                return Task.FromResult(SessionApiResult<SessionPlayOperationResult>.Implemented(
+                    TerminalFailure(original, SuccessorCode).Payload!.Result!));
+            };
+            if (reopen)
+            {
+                f.PrepareNote(tracker ? SessionEventTypes.TrackerIncrement : SessionEventTypes.NoteAppend);
+                f.Reopen();
+                await f.LoadAsync();
+                await f.Presenter.RecoverAsync(default);
+            }
+            else
+            {
+                f.Client.AllowApply = true;
+                if (tracker)
+                    await f.Presenter.ApplyAsync(frame, frame.Actions.Single(a => a.Id == "physical-add"), true, default);
+                else await f.Presenter.AddTextAsync(frame, "Fictional note", false, default);
+            }
+            AssertNoEffect(f.Presenter.Screen, LocalNotApplied);
+            Assert.IsNotNull(original);
+            Assert.AreEqual(reopen ? 0 : 1, f.Client.ApplyCalls);
+            Assert.AreEqual(0, f.Client.InspectionCalls);
+            Assert.AreEqual(1, f.Client.RecoveryCalls);
+            Assert.IsNull(f.Journal.ReadPending(f.Context.Owner.Owner.NormalizedValue, f.Context.CharacterId));
+            Assert.AreEqual(1, System.IO.Directory.GetFiles(f.Directory, "*.result.json", SearchOption.AllDirectories).Length);
+            f.Reopen();
+            var reloaded = await f.LoadAsync();
+            await f.Presenter.ResumeOriginalAsync(default);
+            Assert.IsTrue(f.Presenter.IsCurrent(reloaded));
+            Assert.AreEqual(reopen ? 0 : 1, f.Client.ApplyCalls);
+        }
+    }
+
+    private static void AssertNoEffect(Sr5LocalPlayScreen screen, string message)
+    {
+        Assert.AreEqual(message, screen.Message);
+        Assert.IsNull(screen.Pending);
+        Assert.IsNull(screen.Frame);
+        Assert.IsNull(screen.CommittedActionSnapshot);
+        Assert.IsNull(screen.HistoricalCastingResult);
+        Assert.IsFalse(screen.MayResumeOriginal);
+    }
+
+    [TestMethod]
     public async Task No_effect_codes_on_uncertain_or_unverified_lookups_keep_original_custody()
     {
-        foreach (var state in new[] { "outer-failure", "prepared", "unknown-status", "wrong-digest", "wrong-operation", "unknown-failure" })
+        foreach (var code in new[] { "casting-operation-not-applied", SuccessorCode })
+        foreach (var state in new[] { "outer-failure", "prepared", "unknown-status", "wrong-digest", "wrong-operation", "wrong-result-digest", "wrong-result-operation", "wrong-failure-operation", "unknown-failure" })
         {
             using var f = new Fixture();
             var frame = await f.LoadAsync();
             var pending = f.Prepare(await f.ReviewAsync(frame));
-            var lookup = TerminalFailure(pending, "casting-operation-not-applied").Payload!;
+            var lookup = TerminalFailure(pending, code).Payload!;
             f.Client.Inspection = _ => Task.FromResult(state switch
             {
-                "outer-failure" => SessionApiResult<SessionPlayOperationLookup>.Failed(SessionPlayFailures.Unavailable("casting-operation-not-applied")),
+                "outer-failure" => SessionApiResult<SessionPlayOperationLookup>.Failed(SessionPlayFailures.Unavailable(code)),
                 "prepared" => SessionApiResult<SessionPlayOperationLookup>.Implemented(lookup with { Status = SessionPlayLookupStatus.PreparedOnly, Result = null }),
                 "unknown-status" => SessionApiResult<SessionPlayOperationLookup>.Implemented(lookup with { Status = (SessionPlayLookupStatus)999 }),
                 "wrong-digest" => SessionApiResult<SessionPlayOperationLookup>.Implemented(lookup with { PayloadDigest = "another-digest" }),
                 "wrong-operation" => SessionApiResult<SessionPlayOperationLookup>.Implemented(lookup with { OperationId = Guid.NewGuid().ToString("N") }),
+                "wrong-result-digest" => SessionApiResult<SessionPlayOperationLookup>.Implemented(lookup with { Result = lookup.Result! with { PayloadDigest = "another-digest" } }),
+                "wrong-result-operation" => SessionApiResult<SessionPlayOperationLookup>.Implemented(lookup with { Result = lookup.Result! with { OperationId = Guid.NewGuid().ToString("N") } }),
+                "wrong-failure-operation" => SessionApiResult<SessionPlayOperationLookup>.Implemented(lookup with { Result = lookup.Result! with { Failure = lookup.Result.Failure! with { OperationId = Guid.NewGuid().ToString("N") } } }),
                 _ => SessionApiResult<SessionPlayOperationLookup>.Failed(SessionPlayFailures.Unavailable("unknown-result"))
             });
             await f.Presenter.RecoverAsync(default);
@@ -406,6 +505,7 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
             Assert.IsFalse(f.Presenter.Screen.MayResumeOriginal, state);
             Assert.IsFalse(f.Presenter.Screen.Message.Contains("No damage or drain was applied", StringComparison.Ordinal), state);
             Assert.IsFalse(f.Presenter.Screen.Message.Contains("condition tracks were not changed", StringComparison.Ordinal), state);
+            Assert.IsFalse(f.Presenter.Screen.Message.Contains("It made no changes", StringComparison.Ordinal), state);
             Assert.AreEqual(0, f.Client.ApplyCalls);
             Assert.AreEqual(0, System.IO.Directory.GetFiles(f.Directory, "*.result.json", SearchOption.AllDirectories).Length);
         }
@@ -434,20 +534,58 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
     }
 
     [TestMethod]
+    public async Task Successor_code_requires_an_attributed_rejected_receipt_and_matching_digest_in_both_paths()
+    {
+        foreach (bool ordinary in new[] { false, true })
+        foreach (var state in new[] { "unattributed", "wrong-kind", "snapshot", "wrong-digest", "wrong-failure-operation", "wrong-result-operation", "outer-failure", "unrelated-code" })
+        {
+            using var f = new Fixture();
+            var frame = await f.LoadAsync();
+            var pending = ordinary ? f.PrepareNote() : f.Prepare(await f.ReviewAsync(frame));
+            var lookup = TerminalFailure(pending, SuccessorCode).Payload!;
+            var result = lookup.Result!;
+            result = state switch
+            {
+                "unattributed" => result with { Failure = result.Failure! with { OperationId = null } },
+                "wrong-kind" => result with { Failure = result.Failure! with { Kind = "validation" } },
+                "snapshot" => result with { Snapshot = frame.Snapshot },
+                "wrong-digest" => result with { PayloadDigest = "another-digest" },
+                "wrong-failure-operation" => result with { Failure = result.Failure! with { OperationId = Guid.NewGuid().ToString("N") } },
+                "wrong-result-operation" => result with { OperationId = Guid.NewGuid().ToString("N") },
+                "unrelated-code" => result with { Failure = result.Failure! with { Code = "future-result" } },
+                _ => result
+            };
+            f.Client.Inspection = _ => Task.FromResult(state == "outer-failure"
+                ? SessionApiResult<SessionPlayOperationLookup>.Failed(result.Failure!)
+                : SessionApiResult<SessionPlayOperationLookup>.Implemented(lookup with { Result = result }));
+            f.Client.RecoveryResult = state == "outer-failure"
+                ? SessionApiResult<SessionPlayOperationResult>.Failed(result.Failure!)
+                : SessionApiResult<SessionPlayOperationResult>.Implemented(result);
+            await f.Presenter.RecoverAsync(default);
+            Assert.IsFalse(f.Presenter.Screen.Message.Contains("It made no changes", StringComparison.Ordinal), state);
+            Assert.IsFalse(f.Presenter.Screen.MayResumeOriginal, state);
+            Assert.AreEqual(0, f.Client.ApplyCalls);
+        }
+    }
+
+    [TestMethod]
     public async Task Late_no_effect_receipt_never_becomes_feedback_for_another_owner()
     {
+        foreach (var code in new[] { "casting-operation-not-applied", SuccessorCode })
+        foreach (bool ordinary in new[] { false, true })
         foreach (var change in ViewChanges())
         {
             using var f = new Fixture();
             var original = f.Context;
             var frame = await f.LoadAsync();
-            var pending = f.Prepare(await f.ReviewAsync(frame));
+            var pending = ordinary ? f.PrepareNote() : f.Prepare(await f.ReviewAsync(frame));
             var release = new TaskCompletionSource<SessionApiResult<SessionPlayOperationLookup>>(TaskCreationOptions.RunContinuationsAsynchronously);
             f.Client.Inspection = _ => release.Task;
+            f.Client.Recovery = async _ => SessionApiResult<SessionPlayOperationResult>.Implemented((await release.Task).Payload!.Result!);
             var recovery = f.Presenter.RecoverAsync(default);
-            await f.Client.InspectionStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await (ordinary ? f.Client.RecoveryStarted : f.Client.InspectionStarted).Task.WaitAsync(TimeSpan.FromSeconds(5));
             f.Context = change(f.Context);
-            release.SetResult(TerminalFailure(pending, "casting-operation-not-applied"));
+            release.SetResult(TerminalFailure(pending, code));
             await recovery.WaitAsync(TimeSpan.FromSeconds(5));
             AssertEmpty(f.Presenter.Screen);
             Assert.IsNull(f.Journal.ReadPending(original.Owner.Owner.NormalizedValue, original.CharacterId));
@@ -463,13 +601,23 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
         const string condition = "The original condition change was not applied. Your condition tracks were not changed. Choose Reload current local play to continue.";
         yield return (SessionPlayConditionCommand5412.EventType, "condition-operation-not-applied", condition);
         yield return (SessionPlayAiDamageCommand.EventType, "condition-operation-not-applied", condition);
+        yield return (SessionPlayEventTypes.IndirectSpellCast, SuccessorCode, IndirectNotApplied);
+        yield return (SessionPlayEventTypes.SpellCast, SuccessorCode, LocalNotApplied);
+        yield return (SessionPlayEventTypes.SustainingEnd, SuccessorCode, LocalNotApplied);
+        yield return (SessionPlayEventTypes.ElementalFollowup, SuccessorCode, LocalNotApplied);
+        yield return (SessionPlayEventTypes.WeaponReload, SuccessorCode, LocalNotApplied);
     }
 
     private static SessionApiResult<SessionPlayOperationLookup> TerminalFailure(Sr5LocalPlayPending pending, string code, bool attributed = true)
     {
         var failure = SessionPlayFailures.Unavailable(code) with { OperationId = attributed ? pending.OperationId : null };
-        var result = new SessionPlayOperationResult(pending.OperationId, pending.PayloadDigest!, null, null, failure, DateTimeOffset.UnixEpoch);
-        return SessionApiResult<SessionPlayOperationLookup>.Implemented(new(SessionPlayLookupStatus.Completed, pending.OperationId, pending.PayloadDigest!, result));
+        var request = pending.Request();
+        var normalized = request.Events.Select(e => e with { Payload = e.Payload.OrderBy(p => p.Key, StringComparer.Ordinal)
+            .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal) }).ToArray();
+        var digest = pending.PayloadDigest ?? Chummer.Application.Session.SessionPlayEncoding.OperationDigest(
+            "apply", request.OverlayId, request.BaseCharacterVersion, normalized, null);
+        var result = new SessionPlayOperationResult(pending.OperationId, digest, null, null, failure, DateTimeOffset.UnixEpoch);
+        return SessionApiResult<SessionPlayOperationLookup>.Implemented(new(SessionPlayLookupStatus.Completed, pending.OperationId, digest, result));
     }
 
     private sealed class Fixture : IDisposable
@@ -479,7 +627,7 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
             "fictional-runner-a", 1, "fixture-runtime", 1, 1, true);
         public Client Client { get; } = new();
         public Sr5LocalPlayJournal Journal { get; }
-        public Sr5LocalPlayPresenter Presenter { get; }
+        public Sr5LocalPlayPresenter Presenter { get; private set; }
         private readonly SemaphoreSlim mutations = new(1, 1);
         public Fixture()
         {
@@ -487,9 +635,18 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
             Journal = new(Directory);
             Presenter = new(Client, Journal, () => Context, mutations, () => Task.CompletedTask, _ => true);
         }
-        public async Task<Sr5LocalPlayFrame> LoadAsync()
+        public void Reopen() => Presenter = new(Client, Journal, () => Context, mutations, () => Task.CompletedTask, _ => true);
+        public async Task<Sr5LocalPlayFrame> LoadAsync(string? indirectKind = null)
         {
             Client.Projection = Dashboard(Context);
+            if (indirectKind is not null)
+            {
+                var overlay = Client.Projection.Overlay;
+                var casting = overlay.Play!.Casting!;
+                var option = casting.Choices.Single();
+                Client.Projection = Client.Projection with { Overlay = overlay with { Play = overlay.Play with
+                { Casting = casting with { Choices = [option with { Choice = option.Choice with { IndirectKind = indirectKind } }] } } } };
+            }
             await Presenter.LoadAsync(default);
             Assert.IsNotNull(Presenter.Screen.Frame);
             return Presenter.Screen.Frame;
@@ -504,14 +661,19 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
         }
         public Sr5LocalPlayPending Prepare(SessionPlayCastingReview review)
             => Journal.Prepare(Context.Owner.Owner.NormalizedValue, Context.CharacterId, review.Request, review.PayloadDigest);
-        public Sr5LocalPlayPending PrepareNote()
+        public Sr5LocalPlayPending PrepareNote(string eventType = SessionEventTypes.NoteAppend)
         {
             var snapshot = Dashboard(Context).Overlay;
+            var payload = new Dictionary<string, Chummer.Contracts.Rulesets.RulesetCapabilityValue>();
+            if (eventType == SessionEventTypes.TrackerIncrement)
+            {
+                payload["trackerId"] = Sr5LocalPlayActions.Text("physical");
+                payload["amount"] = Sr5LocalPlayActions.Integer(1);
+            }
+            else payload["text"] = Sr5LocalPlayActions.Text("Fictional private note");
             var request = new SessionPatchRequest(snapshot.OverlayId, snapshot.BaseCharacterVersion,
                 [new("fictional-original-event", snapshot.OverlayId, snapshot.BaseCharacterVersion, "fixture-device",
-                    Context.Owner.Owner.NormalizedValue, 1, SessionEventTypes.NoteAppend,
-                    new Dictionary<string, Chummer.Contracts.Rulesets.RulesetCapabilityValue>
-                    { ["text"] = Sr5LocalPlayActions.Text("Fictional private note") }, DateTimeOffset.UnixEpoch)])
+                    Context.Owner.Owner.NormalizedValue, 1, eventType, payload, DateTimeOffset.UnixEpoch)])
                 { OperationId = "1234567890abcdef1234567890abcdef" };
             return Journal.Prepare(Context.Owner.Owner.NormalizedValue, Context.CharacterId, request);
         }
@@ -538,12 +700,14 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
         public OwnerContextStamp InspectedOwner { get; private set; }
         public TaskCompletionSource PreviewStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource InspectionStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource RecoveryStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Func<SessionPatchRequest, Task<SessionApiResult<SessionPlayCastingReview>>> Preview { get; set; }
             = r => Task.FromResult(SessionApiResult<SessionPlayCastingReview>.Implemented(Review(r)));
         public Func<SessionPatchRequest, Task<SessionApiResult<SessionPlayOperationLookup>>> Inspection { get; set; }
             = _ => Task.FromResult(SessionApiResult<SessionPlayOperationLookup>.Failed(SessionPlayFailures.Unavailable("fixture-unavailable")));
         public SessionApiResult<SessionPlayOperationResult> RecoveryResult { get; set; }
             = SessionApiResult<SessionPlayOperationResult>.Failed(SessionPlayFailures.Unavailable("operation-not-prepared"));
+        public Func<string, Task<SessionApiResult<SessionPlayOperationResult>>>? Recovery { get; set; }
         public Task<SessionApiResult<SessionDashboardProjection>> GetLocalCharacterProjectionAsync(OwnerContextStamp owner, string id, CancellationToken ct)
             => Task.FromResult(ProjectionFailure is { } failure
                 ? SessionApiResult<SessionDashboardProjection>.Failed(failure)
@@ -553,7 +717,7 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
         public Task<SessionApiResult<SessionPlayOperationLookup>> InspectCharacterOperationAsync(OwnerContextStamp owner, string id, SessionPatchRequest request, CancellationToken ct)
         { InspectionCalls++; InspectedOwner = owner; InspectedRequest = request; InspectionStarted.TrySetResult(); return Inspection(request); }
         public Task<SessionApiResult<SessionPlayOperationResult>> RecoverCharacterOperationAsync(OwnerContextStamp owner, string id, string operationId, CancellationToken ct)
-        { RecoveryCalls++; return Task.FromResult(RecoveryResult); }
+        { RecoveryCalls++; RecoveryStarted.TrySetResult(); return Recovery?.Invoke(operationId) ?? Task.FromResult(RecoveryResult); }
         public Task<SessionApiResult<SessionOverlaySnapshot>> ApplyLocalCharacterPatchesAsync(OwnerContextStamp owner, string id, SessionPatchRequest request, Func<bool> admission, CancellationToken ct)
         {
             ApplyCalls++;
