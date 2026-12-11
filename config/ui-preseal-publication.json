@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "dd4c2fc9c6b2a224e83f14aaa53dd9b9c1e3470d",
-  "baseTree": "7df21c9d722e63cdaf822794b7e1f14118a92c5e",
+  "baseCommit": "fe65a3f635b8565283c8789ca8699254a70eef7d",
+  "baseTree": "002537dc7c0715c5f5e376d8625b8394021b51a3",
   "canonicalSealedLocks": [
     {
       "blob": "8a6c20e2575b01caab60fdea5f1937e3e1d6a9f6",
@@ -25,15 +25,15 @@
   "markerPath": "config/ui-preseal-publication.json",
   "nextAuthorityOracle": {
     "canonicalLock": {
-      "blob": "853711fde1fbd0a7730b5bde485c6575ea47aee3",
-      "commit": "531ecd2dac25b4a43f8454b04e051b104475ca78",
+      "blob": "c11ec76522099c29082b5be0c60026d07f65359c",
+      "commit": "edb5adb8b93432f290963ffda6882c4931cfa673",
       "fixturePath": "config/ui-next-authority-oracle-v10.json",
       "path": "config/package-plane.lock.json",
-      "rawSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
-      "rawSizeBytes": 80210,
-      "semanticCanonicalSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
-      "semanticCanonicalSizeBytes": 80210,
-      "tree": "872a6eebd13c580d9dc4af0a29e5a5cae7e13fe3"
+      "rawSha256": "48889724f5121817764da15a9fe87d3666276bc1c8ea60d8dfba2c6dc1fdd85b",
+      "rawSizeBytes": 82372,
+      "semanticCanonicalSha256": "48889724f5121817764da15a9fe87d3666276bc1c8ea60d8dfba2c6dc1fdd85b",
+      "semanticCanonicalSizeBytes": 82372,
+      "tree": "8b77e97ce0796dea2bc2cff980905388bcb48ac8"
     },
     "producerLock": {
       "absentAtCommit": true,
@@ -44,90 +44,230 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "bbb263dae5d7a69723e4a36658d6bc8a7b815ef5",
-      "path": "Chummer.Avalonia/DesktopRuleEnvironmentStudioWindow.cs",
-      "sha256": "52f400f42aa0f2fc91259e35c2435665ca149e861351584b48defb5c263dc95d",
-      "sizeBytes": 22986,
-      "status": "M"
-    },
-    {
-      "blob": "88d80dd24b57d061be447c42518bacd944f10690",
-      "path": "Chummer.Avalonia/MainWindow.EventHandlers.cs",
-      "sha256": "46e24b1487791003680a055e510e1832bff69ea55fae32112180e0938aaf833f",
-      "sizeBytes": 16147,
-      "status": "M"
-    },
-    {
-      "blob": "caa11749d55a4e74381d0ba702ef5bc0b3dd7318",
-      "path": "Chummer.Avalonia/MainWindow.SelectionHandlers.cs",
-      "sha256": "1e4f1728ccc3556b98830f06317cccee579c3cb357d5e31444f6a57c7e9f1d57",
-      "sizeBytes": 13392,
-      "status": "M"
-    },
-    {
-      "blob": "f91aefc041814f3ff0cd25baf24fcdb83dd40514",
-      "path": "Chummer.Tests/Chummer.Tests.csproj",
-      "sha256": "7b09c7cfbd93d40b1801e11af5d11d423dba7d0008409c944f26f5f8f67e5fc2",
-      "sizeBytes": 39386,
-      "status": "M"
-    },
-    {
-      "blob": "cc3ef058652444569ca75cdc7d4a7c5c22f02469",
-      "path": "Chummer.Tests/Compliance/Next90M114RuleEnvironmentStudioGuardTests.cs",
-      "sha256": "a417162a67a27776b88a02f473df61dcce7cb28f535282ba472ab3a0d1b7a72c",
-      "sizeBytes": 13535,
-      "status": "M"
-    },
-    {
-      "blob": "e7d719b818c6e5c9e439c219ff598dc81d990d76",
-      "path": "Chummer.Tests/Compliance/Win012Gen25RulesSetupSelectedRunnerTests.cs",
-      "sha256": "696d3402924d0803b0415f3fb65681cdce03c19b62d6a996032fef8819f30327",
-      "sizeBytes": 15307,
+      "blob": "8a70b280fb25f53d4a1af4194916638311acc23a",
+      "path": "Chummer.Desktop.Runtime/InProcessChummerClient.WizardMutation.cs",
+      "sha256": "9f80246ff135de868fedda7fd35fdf4e457beeb1d65f0d6f63dca98dcf5df256",
+      "sizeBytes": 3254,
       "status": "A"
     },
     {
-      "blob": "94f9575c8b1947e4642a61bb2b10de8ea40c4eed",
-      "path": "Chummer.Tests/InProcessChummerClientRulesetPluginTests.cs",
-      "sha256": "cd00e605080ce66edda1ab6c14530507ec31c9609de12811521ecac26e804a73",
-      "sizeBytes": 101221,
+      "blob": "a9226213a10c44218d341e773171bdc895c67858",
+      "path": "Chummer.Presentation/IOwnerBoundWorkspacePersistenceClient.cs",
+      "sha256": "c43d6453fbbb20b75d21a0bb96597d8e8866401f2d3751c561468853f964cae4",
+      "sizeBytes": 3638,
       "status": "M"
     },
     {
-      "blob": "853711fde1fbd0a7730b5bde485c6575ea47aee3",
+      "blob": "504ab958239135bf3e2cfb884044aa39c6062a17",
+      "path": "Chummer.Presentation/IWorkspaceWizardMutationClient.cs",
+      "sha256": "b3988165c77be3ae6cd450891f37e1fe5fb81c0c37e318a4506a3824107cef6b",
+      "sizeBytes": 818,
+      "status": "A"
+    },
+    {
+      "blob": "e4c7801851ef8692526e709dec7d5e3672f99900",
+      "path": "Chummer.Presentation/Overview/CharacterOverviewPresenter.ConditionMonitor.cs",
+      "sha256": "b96c7bc0f9bb76cd6d2f622af1db74a3df2d2b1140189850ef45faf45529708e",
+      "sizeBytes": 7163,
+      "status": "A"
+    },
+    {
+      "blob": "ed6f35a0e1c7f3a5ad33f97e2f8a0172c88288f8",
+      "path": "Chummer.Presentation/Overview/CharacterOverviewPresenter.SaveObservation.cs",
+      "sha256": "15e29ae41949ff7d1c22e6e1d185ddf05b0a46d52a0e796fd75a475205960b46",
+      "sizeBytes": 2395,
+      "status": "A"
+    },
+    {
+      "blob": "606ab4fa15a11b3f515d19ef1b63cde5298ad403",
+      "path": "Chummer.Presentation/Overview/CharacterOverviewPresenter.WizardMutation.cs",
+      "sha256": "6ec0829e0620454404d8dffd4adac7cef8cf64202228aa483312cec654d15994",
+      "sizeBytes": 11075,
+      "status": "A"
+    },
+    {
+      "blob": "601d7ef08f1c4ce16792aa08ff07419e771afe7f",
+      "path": "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceMutations.cs",
+      "sha256": "3c9200e18b688c4f7e83427030ec9239fa883659a89e5c68c5458d457f0aca57",
+      "sizeBytes": 222754,
+      "status": "M"
+    },
+    {
+      "blob": "2653c608428c325cbd7c7ea0b7a4c8e68e3e9f0b",
+      "path": "Chummer.Presentation/Overview/ConditionMonitorEditorState.cs",
+      "sha256": "31a0f903e393a6c2e3af97836bf44fd49a31280be84d7e9c18abb1c6c3d68487",
+      "sizeBytes": 5527,
+      "status": "M"
+    },
+    {
+      "blob": "60f00afeab39ab443625a52a34e2b883b4c39757",
+      "path": "Chummer.Presentation/Overview/Sr5LocalPlayJournal.cs",
+      "sha256": "aa4b12c80019112c27bbdfc19eb664ca79cc8a8a91d20805cd779a31cdaf78a6",
+      "sizeBytes": 18067,
+      "status": "M"
+    },
+    {
+      "blob": "c11c5fdb2f9562b5e9ee754c2d951fe30a467029",
+      "path": "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Ammunition5706.cs",
+      "sha256": "64e32c90eed77fc99e12941012d7b5d1a5b5d2b24972dcb57079b27734713d74",
+      "sizeBytes": 7706,
+      "status": "M"
+    },
+    {
+      "blob": "ade5c86a56ec3b5848098309f9a84508a69af737",
+      "path": "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Casting.cs",
+      "sha256": "d321e84a35be803c08b75d3aa234571c2119c3275662f17eacfa3093fdddf668",
+      "sizeBytes": 11059,
+      "status": "M"
+    },
+    {
+      "blob": "754e231883b24c4601393df62fad3a5c61c640ae",
+      "path": "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.ElementalFollowups.cs",
+      "sha256": "2789db3dcde4569e4920ba4fb9392ff18f56e758a4abfd2dd82caa4cc45c949b",
+      "sizeBytes": 3459,
+      "status": "M"
+    },
+    {
+      "blob": "234970c48e27379279763759296f19cc820dd5b1",
+      "path": "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.SustainingEffects.cs",
+      "sha256": "87fb652676807e93d96ad27d3bb4b65d0adb89d5076fd7fbbd8b761de9e0473c",
+      "sizeBytes": 12434,
+      "status": "M"
+    },
+    {
+      "blob": "48cc94269c3007490a97e58723e1f45497529c1b",
+      "path": "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Threading.cs",
+      "sha256": "39e0ee8328ac5a4b97c43598e4fe0d7098274ede4b9343c0a185bdb335c48f24",
+      "sizeBytes": 7824,
+      "status": "M"
+    },
+    {
+      "blob": "6124539e5ccb98ff80e5a8a9d2987bf15a593275",
+      "path": "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.cs",
+      "sha256": "7a9381d776010349f3abda12c08b7478559cb298f43e1ddf03759e06127d46ec",
+      "sizeBytes": 34079,
+      "status": "M"
+    },
+    {
+      "blob": "678fdccdc932f83b383d3383b75f4bc210681951",
+      "path": "Chummer.Presentation/Overview/WorkspaceXmlMutationCatalog.cs",
+      "sha256": "f7c9c6ebbd65a9072bad82f571a2b4f417dfb7865d0df379a1cd3e82167745b9",
+      "sizeBytes": 311818,
+      "status": "M"
+    },
+    {
+      "blob": "476753fe049366dbaf042d7ec75e3826f2db9903",
+      "path": "Chummer.Product.UnitTests/Chummer.Product.UnitTests.csproj",
+      "sha256": "d48089d272bc6f66134a6e313c46f6f200d42af9ad5edc856e631bf0c78e58b4",
+      "sizeBytes": 10273,
+      "status": "M"
+    },
+    {
+      "blob": "4d187046c55ceba076ea33d6c20dbe79666115ac",
+      "path": "Chummer.Tests/Chummer.Tests.csproj",
+      "sha256": "eaee9dea6096371b43ccb0a1b5f4a02d5dc21d0e6ea23a6483bf91bd77f63341",
+      "sizeBytes": 39539,
+      "status": "M"
+    },
+    {
+      "blob": "caa714e162d025e0fc060ac408d3e3169475bbe3",
+      "path": "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs",
+      "sha256": "0159eebcc5753cb4d8ab0866f1449fc92cc1f6a4a1e3c9a8e63f7c3ae2c1aa56",
+      "sizeBytes": 20590,
+      "status": "M"
+    },
+    {
+      "blob": "03efe1e9e2cbe7b9bb606a7041977fbedbe2bfe8",
+      "path": "Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs",
+      "sha256": "3f488c5d55d0e3fdaa200308fa221e96590f2c57da45634d86500ea5976b2be6",
+      "sizeBytes": 4701,
+      "status": "A"
+    },
+    {
+      "blob": "c2e85a2104255f9e1ef52f51dd093e17a15ffc1f",
+      "path": "Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs",
+      "sha256": "ee640b45d9c0bb31cdc7502477a59d3226f8e4af814f60b27666e13af6eda853",
+      "sizeBytes": 34722,
+      "status": "A"
+    },
+    {
+      "blob": "c11ec76522099c29082b5be0c60026d07f65359c",
       "path": "config/ui-next-authority-oracle-v10.json",
-      "sha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
-      "sizeBytes": 80210,
+      "sha256": "48889724f5121817764da15a9fe87d3666276bc1c8ea60d8dfba2c6dc1fdd85b",
+      "sizeBytes": 82372,
       "status": "M"
     },
     {
-      "blob": "463c64a324e53ed1e21b7e585c01286f66cc79d2",
-      "path": "scripts/ai/milestones/next90-m114-ui-rule-studio-check.sh",
-      "sha256": "f653d31e9cad820e6a2525f4a3f47ba42fad7049fb635be081bdd5226ad29fc8",
-      "sizeBytes": 14937,
-      "status": "M"
-    },
-    {
-      "blob": "7e3faa2c478fe381b514860ab3225bf5a18b66c8",
+      "blob": "72a447cf4d543185c7a53c2cdd6401fe158e4e28",
       "path": "scripts/ai/verify_fresh_checkout_package_plane.py",
-      "sha256": "1de02b8c66959ea43a5ecf5f0ccbfa14b70074ea23563c6963256f00f5c22ee0",
-      "sizeBytes": 309204,
+      "sha256": "5549a750edfc41662e182c482e42c0eb3cfc91898a489945f22fa5c17ed2094c",
+      "sizeBytes": 311017,
       "status": "M"
     },
     {
-      "blob": "95243aee2a7bc42005b9eb96959da632e29318a5",
+      "blob": "74f9f35cf3c7c39499f04526e0968348938cd8a9",
       "path": "scripts/ai/verify_split_preseal_publication.py",
-      "sha256": "40a736c8231f1f45a5b967f47cf20aef7ba461022b8682ebf98fa545d96606d7",
-      "sizeBytes": 91801,
+      "sha256": "f6216ab3ae734700c842c6f7148a661e74af32a00bb9228d9452877fa8e3a140",
+      "sizeBytes": 93358,
       "status": "M"
     },
     {
-      "blob": "99129a259643ad45d8af36ed8bd3afb825a33878",
+      "blob": "d87b51e810d5686e6205920be19c0b2e2b444d6d",
+      "path": "tests/Chummer.CommonWizard.ObservationTests/Chummer.CommonWizard.ObservationTests.csproj",
+      "sha256": "22e7078f373fef61afc25f1cb592681f48edb5ba2cc44601d6e7b59f45a2570b",
+      "sizeBytes": 494,
+      "status": "A"
+    },
+    {
+      "blob": "b791801a99693c919259f1eaf3661c3aedba863c",
+      "path": "tests/Chummer.CommonWizard.ObservationTests/Program.cs",
+      "sha256": "e56e428f29e637f74b2ebfdc935c9462582199144c403539f9596d67374393f6",
+      "sizeBytes": 19561,
+      "status": "A"
+    },
+    {
+      "blob": "d85c9b78bd3ca946d10b98658c9ac18ecf38eaa7",
+      "path": "tests/Chummer.CommonWizard.ObservationTests/README.md",
+      "sha256": "679719055923ec2164f3a465dc4082ea1cea36b0b84fa845be12cd3e55c8eec7",
+      "sizeBytes": 979,
+      "status": "A"
+    },
+    {
+      "blob": "d87b51e810d5686e6205920be19c0b2e2b444d6d",
+      "path": "tests/Chummer.ConditionWizard.ObservationTests/Chummer.ConditionWizard.ObservationTests.csproj",
+      "sha256": "22e7078f373fef61afc25f1cb592681f48edb5ba2cc44601d6e7b59f45a2570b",
+      "sizeBytes": 494,
+      "status": "A"
+    },
+    {
+      "blob": "ca1b1ffba91be7a0d25d4ce5c3c3b7c86b9a81c0",
+      "path": "tests/Chummer.ConditionWizard.ObservationTests/Program.cs",
+      "sha256": "40bd4883d9bbdad2419f0aa471e6ca6e7ac88cbfe4a0fded00cd9812ec25a7de",
+      "sizeBytes": 19467,
+      "status": "A"
+    },
+    {
+      "blob": "c96aefd55858e676c0c75d1baac58dbecc443daf",
+      "path": "tests/Chummer.ConditionWizard.ObservationTests/README.md",
+      "sha256": "fcb12b3dc598be894085e54b16ed395562136c07b80aea2ea7bc8e29f586110f",
+      "sizeBytes": 401,
+      "status": "A"
+    },
+    {
+      "blob": "01e0a0773a6693bd9b31720fbd9281af287ac6f2",
       "path": "tests/test_fresh_package_plane_controls.py",
-      "sha256": "ec07d4f522208b5693897ecab62042578734debaef4afb803c4ef1405dc4c186",
-      "sizeBytes": 217174,
+      "sha256": "b8e8762e4125976e5f220652efad420ae0e59ff5c8c2ef6c2de98942013be439",
+      "sizeBytes": 221978,
+      "status": "M"
+    },
+    {
+      "blob": "8ed8d43b7274766dcd00f4dbd37e5d3fb3cf069c",
+      "path": "tests/test_split_preseal_publication.py",
+      "sha256": "ac7c2e0f79d9823f7bf3da93cc37cb931d9a4b734f1f872dfc3b4036d0fbd2a7",
+      "sizeBytes": 80582,
       "status": "M"
     }
   ],
-  "recipeTree": "e4798e6b4cc74624d2cf6432c8e6c53154c47254",
+  "recipeTree": "6149e2b2754d3a5bcb69b00f654bfa65898478ea",
   "releaseClaim": false
 }
