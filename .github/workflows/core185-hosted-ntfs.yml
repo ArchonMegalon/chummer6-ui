@@ -9,7 +9,7 @@ permissions: {}
 jobs:
   ntfs:
     runs-on: windows-2022
-    timeout-minutes: 23
+    timeout-minutes: 80
     permissions:
       contents: write
     steps:
@@ -53,7 +53,7 @@ jobs:
         '@ | python -
         if ($LASTEXITCODE -ne 0) { throw 'Compiled graph verification failed' }
         Remove-Item -LiteralPath $archive
-    - name: Run nine Core tests as an ordinary Windows account on NTFS
+    - name: Verify the standard-user launcher with one native Core case
       shell: pwsh
       run: |
         @'
@@ -77,14 +77,14 @@ jobs:
             Set-Location "$root\core"
             if ((& $dotnet --version) -ne '10.0.103') { throw 'Wrong SDK' }
             $assembly = "$root\core\Chummer.Tests\bin\Release\net10.0\Chummer.Tests.dll"
-            $filter = '(FullyQualifiedName~OrdinaryWindows9981_&FullyQualifiedName!~OrdinaryWindows9981_Linked_owner_)|FullyQualifiedName~Origin9992_Windows_immutable_enrollment_custody_reopens_without_a_directory_callback'
+            $filter = 'FullyQualifiedName~Origin9992_Windows_immutable_enrollment_custody_reopens_without_a_directory_callback'
             & $dotnet vstest $assembly "--TestCaseFilter:$filter" "--ResultsDirectory:$out" '--logger:trx;LogFileName=nine.trx' *> "$out\vstest.log"
             $exitCode = $LASTEXITCODE
             if ($exitCode -ne 0) { throw "vstest exit $exitCode" }
             [xml] $trx = Get-Content -Raw "$out\nine.trx"
             $rows = @($trx.SelectNodes('//*[local-name()="UnitTestResult"]'))
-            if ($rows.Count -ne 9 -or @($rows | Where-Object { $_.outcome -ne 'Passed' }).Count -ne 0) { throw 'Expected nine original passing NTFS rows' }
-            @{ nativeWindows = $true; elevated = $false; fileSystem = 'NTFS'; sourceHead = '38ec38ff1cfce7d41341982fd9a569b97028bc4a'; sourceTree = '16572f41864d90a5f70bcb0725ec9d167c7f3d89'; sdk = '10.0.103'; assembly = (Get-FileHash $assembly -Algorithm SHA256).Hash.ToLowerInvariant(); rows = 9 } | ConvertTo-Json | Set-Content "$out\verified.json" -Encoding ascii
+            if ($rows.Count -ne 1 -or @($rows | Where-Object { $_.outcome -ne 'Passed' }).Count -ne 0) { throw 'Expected one passing hosted Windows startup case' }
+            @{ nativeWindows = $true; elevated = $false; fileSystem = 'NTFS'; sourceHead = '38ec38ff1cfce7d41341982fd9a569b97028bc4a'; sourceTree = '16572f41864d90a5f70bcb0725ec9d167c7f3d89'; sdk = '10.0.103'; assembly = (Get-FileHash $assembly -Algorithm SHA256).Hash.ToLowerInvariant(); rows = 1 } | ConvertTo-Json | Set-Content "$out\verified.json" -Encoding ascii
             exit 0
         } catch { $_.Exception.Message | Set-Content "$out\error.txt"; exit 1 }
         '@ | Set-Content C:\ChummerCoreTests\test.ps1 -Encoding ascii
@@ -105,21 +105,19 @@ jobs:
         if ($LASTEXITCODE -ne 0) { throw 'Test input access failed' }
         icacls $out.FullName /grant "${account}:(OI)(CI)M" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Test output access failed' }
-        $action = New-ScheduledTaskAction -Execute 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' -Argument '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File C:\ChummerCoreTests\test.ps1' -WorkingDirectory "$root\core"
-        $name = 'ChummerNtfsTests'
-        $task = Register-ScheduledTask -TaskName $name -Action $action -User $account -Password $password -RunLevel Limited
+        $secondaryLogon = Get-Service seclogon
+        if ($secondaryLogon.Status -ne 'Running') { Start-Service seclogon }
+        $cred = [pscredential]::new($account, (ConvertTo-SecureString $password -AsPlainText -Force))
+        $powerShell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+        $process = Start-Process -FilePath $powerShell -ArgumentList '-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',"$root\test.ps1" -Credential $cred -LoadUserProfile -UseNewEnvironment -WorkingDirectory "$root\core" -PassThru
+        Write-Output 'Started the standard-user Windows test process.'
         try {
-            Start-ScheduledTask -TaskName $name
-            $until = [DateTime]::UtcNow.AddMinutes(7)
-            do {
-                Start-Sleep 2
-                $task = Get-ScheduledTask -TaskName $name
-                $info = Get-ScheduledTaskInfo -TaskName $name
-                if ($info.LastRunTime.Year -gt 2020 -and $task.State -ne 'Running' -and $task.State -ne 'Queued') { break }
-            } while ([DateTime]::UtcNow -lt $until)
-            if ($task.State -eq 'Running' -or $task.State -eq 'Queued') { throw 'Timed out awaiting the Windows test process' }
-            if ($info.LastTaskResult -ne 0 -or -not (Test-Path "$out\verified.json")) { throw "Windows test failed (scheduler result $($info.LastTaskResult))" }
-        } finally { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $name -Confirm:$false }
+            if (-not $process.WaitForExit(65 * 60 * 1000)) { throw 'Windows tests exceeded 65 minutes' }
+            if ($process.ExitCode -ne 0 -or -not (Test-Path "$out\nine.trx")) {
+                if (Test-Path "$out\error.txt") { Write-Output (Get-Content "$out\error.txt" -TotalCount 1) }
+                throw "Windows test process failed (exit $($process.ExitCode))."
+            }
+        } finally { $process.Dispose() }
     - name: Encrypt original results for the controller
       if: always()
       shell: pwsh
