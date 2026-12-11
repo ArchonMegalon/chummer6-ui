@@ -103,7 +103,7 @@ public sealed partial class Sr5LocalPlayPresenter
                     _historicalCastingContext = context;
                 }
                 PublishScreen(context, new(null, null, outcome.Failure is null
-                    ? "Verified original local result recovered. Reload current play to continue." : Failure(outcome.Failure)));
+                    ? "Verified original local result recovered. Reload current play to continue." : VerifiedMechanicalFailure5262(pending, outcome)));
                 if (outcome.Failure is null && Current(context) && context.CleanSaved)
                 {
                     var eventType = pending.Request().Events.Single().EventType;
@@ -127,6 +127,25 @@ public sealed partial class Sr5LocalPlayPresenter
         }
         // Resend callers must also retain their original owner/selection/revision admission.
         return absent && Current(context);
+    }
+
+    // Called only after inspection and journal.Complete verify the original receipt.
+    // A code on an unverified response, prepared intent or different action is not proof of no effect.
+    private static string VerifiedMechanicalFailure5262(Sr5LocalPlayPending pending, SessionPlayOperationResult outcome)
+    {
+        var failure = outcome.Failure!;
+        if (outcome.Snapshot is null && failure.Kind == "unavailable" && failure.OperationId == pending.OperationId)
+        {
+            return (pending.Request().Events.Single().EventType, failure.Code) switch
+            {
+                (SessionPlayEventTypes.SpellCast, "casting-operation-not-applied") =>
+                    "The original direct cast was not applied. No damage or drain was applied. Choose Reload current local play to continue.",
+                (SessionPlayConditionCommand5412.EventType or SessionPlayAiDamageCommand.EventType, "condition-operation-not-applied") =>
+                    "The original condition change was not applied. Your condition tracks were not changed. Choose Reload current local play to continue.",
+                _ => Failure(failure)
+            };
+        }
+        return Failure(failure);
     }
 
     private async Task RefreshSavedPlayAsync(Sr5LocalPlayContext context, string savedMessage, string reloadMessage, CancellationToken ct)
