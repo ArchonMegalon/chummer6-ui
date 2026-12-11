@@ -39,16 +39,17 @@ public sealed partial class Sr5LocalPlayPresenter
             payload, DateTimeOffset.UtcNow, ParentEventId: parent?.EventId);
         var request = new SessionPatchRequest(frame.Snapshot.OverlayId, frame.Snapshot.BaseCharacterVersion, [envelope]) { OperationId = Guid.NewGuid().ToString("N") };
         var review = await client.PreviewCharacterSustainingAsync(frame.Context.Owner, frame.Context.CharacterId, request, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
         if (!IsCurrent(frame)) return;
-        _screen = review.Payload is { } reviewed && review.Failure is null && review.NotImplemented is null
+        PublishScreen(frame.Context, review.Payload is { } reviewed && review.Failure is null && review.NotImplemented is null
             ? new(frame, null, "Review Core's sustaining penalty and affected pools. No action has been saved or sent.") { SustainingReview = reviewed }
-            : new(frame, null, Failure(review.Failure));
+            : new(frame, null, Failure(review.Failure)));
     }, ct);
 
     public void CancelSustainingReview(Sr5LocalPlayFrame frame)
     {
         if (!IsBusy && IsCurrent(frame) && _screen.Pending is null)
-            _screen = new(frame, null, "Sustaining review cancelled. No action was saved or sent.");
+            PublishScreen(frame.Context, new(frame, null, "Sustaining review cancelled. No action was saved or sent."));
     }
 
     public Task ConfirmSustainingAsync(Sr5LocalPlayFrame frame, SessionPlaySustainingReview review,
@@ -61,7 +62,7 @@ public sealed partial class Sr5LocalPlayPresenter
         if (!IsCurrent(frame) || !current) return;
         ct.ThrowIfCancellationRequested();
         var pending = await Task.Run(() => journal.Prepare(frame.Context.Owner.Owner.NormalizedValue, frame.Context.CharacterId, review.Request, review.PayloadDigest), ct).ConfigureAwait(false);
-        if (SameView(frame.Context)) _screen = new(null, pending, "Original sustaining request saved. Applying this exact request…");
+        if (SameView(frame.Context)) PublishScreen(frame.Context, new(null, pending, "Original sustaining request saved. Applying this exact request…"));
         if (!Current(frame.Context) || ct.IsCancellationRequested) return;
         await DispatchOriginalAsync(frame.Context, pending).ConfigureAwait(false);
     }, ct);
@@ -101,8 +102,8 @@ public sealed partial class Sr5LocalPlayPresenter
                     _historicalElementalResult = outcome.Snapshot?.Play?.ElementalEffects?.History.SingleOrDefault(h => h.EventId == followup.EventId);
                     _historicalCastingContext = context;
                 }
-                _screen = new(null, null, outcome.Failure is null
-                    ? "Verified original local result recovered. Reload current play to continue." : Failure(outcome.Failure));
+                PublishScreen(context, new(null, null, outcome.Failure is null
+                    ? "Verified original local result recovered. Reload current play to continue." : Failure(outcome.Failure)));
                 if (outcome.Failure is null && Current(context) && context.CleanSaved)
                 {
                     var eventType = pending.Request().Events.Single().EventType;
@@ -118,11 +119,11 @@ public sealed partial class Sr5LocalPlayPresenter
         }
         else if (SameView(context))
         {
-            _screen = new(null, pending, absent
+            PublishScreen(context, new(null, pending, absent
                 ? "Core has no prepared operation for this ID. Only the exact saved request may be explicitly sent while its version is current."
                 : verified && result.Payload?.Status == SessionPlayLookupStatus.PreparedOnly
                     ? "The original request is prepared but its outcome is uncertain. Retain it for inspection; it cannot be replayed."
-                    : "Original mechanical custody could not be verified. Keep this request and inspect again.", absent);
+                    : "Original mechanical custody could not be verified. Keep this request and inspect again.", absent));
         }
         // Resend callers must also retain their original owner/selection/revision admission.
         return absent && Current(context);
@@ -131,14 +132,14 @@ public sealed partial class Sr5LocalPlayPresenter
     private async Task RefreshSavedPlayAsync(Sr5LocalPlayContext context, string savedMessage, string reloadMessage, CancellationToken ct)
     {
         // The receipt can refer to an older play snapshot. Only the current projection may supply new actions.
-        _screen = new(null, null, reloadMessage);
+        PublishScreen(context, new(null, null, reloadMessage));
         try
         {
             var pending = await Task.Run(() => journal.ReadPending(context.Owner.Owner.NormalizedValue, context.CharacterId), ct).ConfigureAwait(false);
             if (!Current(context)) return;
             var screen = await ReadCurrentProjectionAsync(context, pending, ct).ConfigureAwait(false);
             if (Current(context) && screen?.Frame is not null)
-                _screen = pending is null ? screen with { Message = savedMessage } : screen;
+                PublishScreen(context, pending is null ? screen with { Message = savedMessage } : screen);
         }
         catch (Exception error) when (Expected(error))
         {

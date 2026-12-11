@@ -53,6 +53,7 @@
     <Compile Include="../Chummer.Tests/Presentation/CareerWeaponFireParityTests.cs" Link="Presentation/CareerWeaponFireParityTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs" Link="Presentation/Sr5LocalPlayConsumerTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs" Link="Presentation/Sr5LocalPlayJournalCapacityTests.cs" />
+    <Compile Include="../Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs" Link="Presentation/Sr5LocalPlayPresenterIsolationTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/WorkspaceOverviewLoaderTests.cs" Link="Presentation/WorkspaceOverviewLoaderTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/WorkspaceXmlMutationCatalogTests.cs" Link="Presentation/WorkspaceXmlMutationCatalogTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/CharacterOverviewPresenterTests.cs" Link="Presentation/CharacterOverviewPresenterTests.cs" />
