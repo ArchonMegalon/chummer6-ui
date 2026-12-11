@@ -23,7 +23,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
     {
         get
         {
-            if (_historicalCastingContext is { } historical && !SameView(historical)) ClearHistoricalCastingResult();
+            DiscardUnrelatedScreen();
             if (_screen.AmmunitionUpgradeReview11209 is not null && _screen.Frame is { } reviewedFrame
                 && SameView(reviewedFrame.Context) && !Current(reviewedFrame.Context))
                 return new(null, _screen.Pending, "The runner, runtime or local history changed. Reload current play. History was not overwritten.");
@@ -33,6 +33,12 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
                 && (_screen.ProjectionFailure is null
                     || capture() is { CleanSaved: true } saved && saved.Revision == context.Revision)
                 ? _screen with { HistoricalThreadingResult = _historicalThreadingResult, HistoricalCastingResult = _historicalCastingResult, HistoricalElementalResult = _historicalElementalResult,
+                MayResumeOriginal = _screen.MayResumeOriginal && PendingIsCurrent(context, _screen.Pending),
+                InitiativeReview = _screen.InitiativeReview is not null && PendingIsCurrent(context, _screen.Pending) ? _screen.InitiativeReview : null,
+                SustainingReview = HasCurrentFrame() ? _screen.SustainingReview : null,
+                CastingReview = HasCurrentFrame() ? _screen.CastingReview : null,
+                ThreadingReview = HasCurrentFrame() ? _screen.ThreadingReview : null,
+                ElementalReview = HasCurrentFrame() ? _screen.ElementalReview : null,
                 CommittedActionSnapshot = Current(context) ? _screen.CommittedActionSnapshot : null,
                 AmmunitionUpgradeReview11209 = _screen.Frame is { } adoptionFrame && Current(adoptionFrame.Context) ? _screen.AmmunitionUpgradeReview11209 : null,
                     AmmunitionReview5706 = _screen.Frame is { } frame && Current(frame.Context) ? _screen.AmmunitionReview5706 : null }
@@ -42,6 +48,56 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
     public bool IsBusy { get; private set; }
     public bool IsCurrent(Sr5LocalPlayFrame frame) => ReferenceEquals(Screen.Frame, frame) && Current(frame.Context);
     private bool Current(Sr5LocalPlayContext context) => capture() == context;
+    private bool HasCurrentFrame() => _screen.Frame is { } frame && Current(frame.Context);
+
+    private static bool PendingBelongsTo(Sr5LocalPlayContext context, Sr5LocalPlayPending pending)
+        => pending.OwnerId == context.Owner.Owner.NormalizedValue && pending.CharacterId == context.CharacterId;
+
+    private bool PendingIsCurrent(Sr5LocalPlayContext context, Sr5LocalPlayPending? pending)
+    {
+        if (!Current(context) || !context.CleanSaved || pending is null || !PendingBelongsTo(context, pending)) return false;
+        var version = pending.Request().BaseCharacterVersion;
+        return version.VersionId == context.Revision.ToString(CultureInfo.InvariantCulture)
+            && version.RuntimeFingerprint == context.RuntimeFingerprint;
+    }
+
+    private static bool ReviewBelongsTo(Sr5LocalPlayFrame? frame, SessionPatchRequest request)
+        => frame is not null && request.OverlayId == frame.Snapshot.OverlayId
+            && request.BaseCharacterVersion == frame.Snapshot.BaseCharacterVersion
+            && request.Events.Count == 1 && request.Events.All(e => e.OverlayId == request.OverlayId
+                && e.BaseCharacterVersion == request.BaseCharacterVersion
+                && e.ActorId == frame.Context.Owner.Owner.NormalizedValue);
+
+    private static bool ContentBelongsTo(Sr5LocalPlayContext context, Sr5LocalPlayScreen screen)
+        => (screen.Pending is not { } pending || PendingBelongsTo(context, pending))
+            && (screen.SustainingReview is not { } sustaining || ReviewBelongsTo(screen.Frame, sustaining.Request))
+            && (screen.CastingReview is not { } casting || ReviewBelongsTo(screen.Frame, casting.Request))
+            && (screen.ThreadingReview is not { } threading || ReviewBelongsTo(screen.Frame, threading.Request))
+            && (screen.ElementalReview is not { } elemental || ReviewBelongsTo(screen.Frame, elemental.Request))
+            && (screen.AmmunitionReview5706 is not { } ammunition || ReviewBelongsTo(screen.Frame, ammunition.Request));
+
+    // This stamp describes the published content, not the latest command admission.
+    // An empty recovery or an old callback must never relabel retained private data.
+    private void PublishScreen(Sr5LocalPlayContext? context, Sr5LocalPlayScreen screen)
+    {
+        if (context is null || !SameView(context)
+            || screen.Frame is { } frame && !SameView(frame.Context)
+            || !ContentBelongsTo(context, screen)) return;
+        _screenContext = context;
+        _screen = screen;
+    }
+
+    private void DiscardUnrelatedScreen()
+    {
+        if (_historicalCastingContext is { } historical && !SameView(historical)) ClearHistoricalCastingResult();
+        if (_screenContext is { } context && SameView(context)
+            && (_screen.Frame is not { } frame || SameView(frame.Context))
+            && ContentBelongsTo(context, _screen)) return;
+        _screen = new(null, null, "The runner or owner changed. Reopen local play.");
+        _screenContext = null;
+        _ammunitionReviewedRequest5706 = null;
+        ClearHistoricalCastingResult();
+    }
     private bool SameView(Sr5LocalPlayContext original)
     {
         var now = capture();
@@ -66,7 +122,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
         return RunAsync(async () =>
         {
             var context = capture();
-            _screen = new(null, null, "Local play is unavailable for the current runner.");
+            PublishScreen(context, new(null, null, "Local play is unavailable for the current runner."));
             if (context is null || !client.SupportsDurableLocalPlay) return;
             void ReportStage(Sr5LocalPlayLoadStage value)
             {
@@ -76,7 +132,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             ReportStage(Sr5LocalPlayLoadStage.PendingRequests);
             var pending = await Task.Run(() => journal.ReadPending(context.Owner.Owner.NormalizedValue, context.CharacterId), ct).ConfigureAwait(false);
             if (!Current(context)) return;
-            _screen = new(null, pending, pending is null ? "Loading current local play…" : "A saved original request needs recovery. No action was sent.");
+            PublishScreen(context, new(null, pending, pending is null ? "Loading current local play…" : "A saved original request needs recovery. No action was sent."));
             ReportStage(Sr5LocalPlayLoadStage.RuntimeRefresh);
             await refreshRuntime().ConfigureAwait(false);
             if (!SameView(context) || capture() is not { } refreshed) return;
@@ -90,8 +146,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
                 // A returned frame has been admitted against that fresh runtime,
                 // never against the provisional choice shown while loading.
                 if (screen.Frame is { } frame && !Current(frame.Context)) return;
-                _screenContext = screen.Frame?.Context ?? context;
-                _screen = screen;
+                PublishScreen(screen.Frame?.Context ?? context, screen);
             }
         }, ct, () => stage);
     }
@@ -163,10 +218,10 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
                 context.CharacterId), ct).ConfigureAwait(false);
             if (!IsCurrent(frame)) return;
             if (pending is not null)
-                _screen = new(null, pending, "A saved original request needs recovery. No action was sent.");
+                PublishScreen(context, new(null, pending, "A saved original request needs recovery. No action was sent."));
             else review = frame;
         }, ct).ConfigureAwait(false);
-        return review;
+        return review is not null && !ct.IsCancellationRequested && IsCurrent(review) ? review : null;
     }
 
     public Task ApplyAsync(Sr5LocalPlayFrame frame, Sr5LocalPlayAction action, bool confirmed, CancellationToken ct)
@@ -192,12 +247,12 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
     {
         if (IsBusy || !IsCurrent(frame) || !frame.Context.CleanSaved || _screen.Pending is not null
             || _screen.AmmunitionReview5706 is not null || frame.AmmunitionUpgrade11207 is not { } offer) return;
-        _screen = _screen with { AmmunitionUpgradeReview11209 = offer };
+        PublishScreen(frame.Context, _screen with { AmmunitionUpgradeReview11209 = offer });
     }
 
     public void CancelAmmunitionUpgrade11209(Sr5LocalPlayFrame frame)
     {
-        if (!IsBusy && IsCurrent(frame)) _screen = _screen with { AmmunitionUpgradeReview11209 = null };
+        if (!IsBusy && IsCurrent(frame)) PublishScreen(frame.Context, _screen with { AmmunitionUpgradeReview11209 = null });
     }
 
     public Task ConfirmAmmunitionUpgrade11209Async(Sr5LocalPlayFrame frame,
@@ -209,7 +264,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
         {
             if (!ReferenceEquals(_screen.AmmunitionUpgradeReview11209, review))
                 throw new InvalidOperationException("Review the current ammunition adoption first.");
-            _screen = _screen with { AmmunitionUpgradeReview11209 = null };
+            PublishScreen(frame.Context, _screen with { AmmunitionUpgradeReview11209 = null });
             return ("ammunition-capabilities-adopt/v1", review.Payload);
         }, ct, ammunitionUpgrade: true);
     }
@@ -311,15 +366,15 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             var pending = await Task.Run(() => journal.Prepare(frame.Context.Owner.Owner.NormalizedValue,
                 frame.Context.CharacterId, request), ct).ConfigureAwait(false);
             // From this point cancellation/navigation never deletes the only request or invents a retry.
-            if (SameView(frame.Context)) _screen = new(null, pending, "Original request saved. Applying local action…");
+            if (SameView(frame.Context)) PublishScreen(frame.Context, new(null, pending, "Original request saved. Applying local action…"));
             if (!Current(frame.Context) || ct.IsCancellationRequested) return;
             if (prepareInitiative)
             {
                 bool stillCurrent = await Task.Run(() => runtimeCurrent(frame.Context), ct).ConfigureAwait(false);
                 if (!Current(frame.Context) || !stillCurrent) return;
                 var review = InitiativePreview(frame, pending);
-                _screen = new(null, pending, "Review the saved initiative roll. Confirm to apply this exact result.", true)
-                    { InitiativeReview = review };
+                PublishScreen(frame.Context, new(null, pending, "Review the saved initiative roll. Confirm to apply this exact result.", true)
+                    { InitiativeReview = review });
                 return;
             }
             await DispatchOriginalAsync(frame.Context, pending).ConfigureAwait(false);
@@ -359,7 +414,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
         // Retain the review admission before RunAsync captures a possibly changed
         // owner/selection. A new capture cannot reauthorize an old dialog.
         var admitted = _screenContext;
-        var reviewed = _screen;
+        var reviewed = Screen;
         if (admitted is null || !Current(admitted) || !reviewed.MayResumeOriginal) return Task.CompletedTask;
         return RunAsync(async () =>
         {
@@ -372,7 +427,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
                 || !context.CleanSaved || request.BaseCharacterVersion.VersionId != context.Revision.ToString(CultureInfo.InvariantCulture)
                 || request.BaseCharacterVersion.RuntimeFingerprint != context.RuntimeFingerprint)
             {
-                _screen = new(null, pending, "The saved request was never prepared, but the runner changed. It cannot be sent against this version.");
+                PublishScreen(context, new(null, pending, "The saved request was never prepared, but the runner changed. It cannot be sent against this version."));
                 return;
             }
             bool runtimeMatches = await Task.Run(() => runtimeCurrent(context), ct).ConfigureAwait(false);
@@ -380,7 +435,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             ct.ThrowIfCancellationRequested();
             if (IsMechanical5262(pending)
                 && !await InspectMechanicalOriginal5262Async(context, pending, ct).ConfigureAwait(false)) return;
-            _screen = new(null, pending, "Applying the saved original request…");
+            PublishScreen(context, new(null, pending, "Applying the saved original request…"));
             await DispatchOriginalAsync(context, pending).ConfigureAwait(false);
         }, ct);
     }
@@ -409,7 +464,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
         if (result.Payload is { } outcome && result.Failure is null && result.NotImplemented is null)
         {
             await Task.Run(() => journal.Complete(pending, outcome)).ConfigureAwait(false);
-            if (SameView(context)) _screen = new(null, null, outcome.Failure is null
+            if (SameView(context)) PublishScreen(context, new(null, null, outcome.Failure is null
                 ? "Original local action recovered. Reload current play to continue."
                 : Failure(outcome.Failure))
             {
@@ -417,42 +472,41 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
                 // Show its accepted values now; a fresh Load still owns new actions.
                 CommittedActionSnapshot = outcome.Failure is null && Current(context)
                     && outcome.Snapshot is { } snapshot && Matches(context, snapshot) ? snapshot : null
-            };
+            });
         }
-        else if (SameView(context)) _screen = new(null, pending, result.Failure?.Code == "operation-not-prepared"
+        else if (SameView(context)) PublishScreen(context, new(null, pending, result.Failure?.Code == "operation-not-prepared"
             ? "Core has no prepared operation for this ID. You may explicitly send the saved original request if its runner version is still current."
-            : Failure(result.Failure, hasPending: true), result.Failure?.Code == "operation-not-prepared");
+            : Failure(result.Failure, hasPending: true), result.Failure?.Code == "operation-not-prepared"));
     }
 
     private async Task RunAsync(Func<Task> action, CancellationToken ct,
         Func<Sr5LocalPlayLoadStage>? loadStage = null)
     {
+        DiscardUnrelatedScreen();
         if (!await mutations.WaitAsync(0, ct).ConfigureAwait(false)) return;
         IsBusy = true;
         var original = capture();
-        if (_historicalCastingContext is { } historical && !SameView(historical)) ClearHistoricalCastingResult();
-        _screenContext = original;
         try { await action().ConfigureAwait(false); }
         catch (OperationCanceledException) { /* A journaled request stays available for recovery. */ }
         catch (Exception e) when (Expected(e))
         {
             // Never render source digests, serialized payloads, account identifiers or raw exception text.
-            var pending = original is not null && SameView(original) ? _screen.Pending : null;
+            var pending = original is not null && SameView(original) ? Screen.Pending : null;
             if (loadStage is not null)
             {
                 var stage = loadStage();
-                _screen = new(null, pending, pending is not null
+                PublishScreen(original, new(null, pending, pending is not null
                     ? "Local play could not load. Recover the saved original request before another action."
                     : stage == Sr5LocalPlayLoadStage.PendingRequests
                         ? "Local play could not read its saved requests. Reload this runner to try again. No action was sent."
                         : "Local play could not load. Reload this runner to try again. No action was sent.")
-                { LoadFailure = new(stage, LoadError(e)) };
+                { LoadFailure = new(stage, LoadError(e)) });
             }
-            else _screen = new(null, pending, pending is null
+            else PublishScreen(original, new(null, pending, pending is null
                 ? "Local play could not finish. Reload current play."
-                : "Local play could not finish. Reload this runner, then recover its original saved request.");
+                : "Local play could not finish. Reload this runner, then recover its original saved request."));
         }
-        finally { IsBusy = false; mutations.Release(); }
+        finally { DiscardUnrelatedScreen(); IsBusy = false; mutations.Release(); }
     }
     private static Sr5LocalPlayLoadError LoadError(Exception e) => e switch
     {
