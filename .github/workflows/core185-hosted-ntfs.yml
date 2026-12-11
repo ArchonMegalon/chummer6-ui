@@ -1,0 +1,169 @@
+name: Core 185 hosted Windows NTFS tests
+'on':
+  push:
+    branches:
+    - ci/core185-hosted-ntfs-38ec38ff
+    paths:
+    - .github/workflows/core185-hosted-ntfs.yml
+permissions: {}
+jobs:
+  ntfs:
+    runs-on: windows-2022
+    timeout-minutes: 23
+    permissions:
+      contents: write
+    steps:
+    - name: Install the pinned Windows SDK
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+      with:
+        dotnet-version: 10.0.103
+      env:
+        DOTNET_INSTALL_DIR: C:\ChummerTestTools\dotnet
+    - name: Read the private draft build and verify the source and graph
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $root = 'C:\ChummerCoreTests'
+        New-Item $root -ItemType Directory -ErrorAction Stop | Out-Null
+        Set-Location $root
+        $archive = Join-Path $root 'graph.zip'
+        python -c "import subprocess; f=open(r'C:\ChummerCoreTests\graph.zip','xb'); subprocess.run(['gh','api','-H','Accept: application/octet-stream','repos/ArchonMegalon/chummer6-ui/releases/assets/863452462'],stdout=f,check=True); f.close()"
+        if ($LASTEXITCODE -ne 0) { throw 'Candidate archive download failed' }
+        if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'B1B18EA1E3C2EB0D2D24D96D9252C795E464FED5611F68ED25ADCF6B05634BE6') { throw 'Wrong candidate archive' }
+        git init --quiet core
+        git -C core config core.autocrlf false
+        git -C core fetch --quiet --depth=1 https://github.com/ArchonMegalon/chummer6-core.git 38ec38ff1cfce7d41341982fd9a569b97028bc4a
+        if ($LASTEXITCODE -ne 0) { throw 'Core checkout failed' }
+        git -C core checkout --quiet --detach FETCH_HEAD
+        if ((git -C core rev-parse 'HEAD^{tree}') -ne '16572f41864d90a5f70bcb0725ec9d167c7f3d89') { throw 'Wrong Core tree' }
+        @'
+        import hashlib,json,pathlib,zipfile,shutil
+        root=pathlib.Path(r'C:\ChummerCoreTests'); dest=root/'core'/'Chummer.Tests'/'bin'/'Release'/'net10.0'; dest.mkdir(parents=True)
+        with zipfile.ZipFile(root/'graph.zip') as archive:
+            files=json.loads(archive.read('file-sha256.json')); names=archive.namelist(); assert len(names)==len(set(names))
+            assert {name for name in names if name.startswith(('graph/','discovery-tool/'))}==set(files)
+            for name,digest in files.items():
+                part=pathlib.PurePosixPath(name); assert not part.is_absolute() and '..' not in part.parts and all(':' not in item and '\\' not in item for item in part.parts)
+                content=archive.read(name); assert hashlib.sha256(content).hexdigest()==digest
+                if part.parts[0]=='graph':
+                    target=dest.joinpath(*part.parts[1:]); target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(content)
+        assert hashlib.sha256((dest/'Chummer.Tests.dll').read_bytes()).hexdigest()=='e3d9aa0c739596283be7ff8049dc16cfb3e5d3c04442134cb533293ced939082'
+        '@ | python -
+        if ($LASTEXITCODE -ne 0) { throw 'Compiled graph verification failed' }
+        Remove-Item -LiteralPath $archive
+    - name: Run nine Core tests as an ordinary Windows account on NTFS
+      shell: pwsh
+      run: |
+        @'
+        $ErrorActionPreference = 'Stop'
+        $root = 'C:\ChummerCoreTests'
+        $out = "$root\result"
+        $env:TEMP = "$out\temp"
+        $env:TMP = $env:TEMP
+        $env:DOTNET_CLI_HOME = "$out\cli"
+        $env:DOTNET_NOLOGO = '1'
+        $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+        $env:DOTNET_ROOT = 'C:\ChummerTestTools\dotnet'
+        $dotnet = "$env:DOTNET_ROOT\dotnet.exe"
+        try {
+            New-Item $env:TEMP,$env:DOTNET_CLI_HOME -ItemType Directory | Out-Null
+            $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+            $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+            if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Native tests require a standard user' }
+            if ($identity.Name.Split('\')[-1] -ne 'ChummerTestUser') { throw 'Unexpected test user' }
+            if ([IO.DriveInfo]::new('C').DriveFormat -ne 'NTFS') { throw 'Native tests require NTFS' }
+            Set-Location "$root\core"
+            if ((& $dotnet --version) -ne '10.0.103') { throw 'Wrong SDK' }
+            $assembly = "$root\core\Chummer.Tests\bin\Release\net10.0\Chummer.Tests.dll"
+            $filter = '(FullyQualifiedName~OrdinaryWindows9981_&FullyQualifiedName!~OrdinaryWindows9981_Linked_owner_)|FullyQualifiedName~Origin9992_Windows_immutable_enrollment_custody_reopens_without_a_directory_callback'
+            & $dotnet vstest $assembly "--TestCaseFilter:$filter" "--ResultsDirectory:$out" '--logger:trx;LogFileName=nine.trx' *> "$out\vstest.log"
+            $exitCode = $LASTEXITCODE
+            if ($exitCode -ne 0) { throw "vstest exit $exitCode" }
+            [xml] $trx = Get-Content -Raw "$out\nine.trx"
+            $rows = @($trx.SelectNodes('//*[local-name()="UnitTestResult"]'))
+            if ($rows.Count -ne 9 -or @($rows | Where-Object { $_.outcome -ne 'Passed' }).Count -ne 0) { throw 'Expected nine original passing NTFS rows' }
+            @{ nativeWindows = $true; elevated = $false; fileSystem = 'NTFS'; sourceHead = '38ec38ff1cfce7d41341982fd9a569b97028bc4a'; sourceTree = '16572f41864d90a5f70bcb0725ec9d167c7f3d89'; sdk = '10.0.103'; assembly = (Get-FileHash $assembly -Algorithm SHA256).Hash.ToLowerInvariant(); rows = 9 } | ConvertTo-Json | Set-Content "$out\verified.json" -Encoding ascii
+            exit 0
+        } catch { $_.Exception.Message | Set-Content "$out\error.txt"; exit 1 }
+        '@ | Set-Content C:\ChummerCoreTests\test.ps1 -Encoding ascii
+        $ErrorActionPreference = 'Stop'
+        $root = 'C:\ChummerCoreTests'
+        $out = New-Item "$root\result" -ItemType Directory
+        $user = 'ChummerTestUser'
+        $account = "$env:COMPUTERNAME\$user"
+        $password = 'T9!' + [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+        $standard = New-LocalUser -Name $user -Password (ConvertTo-SecureString $password -AsPlainText -Force) -AccountNeverExpires
+        if (-not (Get-LocalGroupMember -SID 'S-1-5-32-545' | Where-Object SID -eq $standard.SID)) { Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $standard }
+        if (Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object SID -eq $standard.SID) { throw 'Test user unexpectedly has administrator membership' }
+        # Enable the ordinary Windows developer-mode symlink API on this disposable VM for the existing reparse-point case.
+        $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
+        New-Item $key -Force | Out-Null
+        New-ItemProperty $key -Name AllowDevelopmentWithoutDevLicense -PropertyType DWord -Value 1 -Force | Out-Null
+        icacls $root /grant "${account}:(OI)(CI)RX" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Test input access failed' }
+        icacls $out.FullName /grant "${account}:(OI)(CI)M" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Test output access failed' }
+        $action = New-ScheduledTaskAction -Execute 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' -Argument '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File C:\ChummerCoreTests\test.ps1' -WorkingDirectory "$root\core"
+        $name = 'ChummerNtfsTests'
+        $task = Register-ScheduledTask -TaskName $name -Action $action -User $account -Password $password -RunLevel Limited
+        try {
+            Start-ScheduledTask -TaskName $name
+            $until = [DateTime]::UtcNow.AddMinutes(7)
+            do {
+                Start-Sleep 2
+                $task = Get-ScheduledTask -TaskName $name
+                $info = Get-ScheduledTaskInfo -TaskName $name
+                if ($info.LastRunTime.Year -gt 2020 -and $task.State -ne 'Running' -and $task.State -ne 'Queued') { break }
+            } while ([DateTime]::UtcNow -lt $until)
+            if ($task.State -eq 'Running' -or $task.State -eq 'Queued') { throw 'Timed out awaiting the Windows test process' }
+            if ($info.LastTaskResult -ne 0 -or -not (Test-Path "$out\verified.json")) { throw "Windows test failed (scheduler result $($info.LastTaskResult))" }
+        } finally { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $name -Confirm:$false }
+    - name: Encrypt original results for the controller
+      if: always()
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $result = 'C:\ChummerCoreTests\result'
+        $files = @('nine.trx','vstest.log','error.txt','verified.json') | ForEach-Object {Join-Path $result $_} | Where-Object {Test-Path -LiteralPath $_ -PathType Leaf}
+        if ($files.Count -eq 0) { Write-Output 'No test output produced'; exit 0 }
+        Compress-Archive -LiteralPath $files -DestinationPath "$env:RUNNER_TEMP\test-result.zip"
+        @'
+        -----BEGIN CERTIFICATE-----
+        MIIEJzCCAo+gAwIBAgIUaBBACOp2G3PYsC39tTzfhrcPOfwwDQYJKoZIhvcNAQEL
+        BQAwIzEhMB8GA1UEAwwYQ2h1bW1lciBDb3JlIHRlc3QgcmVzdWx0MB4XDTI2MTIx
+        MTA1NDc0M1oXDTI2MTIxODA1NDc0M1owIzEhMB8GA1UEAwwYQ2h1bW1lciBDb3Jl
+        IHRlc3QgcmVzdWx0MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA9Eho
+        sTmEcutkYblPO+NiR9e1cZC0/Ds+x8HwWvP1rPZe3pE+2AcytCJFv0+MUqkKG6H0
+        Ii0DUVPitHPZ5fddWy22Ek5kriaC5wsmtatd21qCA92qBvp/u35nUX5NjcTRaYbk
+        CY2ajaGRao1zDHgW2hsw2H8S3Iq0+ePig3qx1plLNxgUJAeTKj2I8u1xUWNNwftq
+        9BDkroUEoZt+kbTzkRDeIvVfI6pLImhdbPpTfzv+/gx/5bfxyYQTJ4+HNgSwthdB
+        IS2/+ikk9lpBy1x196Zz1jI07xvhLYYFBPcvL2Ye9pXdhA5ynPQYEPLFZiD8kazv
+        8UgQG9+HKQbI/lNI8k4IMSB+o4taOiu5/6bjsTXNm6SzyVZqd6n0rT8P9pRKbBbx
+        ecW2K5rfCRrGXrsj/PGHXhKULbeIDu9ytNmp6FVyDYbnhFrVVeIFtDjIILYehVCw
+        Mh2kvkz1dZVcJxyyTBuHmjMmYjejoz3vmPo38vpKIY+C0pdYg6XphdDNCw67AgMB
+        AAGjUzBRMB0GA1UdDgQWBBSQfZ9h1Z6fxjs2fEVCP+Li2IGBRzAfBgNVHSMEGDAW
+        gBSQfZ9h1Z6fxjs2fEVCP+Li2IGBRzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
+        DQEBCwUAA4IBgQBj660eSMj6FBhL04ZzCEega9XefDvE9+T5rSZp7D6yQkAguHRr
+        PaDJ79fNhrtAZ2gbq4/moyjmp+qw1UucNpikX4a5lsvwFEgcP2yRo8ocPtV+BIm1
+        ibUeyGqGOqOaUa7XsBEaVDk4xhxzFvkC4boxSOFhZSV1umNcvaGRrwqLZeVsOZfd
+        O8e5VQ0OADEIYgXXf/MBQrJMCVNaao7FuTzTvXkICPe5gdNr0tFvh5G9beF4ThZb
+        E3KXmGwgAwjqJdq5oXw5lLzYJbhZdjxNAE+GOYucx4Y4v5ODKVV9iDYpB7EywQpv
+        UbItuBWU1LX/a8K8YQsg+Kok96QK0a5BR/SOt2MOHB6R53wfwy8hNey4ZXyKDUzl
+        wGA+5u0YQnTvTmRryOLX0HuT15OhmT2dA87PcKjkz5WxT5oGiIwTt++p+0R30sv2
+        6anN+mp3fFJnM2YI64/mZTTOmW8J4USZqGMEGXGyQer9YTnGXcKF0V4s6/utgaxc
+        9uU37X/ZfqVkLHI=
+        -----END CERTIFICATE-----
+        '@ | Set-Content "$env:RUNNER_TEMP\recipient.pem" -Encoding ascii
+        $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
+        & $openssl cms -encrypt -binary -aes256 -in "$env:RUNNER_TEMP\test-result.zip" -outform DER -out "$env:RUNNER_TEMP\core185-originals.cms" "$env:RUNNER_TEMP\recipient.pem"
+        if ($LASTEXITCODE -ne 0) { throw 'Test results could not be encrypted' }
+    - name: Return the encrypted test results
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: core185-windows-originals
+        path: ${{ runner.temp }}/core185-originals.cms
+        if-no-files-found: warn
+        retention-days: 2
