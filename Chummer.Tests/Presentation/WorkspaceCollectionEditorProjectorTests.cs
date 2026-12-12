@@ -56,6 +56,82 @@ public sealed class WorkspaceCollectionEditorProjectorTests
     }
 
     [TestMethod]
+    public void TryProject_sprites_uses_core_collection_identity_and_per_row_capabilities()
+    {
+        foreach (bool created in new[] { false, true })
+        {
+            JsonObject section = new()
+            {
+                ["created"] = created,
+                ["spirits"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["guid"] = "spirit-1", ["name"] = "Air", ["entityType"] = "Spirit",
+                        ["services"] = 2, ["force"] = 3, ["bound"] = true
+                    },
+                    new JsonObject
+                    {
+                        ["guid"] = "sprite-1", ["name"] = "Machine Sprite", ["entityType"] = "Sprite",
+                        ["services"] = 4, ["force"] = 3, ["bound"] = true,
+                        ["forceMaximumExact"] = true, ["forceMaximum"] = 6, ["forceEditable"] = created,
+                        ["critterName"] = "Circuit", ["critterNameEditableExact"] = true
+                    })
+            };
+            string original = section.ToJsonString();
+            WorkspaceCollectionEditorState spirits = WorkspaceCollectionEditorProjector.TryProject("spirits", section)!;
+            WorkspaceCollectionEditorState sprites = WorkspaceCollectionEditorProjector.TryProject("sprites", section)!;
+
+            Assert.IsNotNull(sprites);
+            Assert.AreEqual("sprites", sprites.SectionId);
+            Assert.AreEqual(WorkspaceCollectionKind.Spirit, sprites.Kind);
+            Assert.HasCount(2, sprites.Items);
+            // Both names refer to Core's one collection. Filtering or relabeling
+            // here would change the index used by existing move mutations.
+            for (int index = 0; index < sprites.Items.Count; index++)
+            {
+                Assert.AreEqual(spirits.Items[index].Target, sprites.Items[index].Target);
+                Assert.AreEqual(index, sprites.Items[index].Index);
+                Assert.AreEqual(spirits.Items[index].Label, sprites.Items[index].Label);
+            }
+            Assert.AreEqual("Services owed", sprites.Items[0].IntegerValues.Single().Label);
+            Assert.AreEqual("Bound", sprites.Items[0].ToggleValues.Single().Label);
+            WorkspaceCollectionItemEditorState sprite = sprites.Items[1];
+            Assert.AreEqual("Tasks owed", sprite.IntegerValues.Single(value => value.Field == WorkspaceCollectionIntegerField.Services).Label);
+            WorkspaceCollectionIntegerValueState rating = sprite.IntegerValues.Single(value => value.Field == WorkspaceCollectionIntegerField.Force);
+            Assert.AreEqual("Rating", rating.Label);
+            Assert.AreEqual(6, rating.Maximum);
+            Assert.AreEqual(created, rating.IsEnabled);
+            Assert.AreEqual("Registered", sprite.ToggleValues.Single().Label);
+            Assert.AreEqual(created, sprite.ToggleValues.Single().IsEnabled);
+            Assert.AreEqual("Circuit", sprite.TextValues.Single(value => value.Field == WorkspaceCollectionTextField.CritterName).Value);
+            Assert.AreEqual(original, section.ToJsonString());
+        }
+    }
+
+    [TestMethod]
+    public void TryProject_sprites_requires_the_canonical_collection_and_unique_targets()
+    {
+        Assert.IsNull(WorkspaceCollectionEditorProjector.TryProject("sprites", new JsonObject
+        {
+            ["sprites"] = new JsonArray(new JsonObject { ["guid"] = "sprite-1", ["name"] = "Machine Sprite" })
+        }));
+        Assert.IsNull(WorkspaceCollectionEditorProjector.TryProject("sprites", new JsonObject
+        {
+            ["spirits"] = new JsonArray(new JsonObject { ["name"] = "Machine Sprite" })
+        }));
+        Assert.IsNull(WorkspaceCollectionEditorProjector.TryProject("sprites", new JsonObject
+        {
+            ["spirits"] = new JsonArray(
+                new JsonObject { ["guid"] = "same-id", ["name"] = "Air", ["entityType"] = "Spirit" },
+                new JsonObject { ["guid"] = "same-id", ["name"] = "Machine Sprite", ["entityType"] = "Sprite" })
+        }));
+        Assert.HasCount(0, WorkspaceCollectionEditorProjector.TryProject("sprites", new JsonObject
+        {
+            ["spirits"] = new JsonArray()
+        })!.Items);
+    }
+
+    [TestMethod]
     public void TryProject_emits_typed_values_and_capabilities_for_atomic_form_save()
     {
         JsonObject section = new()
