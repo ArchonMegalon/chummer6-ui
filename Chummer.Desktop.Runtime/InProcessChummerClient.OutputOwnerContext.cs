@@ -5,7 +5,7 @@ using Chummer.Presentation;
 
 namespace Chummer.Desktop.Runtime;
 
-public sealed partial class InProcessChummerClient : IOwnerBoundWorkspaceOutputClient
+public sealed partial class InProcessChummerClient : IOwnerBoundWorkspaceOutputClient, IOwnerBoundPortableAmendClient
 {
     public Task<CommandResult<WorkspaceDownloadReceipt>> DownloadAsync(OwnerContextStamp originalOwner,
         CharacterWorkspaceId id, long expectedContentRevision, CancellationToken ct)
@@ -21,6 +21,30 @@ public sealed partial class InProcessChummerClient : IOwnerBoundWorkspaceOutputC
         CharacterWorkspaceId id, long expectedContentRevision, CancellationToken ct)
         => ReadOriginalOutputAsync(originalOwner, id, expectedContentRevision,
             owner => _workspaceService.Print(owner, id), receipt => receipt.Id, ct);
+
+    public async Task<(WorkspaceExportReceipt Export, WorkspaceImportResult Import)> AmendFromPortableExportAsync(
+        OwnerContextStamp originalOwner, CharacterWorkspaceId workspaceId, long contentRevision, CancellationToken ct)
+    {
+        var exported = await ExportAsync(originalOwner, workspaceId, contentRevision, ct).ConfigureAwait(false);
+        if (!exported.Success || exported.Value is not { } receipt || receipt.Id != workspaceId)
+            throw new InvalidOperationException("The selected runner changed. Reopen Rules Setup to try again.");
+
+        var imported = await _workspaceOperations.ExecuteCommitAsync(
+            () => WithOwnerLease(originalOwner, owner =>
+            {
+                var current = _workspaceService.GetWorkspace(owner, workspaceId);
+                if (!current.Success || current.Value is not { } source || source.Id != workspaceId
+                    || source.ContentRevision != contentRevision)
+                    throw new InvalidOperationException("The selected runner changed. Reopen Rules Setup to try again.");
+
+                var document = WorkspaceImportDocument.FromUtf8Bytes(
+                    Convert.FromBase64String(receipt.ContentBase64), receipt.RulesetId, receipt.Format);
+                return _workspaceService.Import(owner, document);
+            }, ct),
+            result => SynchronizeCommittedWorkspaceAsync(originalOwner, result.Id, allowUnbound: true),
+            ct).ConfigureAwait(false);
+        return (receipt, imported);
+    }
 
     private Task<CommandResult<T>> ReadOriginalOutputAsync<T>(OwnerContextStamp originalOwner,
         CharacterWorkspaceId id, long expectedRevision, Func<OwnerScope, CommandResult<T>> read,

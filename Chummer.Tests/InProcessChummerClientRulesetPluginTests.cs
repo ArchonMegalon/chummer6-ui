@@ -69,6 +69,48 @@ public sealed class InProcessChummerClientRulesetPluginTests
     }
 
     [TestMethod]
+    [DataRow("same")]
+    [DataRow("changed")]
+    [DataRow("returned")]
+    [DataRow("revised")]
+    public async Task Portable_amend_requires_the_displayed_owner_and_revision_at_import(string scenario)
+    {
+        var accountA = new OwnerScope("amend-owner-a");
+        var owner = new StubOwnerContextAccessor(accountA);
+        var id = new CharacterWorkspaceId("amend-source");
+        var receipt = new WorkspaceExportReceipt(id, WorkspaceDocumentFormat.NativeXml,
+            Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("<character/>")), "runner.chum5", 12, "sr5");
+        long revision = 7;
+        var service = new NoOpWorkspaceService
+        {
+            SnapshotDocumentFactory = () => "<character/>",
+            SnapshotRevision = () => revision,
+            ExportResult = new(true, receipt, null),
+            AfterExport = () => owner.BeforeNextAcquire = () =>
+            {
+                if (scenario is "changed" or "returned") owner.Transition(new OwnerScope("amend-owner-b"));
+                if (scenario == "returned") owner.Transition(accountA);
+                if (scenario == "revised") revision++;
+            }
+        };
+        var client = new InProcessChummerClient(service, CreateRuntimeShellCatalogResolver(), ownerContextAccessor: owner);
+        var operation = client.AmendFromPortableExportAsync(client.CaptureOwnerContext(), id, revision, CancellationToken.None);
+        if (scenario == "same")
+        {
+            var result = await operation;
+            Assert.AreEqual(receipt, result.Export);
+            Assert.AreEqual(service.ImportResult.Id, result.Import.Id);
+            Assert.AreEqual(accountA, service.LastImportOwner);
+            Assert.AreEqual(1, service.ImportCallCount);
+        }
+        else
+        {
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => { await operation; });
+            Assert.AreEqual(0, service.ImportCallCount);
+        }
+    }
+
+    [TestMethod]
     [DataRow("overview")]
     [DataRow("section")]
     [DataRow("summary")]
@@ -1894,6 +1936,8 @@ public sealed class InProcessChummerClientRulesetPluginTests
         }
 
         public Func<string>? SnapshotDocumentFactory { get; set; }
+        public Func<long>? SnapshotRevision { get; init; }
+        public Action? AfterExport { get; init; }
         public Func<WorkspaceDocumentAuxiliaryState>? SnapshotAuxiliaryFactory { get; init; }
         public Func<OwnerScope, CharacterWorkspaceId, CommandResult<WorkspaceDownloadReceipt>>? OwnerDownload { get; init; }
 
@@ -1914,7 +1958,7 @@ public sealed class InProcessChummerClientRulesetPluginTests
                         AuxiliaryState = SnapshotAuxiliaryFactory?.Invoke() ?? WorkspaceDocumentAuxiliaryState.Empty
                     }),
                     DateTimeOffset.UtcNow,
-                    ContentRevision: 7,
+                    ContentRevision: SnapshotRevision?.Invoke() ?? 7,
                     SavedRevision: 7),
                 null,
                 WorkspaceOperationOutcome.Unavailable);
@@ -1953,7 +1997,12 @@ public sealed class InProcessChummerClientRulesetPluginTests
 
         public CommandResult<WorkspaceExportReceipt> Export(CharacterWorkspaceId id) => ExportResult;
 
-        public CommandResult<WorkspaceExportReceipt> Export(OwnerScope owner, CharacterWorkspaceId id) => Export(id);
+        public CommandResult<WorkspaceExportReceipt> Export(OwnerScope owner, CharacterWorkspaceId id)
+        {
+            var result = Export(id);
+            AfterExport?.Invoke();
+            return result;
+        }
 
         public CommandResult<WorkspacePrintReceipt> Print(CharacterWorkspaceId id)
         {
@@ -2039,8 +2088,11 @@ public sealed class InProcessChummerClientRulesetPluginTests
                 _stamp = new OwnerContextStamp(owner, _stamp.AuthorityInstanceId, checked(_stamp.TransitionRevision + 1));
         }
 
+        internal Action? BeforeNextAcquire;
+
         public bool TryAcquire(OwnerContextStamp expected, [NotNullWhen(true)] out IOwnerContextLease? lease)
         {
+            Interlocked.Exchange(ref BeforeNextAcquire, null)?.Invoke();
             Monitor.Enter(_gate);
             if (expected != _stamp)
             {
