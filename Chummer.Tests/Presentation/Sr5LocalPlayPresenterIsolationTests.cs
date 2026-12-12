@@ -483,7 +483,8 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
         private readonly SemaphoreSlim mutations = new(1, 1);
         public Fixture()
         {
-            System.IO.Directory.CreateDirectory(Directory);
+            if (OperatingSystem.IsWindows()) System.IO.Directory.CreateDirectory(Directory);
+            else System.IO.Directory.CreateDirectory(Directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             Journal = new(Directory);
             Presenter = new(Client, Journal, () => Context, mutations, () => Task.CompletedTask, _ => true);
         }
