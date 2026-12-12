@@ -1358,6 +1358,74 @@ internal static class DesktopMouseFirstJourneyRunner
                         }
                         RecordStep(steps, "reopen magic balances verified: nuyen=" + reopenedMagic.RemainingNuyen);
                     }
+
+                // Gen25 item 2 (T1366): career follow-through. The document-backed
+                // compare above proves the retained document carries the saved
+                // selections; this step proves the reopened CAREER surface
+                // presents them. Drive the surface through the proven primary
+                // navigation route to the spells-bearing tab and require the
+                // section projection to list every retained spell by display
+                // name (names read document-backed from the same retained
+                // document, so id<->name bridging is honest).
+                if (reopenedMagic.SpellNames is { Count: > 0 } retainedSpellNames)
+                {
+                    CharacterOverviewState followThroughState = window.SnapshotStateForAutomation();
+                    string? spellsTabId = (followThroughState.NavigationTabs ?? [])
+                        .Where(tab => tab.SectionId is not null)
+                        .OrderBy(tab => tab.SectionId!.StartsWith("spells", StringComparison.Ordinal) ? 0
+                            : tab.SectionId!.Contains("spell", StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+                        .Select(tab => tab.Id)
+                        .FirstOrDefault();
+                    if (string.IsNullOrWhiteSpace(spellsTabId))
+                    {
+                        throw new InvalidOperationException(
+                            "career follow-through: the restored overview publishes no spells-bearing primary navigation tab; tabs=["
+                            + string.Join(", ", (followThroughState.NavigationTabs ?? []).Select(t => t.Id + ":" + t.SectionId)) + "]");
+                    }
+                    await ClickSummaryNavigationTabAsync(window, spellsTabId, steps, journeyTimeout.Token, recordPointerAction);
+                    CharacterOverviewState spellsState = window.SnapshotStateForAutomation();
+                    string sectionJson = spellsState.ActiveSectionJson
+                        ?? throw new InvalidOperationException(
+                            "career follow-through: the spells tab rendered an empty section projection");
+                    List<string> sectionRowNames = new();
+                    using (System.Text.Json.JsonDocument projection = System.Text.Json.JsonDocument.Parse(sectionJson))
+                    {
+                        foreach (System.Text.Json.JsonElement row in projection.RootElement.TryGetProperty("spells", out System.Text.Json.JsonElement spellsElement)
+                            && spellsElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                                ? spellsElement.EnumerateArray().ToArray()
+                                : Array.Empty<System.Text.Json.JsonElement>())
+                        {
+                            string? rowName = null;
+                            foreach (string key in new[] { "name", "label", "title" })
+                            {
+                                if (row.ValueKind == System.Text.Json.JsonValueKind.Object
+                                    && row.TryGetProperty(key, out System.Text.Json.JsonElement nameElement)
+                                    && nameElement.ValueKind == System.Text.Json.JsonValueKind.String)
+                                {
+                                    rowName = nameElement.GetString();
+                                    break;
+                                }
+                            }
+                            if (!string.IsNullOrWhiteSpace(rowName))
+                            {
+                                sectionRowNames.Add(rowName);
+                            }
+                        }
+                    }
+                    List<string> missingNames = retainedSpellNames
+                        .Where(name => !sectionRowNames.Contains(name, StringComparer.Ordinal))
+                        .ToList();
+                    if (missingNames.Count > 0)
+                    {
+                        throw new InvalidOperationException(
+                            "career follow-through: the career surface spells section does not present retained spell name(s) "
+                            + string.Join(", ", missingNames)
+                            + "; rows=[" + string.Join(", ", sectionRowNames) + "]");
+                    }
+                    RecordStep(steps, "career follow-through verified: the reopened career surface spells section presents all retained spells ("
+                        + string.Join(", ", retainedSpellNames) + ")");
+                    RecordStep(steps, "career follow-through: spells tab '" + spellsTabId + "' rows=[" + string.Join(", ", sectionRowNames) + "]");
+                }
                 }
                 // WIN-010 T1077: skill-editor legs export their driven rating to
                 // the skill-reopen sidecar after a successful save; the
@@ -10164,7 +10232,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             string Diagnostics,
             string TraditionId,
             int? RemainingKarma = null,
-            int? RemainingNuyen = null);
+            int? RemainingNuyen = null,
+            List<string>? SpellNames = null);
 
         internal sealed record MagicReopenSidecarPayload
         {
@@ -10324,6 +10393,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // shape), SR6 rows write <sr6id> (no sourceid). Accept the first
             // present of sourceid/sr6id so the reopen verification is grounded
             // in what both editions actually persist, not a synthetic shape.
+            List<string> spellNames = new();
             foreach (XElement spell in root.Elements("spells").Elements("spell"))
             {
                 string? value = spell.Elements("sourceid").FirstOrDefault(e => !e.HasElements && !e.HasAttributes)?.Value.Trim()
@@ -10331,6 +10401,16 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 if (!string.IsNullOrEmpty(value))
                 {
                     spellIds.Add(value);
+                }
+                // T1366: the career-surface follow-through matches the UI rows by
+                // DISPLAY name; both edition shapes carry <name> on every spell
+                // row (SR5 chum5 and the SR6 projector write it unconditionally).
+                // A missing name is tolerated for id-only verification: the name
+                // list simply omits that row.
+                string? name = spell.Elements("name").FirstOrDefault(e => !e.HasElements && !e.HasAttributes)?.Value.Trim();
+                if (!string.IsNullOrEmpty(name))
+                {
+                    spellNames.Add(name);
                 }
             }
             foreach (XElement power in root.Elements("powers").Elements("power"))
@@ -10403,7 +10483,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + "]; powers=[" + string.Join("; ", powerRatings.Select(pr => pr.Id + "=r" + pr.Rating))
                 + "]; tradition=" + (traditionId.Length == 0 ? "<none>" : traditionId)
                 + (balanceNotes.Count > 0 ? "; " + string.Join(",", balanceNotes) : string.Empty), traditionId,
-                remainingKarma, remainingNuyen);
+                remainingKarma, remainingNuyen, spellNames);
         }
 
         internal static async Task<SkillSelectionEvidence> ReadWorkspaceSkillEvidenceAsync(
