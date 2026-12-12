@@ -24,6 +24,24 @@ internal static class DesktopAliceAssistant
     private const string LegalityFieldId = "autoAliceLegality";
     private const string ComplexityFieldId = "autoAliceComplexity";
     private const string GmRequirementsFieldId = "autoAliceGmRequirements";
+    private const string GmConstraintIllegalAddictionFieldId = "autoAliceGmConstraintIllegalAddiction";
+    private const string GmConstraintMagicallyActiveFieldId = "autoAliceGmConstraintMagicallyActive";
+    private const string GmConstraintIntelligenceFloorFieldId = "autoAliceGmConstraintIntelligenceFloor";
+    private const string GmConstraintWareExceptionFieldId = "autoAliceGmConstraintWareException";
+    private const string GmConstraintBonusNuyenFieldId = "autoAliceGmConstraintBonusNuyen";
+    private const string GmConstraintExtraQualityFieldId = "autoAliceGmConstraintExtraQuality";
+    private const string GmConstraintRequiredGearFieldId = "autoAliceGmConstraintRequiredGear";
+
+    private static readonly (string FieldId, string Label)[] GmConstraintPresets =
+    [
+        (GmConstraintIllegalAddictionFieldId, "Must be addicted to an illegal drug"),
+        (GmConstraintMagicallyActiveFieldId, "Must be magically active"),
+        (GmConstraintIntelligenceFloorFieldId, "Must have Intelligence 2+"),
+        (GmConstraintWareExceptionFieldId, "Grant one restricted ware exception"),
+        (GmConstraintBonusNuyenFieldId, "Grant +20,000 nuyen"),
+        (GmConstraintExtraQualityFieldId, "Grant one extra quality"),
+        (GmConstraintRequiredGearFieldId, "Provide required gear"),
+    ];
 
     private const string BuildHelpConversationMode = "build_help";
     private const string RulesCoachConversationMode = "rules_coach";
@@ -236,16 +254,47 @@ internal static class DesktopAliceAssistant
                     new("standard", "Standard"),
                     new("deep", "Deep")
                 ]),
+            ..BuildGmConstraintCheckboxFields(),
             new DesktopDialogField(
                 GmRequirementsFieldId,
                 "GM Requirements / Grants",
                 string.Empty,
-                "Optional: must be magically active, must have Intelligence 2+, must have an illegal addiction, bonus nuyen, extra quality, availability or ware exception, required gear, banned choices.",
+                "Optional custom constraints or grants; combined with the checked GM constraints.",
                 IsMultiline: true,
                 LayoutSlot: DesktopDialogFieldLayoutSlots.Right)
         ];
         fields.AddRange(BuildGhostAlicePresentation.CreateInterviewFields(language));
         return fields;
+    }
+
+    private static DesktopDialogField[] BuildGmConstraintCheckboxFields()
+        => GmConstraintPresets
+            .Select(preset => new DesktopDialogField(
+                preset.FieldId,
+                preset.Label,
+                "false",
+                "false",
+                InputType: "checkbox"))
+            .ToArray();
+
+    private static string BuildCombinedGmRequirements(DesktopDialogState dialog)
+    {
+        List<string> parts = [];
+        foreach ((string fieldId, string label) in GmConstraintPresets)
+        {
+            if (DesktopDialogFieldValueParser.ParseBool(dialog, fieldId, false))
+            {
+                parts.Add(label);
+            }
+        }
+
+        string custom = (DesktopDialogFieldValueParser.GetValue(dialog, GmRequirementsFieldId) ?? string.Empty).Trim();
+        if (custom.Length > 0)
+        {
+            parts.Add(custom);
+        }
+
+        return string.Join("; ", parts);
     }
 
     private static IReadOnlyList<DesktopDialogAction> BuildInterviewActions()
@@ -456,7 +505,7 @@ internal static class DesktopAliceAssistant
         string legality = DesktopDialogFieldValueParser.GetValue(dialog, LegalityFieldId) ?? "strict";
         string complexity = DesktopDialogFieldValueParser.GetValue(dialog, ComplexityFieldId) ?? "standard";
         string conversationMode = NormalizeConversationMode(DesktopDialogFieldValueParser.GetValue(dialog, ConversationModeFieldId));
-        string gmRequirements = DesktopDialogFieldValueParser.GetValue(dialog, GmRequirementsFieldId) ?? string.Empty;
+        string gmRequirements = BuildCombinedGmRequirements(dialog);
 
         string rulesetId = RulesetDefaults.NormalizeOptional(DesktopDialogFieldValueParser.GetValue(dialog, RulesetFieldId)) ?? RulesetDefaults.Sr5;
 

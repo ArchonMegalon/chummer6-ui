@@ -603,6 +603,98 @@ public class DialogCoordinatorTests
     }
 
     [TestMethod]
+    public async Task CoordinateAsync_auto_alice_origin_gm_constraint_checkboxes_feed_multiple_choice_interpretations()
+    {
+        DialogCoordinator coordinator = new();
+        DesktopDialogFactory factory = new();
+        DesktopDialogState dialog = factory.CreateCommandDialog(
+            DesktopAliceAssistant.CommandId,
+            profile: null,
+            DesktopPreferenceState.Default,
+            activeSectionJson: null,
+            currentWorkspace: null,
+            rulesetId: RulesetDefaults.Sr4);
+        dialog = dialog with
+        {
+            Fields = dialog.Fields
+                .Select(field => field.Id switch
+                {
+                    "autoAliceConversationMode" => field with { Value = "origin_dossier" },
+                    "autoAliceGmConstraintMagicallyActive" => field with { Value = "true" },
+                    "autoAliceGmConstraintIntelligenceFloor" => field with { Value = "true" },
+                    "autoAliceGmConstraintBonusNuyen" => field with { Value = "true" },
+                    _ => field
+                })
+                .ToArray()
+        };
+        CharacterOverviewState published = CharacterOverviewState.Empty with { ActiveDialog = dialog };
+        DialogCoordinationContext context = new(
+            State: published,
+            Publish: state => published = state,
+            ImportAsync: static (_, _) => Task.CompletedTask,
+            UpdateMetadataAsync: static (_, _) => Task.CompletedTask,
+            GetState: () => published);
+
+        await coordinator.CoordinateAsync(DesktopAliceAssistant.PreviewActionId, context, CancellationToken.None);
+
+        Assert.IsNotNull(published.ActiveDialog);
+        string? proposalChanges = DesktopDialogFieldValueParser.GetValue(published.ActiveDialog!, "autoAliceProposalChanges");
+        string? proposalWarnings = DesktopDialogFieldValueParser.GetValue(published.ActiveDialog!, "autoAliceProposalWarnings");
+        StringAssert.Contains(proposalChanges, "GM Requirements | Must be magically active; Must have Intelligence 2+; Grant +20,000 nuyen");
+        StringAssert.Contains(proposalChanges, "Magical activity constraint");
+        StringAssert.Contains(proposalChanges, "Attribute floor");
+        StringAssert.Contains(proposalWarnings, "Money grant");
+        CollectionAssert.Contains(
+            published.ActiveDialog!.Fields.Select(field => field.Id).ToArray(),
+            "autoAliceGmConstraintMagicallyActive");
+        CollectionAssert.Contains(
+            published.ActiveDialog!.Fields.Select(field => field.Id).ToArray(),
+            "autoAliceGmConstraintRequiredGear");
+    }
+
+    [TestMethod]
+    public async Task CoordinateAsync_auto_alice_origin_gm_constraint_custom_text_combines_with_checked_preset()
+    {
+        DialogCoordinator coordinator = new();
+        DesktopDialogFactory factory = new();
+        DesktopDialogState dialog = factory.CreateCommandDialog(
+            DesktopAliceAssistant.CommandId,
+            profile: null,
+            DesktopPreferenceState.Default,
+            activeSectionJson: null,
+            currentWorkspace: null,
+            rulesetId: RulesetDefaults.Sr4);
+        dialog = dialog with
+        {
+            Fields = dialog.Fields
+                .Select(field => field.Id switch
+                {
+                    "autoAliceConversationMode" => field with { Value = "origin_dossier" },
+                    "autoAliceGmConstraintMagicallyActive" => field with { Value = "true" },
+                    "autoAliceGmRequirements" => field with { Value = "Ban synthcoke specifically" },
+                    _ => field
+                })
+                .ToArray()
+        };
+        CharacterOverviewState published = CharacterOverviewState.Empty with { ActiveDialog = dialog };
+        DialogCoordinationContext context = new(
+            State: published,
+            Publish: state => published = state,
+            ImportAsync: static (_, _) => Task.CompletedTask,
+            UpdateMetadataAsync: static (_, _) => Task.CompletedTask,
+            GetState: () => published);
+
+        await coordinator.CoordinateAsync(DesktopAliceAssistant.PreviewActionId, context, CancellationToken.None);
+
+        Assert.IsNotNull(published.ActiveDialog);
+        string? proposalChanges = DesktopDialogFieldValueParser.GetValue(published.ActiveDialog!, "autoAliceProposalChanges");
+        string? proposalWarnings = DesktopDialogFieldValueParser.GetValue(published.ActiveDialog!, "autoAliceProposalWarnings");
+        StringAssert.Contains(proposalChanges, "GM Requirements | Must be magically active; Ban synthcoke specifically");
+        StringAssert.Contains(proposalChanges, "Magical activity constraint");
+        StringAssert.Contains(proposalWarnings, "Magical activity constraint");
+    }
+
+    [TestMethod]
     public async Task CoordinateAsync_create_character_fails_closed_when_ruleset_has_no_bootstrap_authority()
     {
         DialogCoordinator coordinator = new();
