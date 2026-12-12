@@ -9161,6 +9161,66 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 return string.Empty;
             }
 
+            // Gen25 item 2 (T1364): bidirectional domain-checkbox toggle used by
+            // the change-one and cancel steps. The pick helpers only move a
+            // checkbox to checked; cancelling a proposed edit must also untick
+            // (and re-tick) through the same pointer-delivery route so the
+            // wizard's IsCheckedChanged -> StoreTalentDomainIds pipeline
+            // observes every transition. Fail closed: false after the retry
+            // budget fails the calling assertion.
+            async Task<bool> ToggleDomainCheckboxAsync(
+                List<string> steps,
+                Action recordPointerAction,
+                string domainLabel,
+                string optionId,
+                bool wantChecked)
+            {
+                string targetAutomationId = "sr6-talent-domain-" + optionId;
+                string wantedState = wantChecked ? "checked" : "unchecked";
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    CheckBox? target = await Dispatcher.UIThread.InvokeAsync(() =>
+                        Active().GetVisualDescendants().OfType<CheckBox>()
+                        .FirstOrDefault(c => AutomationProperties.GetAutomationId(c) == targetAutomationId
+                            && string.Equals(c.Tag as string, domainLabel, StringComparison.Ordinal)));
+                    if (target is null)
+                    {
+                        RecordStep(steps, "sr6 magic leg: " + domainLabel + " toggle " + optionId + " attempt " + attempt + ": control not found");
+                        await Task.Delay(750);
+                        continue;
+                    }
+                    bool alreadyInState = await Dispatcher.UIThread.InvokeAsync(() =>
+                        target.IsVisible && target.IsEnabled && target.IsChecked == wantChecked);
+                    if (alreadyInState)
+                    {
+                        RecordStep(steps, "sr6 magic leg: " + domainLabel + " toggle " + optionId + ": already " + wantedState);
+                        return true;
+                    }
+                    bool targetable = await Dispatcher.UIThread.InvokeAsync(() => target.IsVisible && target.IsEnabled);
+                    if (!targetable)
+                    {
+                        RecordStep(steps, "sr6 magic leg: " + domainLabel + " toggle " + optionId + " attempt " + attempt + ": control not live (visible/enabled)");
+                        await Task.Delay(750);
+                        continue;
+                    }
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        target.BringIntoView();
+                        ForceHeadlessLayoutPump(target);
+                    });
+                    string tickDiagnostics = await RoutePointerClickAsync(target, waitForClick: true);
+                    bool nowInState = await Dispatcher.UIThread.InvokeAsync(() => target.IsChecked == wantChecked);
+                    RecordStep(steps, "sr6 magic leg: " + domainLabel + " toggle " + optionId + " -> " + wantedState + "; landed=" + nowInState + "; " + tickDiagnostics);
+                    if (nowInState)
+                    {
+                        recordPointerAction();
+                        return true;
+                    }
+                    await Task.Delay(750);
+                }
+                return false;
+            }
+
             async Task<string> PickFirstTraditionRadioAsync(
                 List<string> steps,
                 Action recordPointerAction)
@@ -9743,6 +9803,77 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 return await fail(new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_power_rating_edited"] = false },
                     "The rated power did not visibly change to rating two after a delivered press.",
                     "06m-sr6-power-rating-missing");
+            // Gen25 item 2 (T1364): change-one + cancel-a-further-proposed-edit.
+            // Change one: untick the picked spell through the same pointer route
+            // the pick used, then pick a different legal spell from the same
+            // domain (the replacement). Cancel a further proposed edit: re-tick
+            // the original spell (a legal extra pick that the preview would
+            // price) and untick it again - that is the cancellation; the confirm
+            // step has no separate cancel button, so the toggle route IS the
+            // product's proposed-edit cancellation path. The replacement must
+            // stay checked throughout and the route continues with the
+            // replacement id so the save-time sidecar verifies the document
+            // that was actually saved.
+            string originalSpellId = pickedSpellId;
+            bool spellUnticked = await ToggleDomainCheckboxAsync(
+                steps, recordPointerAction, "spells", originalSpellId, wantChecked: false);
+            assertions["sr6_spell_change_unticked"] = spellUnticked;
+            RecordStep(steps, "sr6 magic leg: change-one unticked spell '" + originalSpellId + "'; landed=" + spellUnticked);
+            if (!spellUnticked)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_change_unticked"] = false },
+                    "Failed: the picked spell could not be unticked via pointer delivery.",
+                    "06m-sr6-spell-change-untick-missing");
+            }
+            string replacementSpellId = await PickFirstDomainCheckboxAsync(
+                steps, recordPointerAction, "spells", excludeIds: [originalSpellId]);
+            assertions["sr6_spell_changed"] = replacementSpellId.Length > 0;
+            RecordStep(steps, "sr6 magic leg: replacement spell picked='" + replacementSpellId + "'");
+            if (replacementSpellId.Length == 0)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_changed"] = false },
+                    "Failed: the replacement spell pick did not land via pointer delivery.",
+                    "06m-sr6-spell-change-pick-missing");
+            }
+            pickedSpellId = replacementSpellId;
+            bool spellReticked = await ToggleDomainCheckboxAsync(
+                steps, recordPointerAction, "spells", originalSpellId, wantChecked: true);
+            assertions["sr6_spell_cancel_reticked"] = spellReticked;
+            RecordStep(steps, "sr6 magic leg: cancel proposed re-tick of spell '" + originalSpellId + "'; landed=" + spellReticked);
+            if (!spellReticked)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_cancel_reticked"] = false },
+                    "Failed: the further proposed edit (re-ticking the original spell) did not land via pointer delivery.",
+                    "06m-sr6-spell-cancel-retick-missing");
+            }
+            bool spellCancelled = await ToggleDomainCheckboxAsync(
+                steps, recordPointerAction, "spells", originalSpellId, wantChecked: false);
+            assertions["sr6_spell_cancelled"] = spellCancelled;
+            RecordStep(steps, "sr6 magic leg: cancel unticked spell '" + originalSpellId + "'; landed=" + spellCancelled);
+            if (!spellCancelled)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_cancelled"] = false },
+                    "Failed: the further proposed edit could not be cancelled via pointer delivery.",
+                    "06m-sr6-spell-cancel-untick-missing");
+            }
+            bool replacementRetained = await Dispatcher.UIThread.InvokeAsync(() =>
+                Active().GetVisualDescendants().OfType<CheckBox>()
+                .FirstOrDefault(c => AutomationProperties.GetAutomationId(c) == "sr6-talent-domain-" + pickedSpellId
+                    && string.Equals(c.Tag as string, "spells", StringComparison.Ordinal))
+                    ?.IsChecked == true);
+            assertions["sr6_spell_cancel_replacement_retained"] = replacementRetained;
+            RecordStep(steps, "sr6 magic leg: replacement spell '" + pickedSpellId + "' stayed checked through the cancel; retained=" + replacementRetained);
+            if (!replacementRetained)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_cancel_replacement_retained"] = false },
+                    "Failed: the replacement spell lost its checked state during the cancel step.",
+                    "06m-sr6-spell-cancel-replacement-lost");
+            }
             string pickedTraditionId = await PickFirstTraditionRadioAsync(steps, recordPointerAction);
             assertions["sr6_tradition_picked"] = pickedTraditionId.Length > 0;
             RecordStep(steps, "sr6 magic leg: tradition picked='" + pickedTraditionId + "'");
@@ -9943,7 +10074,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     Directory.CreateDirectory(sidecarDir);
                 File.WriteAllText(magicSidecarPath, sidecarJson);
                 RecordStep(steps, "sr6 magic leg: magic-reopen sidecar written with spell '"
-                    + pickedPowerId + "' rating 2 + tradition '" + pickedTraditionId + "'");
+                    + pickedSpellId + "' + adept power '" + pickedPowerId + "' rating 2 + tradition '" + pickedTraditionId + "'");
             }
 
             return new DesktopUserJourneyWorkflowEvidence(
@@ -9952,7 +10083,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 Assertions: assertions,
                 InteractionNotes:
                 [
-"SR6 magic-editor leg (mystic-adept route): the method ranks were assigned through the proven combo discipline, the mystic-adept+rank-compatible-dwarf foundation committed a pass-1 zero-spend decision (the fresh-flow catalog is decision-gated, so pass-1 renders the honest no-options note), back-nav re-prepared the preview with the seeded catalogs, one spell and one adept power were picked via pointer delivery from the dual domains, the tradition was picked through the new single-select radios, each pick invalidated the held preview, back-nav re-prepared again with all picks included, the fresh preview confirmed, finalize rendered, the loss ack ticked, the wizard closed and the workspace saved.",
+"SR6 magic-editor leg (mystic-adept route): the method ranks were assigned through the proven combo discipline, the mystic-adept+rank-compatible-dwarf foundation committed a pass-1 zero-spend decision (the fresh-flow catalog is decision-gated, so pass-1 renders the honest no-options note), back-nav re-prepared the preview with the seeded catalogs, one spell and one adept power were picked via pointer delivery from the dual domains, the spell pick was then changed once by unticking the original spell and picking a replacement through the same pointer route, a further proposed edit was proposed by re-ticking the original spell and cancelled by unticking it again while the replacement stayed checked, the tradition was picked through the new single-select radios, each pick invalidated the held preview, back-nav re-prepared again with all picks included, the fresh preview confirmed, finalize rendered, the loss ack ticked, the wizard closed and the workspace saved.",
                 ]);
         }
 
