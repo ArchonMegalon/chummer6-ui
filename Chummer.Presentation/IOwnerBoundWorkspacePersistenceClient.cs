@@ -37,6 +37,18 @@ public interface IOwnerBoundWorkspacePersistenceClient
 /// </summary>
 public interface IOwnerBoundWorkspacePersistencePresenter
 {
+    Task<bool> RefreshLocalSaveViewAsync(OwnerContextStamp originalOwner,
+        CharacterWorkspaceId workspaceId, long expectedContentRevision, CancellationToken ct)
+        => Task.FromResult(false);
+
+    async Task<WorkspaceSaveObservation> ObserveSaveAsync(OwnerContextStamp originalOwner,
+        CharacterWorkspaceId workspaceId, long expectedContentRevision, CancellationToken ct)
+    {
+        var result = await SaveAsync(originalOwner, workspaceId, expectedContentRevision, ct);
+        // Existing presenters can report Unavailable without having observed a refusal.
+        return new(result.Success || result.Outcome != WorkspaceOperationOutcome.Unavailable ? result : null);
+    }
+
     Task<CommandResult<WorkspaceMetadataResult>> UpdateMetadataAsync(
         OwnerContextStamp originalOwner, CharacterWorkspaceId workspaceId,
         long expectedContentRevision, UpdateWorkspaceMetadata command, CancellationToken ct);
@@ -52,3 +64,7 @@ public interface IOwnerBoundWorkspacePersistencePresenter
         OwnerContextStamp originalOwner, CharacterWorkspaceId workspaceId,
         long expectedContentRevision, bool confirmed, CancellationToken ct);
 }
+
+/// <summary>One save's canonical result; absent evidence never means success or a safe retry.</summary>
+public sealed record WorkspaceSaveObservation(CommandResult<WorkspaceSaveReceipt>? CanonicalResult,
+    bool RefusedBeforeDispatch = false);

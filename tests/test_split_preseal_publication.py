@@ -362,7 +362,7 @@ def test_bootstrap_source_anchor_fixtures_have_exact_recipe_membership() -> None
 
 def test_owner_context_recipe_accepts_only_exact_reviewed_file_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     members = preseal.OWNER_CONTEXT_RECIPE_PATHS
-    assert len(members) == 107
+    assert len(members) == 109
     assert {
         "Chummer.Desktop.Runtime/InProcessChummerClient.LocalRoster.cs",
         "Chummer.Desktop.Runtime/WorkspaceOwnerLeaseAdmission.cs",
@@ -1509,6 +1509,34 @@ def test_forged_deletion_marker_metadata_cannot_replace_exact_base_binding(tmp_p
 
 
 
+@pytest.mark.parametrize("name", [
+    "Sr5LocalPlayJournalCapacityTests.cs", "Sr5LocalPlayPresenterIsolationTests.cs",
+])
+def test_shared_play_regressions_have_exact_source_only_recipe_membership(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str,
+) -> None:
+    member = f"Chummer.Tests/Presentation/{name}"
+    assert member in preseal.OWNER_CONTEXT_RECIPE_PATHS
+    assert member in preseal.ALLOWED_RECIPE_PATHS
+    payload = (REPO_ROOT / member).read_bytes()
+    monkeypatch.setattr(preseal, "git", lambda *args, **kwargs: f"A\t{member}")
+    monkeypatch.setattr(preseal, "commit_bytes", lambda *args: payload)
+    monkeypatch.setattr(preseal, "commit_blob", lambda *args: "c" * 40)
+    assert preseal.diff_rows(tmp_path, "a" * 40, "b" * 40) == [{
+        "path": member, "status": "A", "blob": "c" * 40,
+        "sha256": preseal.sha256_bytes(payload), "sizeBytes": len(payload),
+    }]
+    for forbidden in (
+        "Chummer.Tests/Presentation/Sr5LocalPlayUnreviewedTests.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlay*.cs",
+        "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.Unreviewed.cs",
+        *preseal.CANONICAL_LOCK_PATHS, preseal.MARKER_PATH,
+    ):
+        monkeypatch.setattr(preseal, "git", lambda *args, name=forbidden, **kwargs: f"A\t{name}")
+        with pytest.raises(preseal.PresealError, match="path is not allowed"):
+            preseal.diff_rows(tmp_path, "a" * 40, "b" * 40)
+
+
 def test_pipeline_app_source_inputs_are_explicit_preseal_recipe_paths() -> None:
     """R7: owner-approved Windows client deliverables ride the explicit preseal recipe path set."""
     members = {
@@ -1550,3 +1578,40 @@ def test_no_unreviewed_mainwindow_paths_in_preseal_recipe_paths() -> None:
         "Chummer.Avalonia/MainWindow.SelectionHandlers.cs",
     }
     assert forbidden.isdisjoint(preseal.ALLOWED_RECIPE_PATHS)
+
+
+def test_shared_wizard_recipe_membership_is_exact_and_closed(tmp_path, monkeypatch) -> None:
+    expected = {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.WizardMutation.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspacePersistenceClient.cs",
+        "Chummer.Presentation/IWorkspaceWizardMutationClient.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.ConditionMonitor.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.SaveObservation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WizardMutation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceMutations.cs",
+        "Chummer.Presentation/Overview/ConditionMonitorEditorState.cs",
+        "Chummer.Presentation/Overview/WorkspaceXmlMutationCatalog.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/Chummer.CommonWizard.ObservationTests.csproj",
+        "tests/Chummer.CommonWizard.ObservationTests/Program.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/README.md",
+        "tests/Chummer.ConditionWizard.ObservationTests/Chummer.ConditionWizard.ObservationTests.csproj",
+        "tests/Chummer.ConditionWizard.ObservationTests/Program.cs",
+        "tests/Chummer.ConditionWizard.ObservationTests/README.md",
+    }
+    assert preseal.WIZARD_SOURCE_FILES == expected
+    assert expected <= preseal.ALLOWED_RECIPE_PATHS
+    monkeypatch.setattr(preseal, "git", lambda *args, **kwargs:
+        "\n".join(f"M\t{name}" for name in sorted(expected)))
+    monkeypatch.setattr(preseal, "commit_bytes", lambda *args: b"reviewed-wizard-source")
+    monkeypatch.setattr(preseal, "commit_blob", lambda *args: "c" * 40)
+    assert {row["path"] for row in preseal.diff_rows(tmp_path, "a" * 40, "b" * 40)} == expected
+    for forbidden in (
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.UnreviewedWizard.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/Unreviewed.cs",
+        "tests/Chummer.ConditionWizard.ObservationTests/Unreviewed.cs",
+        "tests/Unreviewed.ObservationTests/Program.cs",
+        *preseal.CANONICAL_LOCK_PATHS, preseal.MARKER_PATH,
+    ):
+        monkeypatch.setattr(preseal, "git", lambda *args, name=forbidden, **kwargs: f"M\t{name}")
+        with pytest.raises(preseal.PresealError, match="path is not allowed"):
+            preseal.diff_rows(tmp_path, "a" * 40, "b" * 40)

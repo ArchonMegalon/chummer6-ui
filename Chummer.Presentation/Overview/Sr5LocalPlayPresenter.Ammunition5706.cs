@@ -54,14 +54,15 @@ public sealed partial class Sr5LocalPlayPresenter
             frame.Context.CharacterId, request, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         if (!IsCurrent(frame)) return;
-        if (result.Payload is { } review && result.Failure is null && result.NotImplemented is null)
+        if (result.Payload is { } review && result.Failure is null && result.NotImplemented is null
+            && ReviewBelongsTo(frame, review.Request))
         {
             // Retain exactly what Ammunition reviewed; controls cannot amend the intent at confirmation.
             _ammunitionReviewedRequest5706 = JsonSerializer.Serialize(review.Request);
-            _screen = new(frame, null, "Review loaded and inventory quantities. Nothing has been applied.")
-                { AmmunitionReview5706 = review };
+            PublishScreen(frame.Context, new(frame, null, "Review loaded and inventory quantities. Nothing has been applied.")
+                { AmmunitionReview5706 = review });
         }
-        else _screen = new(frame, null, AmmunitionFailure5706(result.Failure));
+        else PublishScreen(frame.Context, new(frame, null, AmmunitionFailure5706(result.Failure)));
     }, ct);
 
     public void CancelAmmunitionReview5706(Sr5LocalPlayFrame frame)
@@ -69,7 +70,7 @@ public sealed partial class Sr5LocalPlayPresenter
         if (!IsBusy && IsCurrent(frame) && _screen.Pending is null)
         {
             _ammunitionReviewedRequest5706 = null;
-            _screen = new(frame, null, "Ammunition review cancelled. Nothing was applied.");
+            PublishScreen(frame.Context, new(frame, null, "Ammunition review cancelled. Nothing was applied."));
         }
     }
 
@@ -91,7 +92,7 @@ public sealed partial class Sr5LocalPlayPresenter
             ct.ThrowIfCancellationRequested();
             var pending = await Task.Run(() => journal.Prepare(frame.Context.Owner.Owner.NormalizedValue,
                 frame.Context.CharacterId, frozen, review.PayloadDigest), ct).ConfigureAwait(false);
-            if (SameView(frame.Context)) _screen = new(null, pending, "Original ammunition request saved. Applying this exact request…");
+            if (SameView(frame.Context)) PublishScreen(frame.Context, new(null, pending, "Original ammunition request saved. Applying this exact request…"));
             if (!Current(frame.Context) || ct.IsCancellationRequested) return;
             try
             {
