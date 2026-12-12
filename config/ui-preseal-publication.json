@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "fe65a3f635b8565283c8789ca8699254a70eef7d",
-  "baseTree": "002537dc7c0715c5f5e376d8625b8394021b51a3",
+  "baseCommit": "35856eef6743d2e61b70a221829b71b574cffbd2",
+  "baseTree": "bd0f86090e40f5921b128e2a7bda88f3a6a7c601",
   "canonicalSealedLocks": [
     {
       "blob": "8a6c20e2575b01caab60fdea5f1937e3e1d6a9f6",
@@ -44,27 +44,34 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "e4c89dc414294bd870424e52ce3d5c8d1a6df866",
-      "path": "Chummer.Presentation/Overview/DesktopAliceAssistant.cs",
-      "sha256": "f052a37b7571a125821c13e52862cf599f66d5bd4874148acbc8e13818a54125",
-      "sizeBytes": 50379,
+      "blob": "bd3490860791fa01b1a3bb450ebec8845bc14d78",
+      "path": "Chummer.Avalonia/DesktopRuleEnvironmentStudioWindow.cs",
+      "sha256": "c52cd8fc95ecc8ebddb42398e9e1cb3cafb8018f283b70bbd9c35776eef46403",
+      "sizeBytes": 24033,
       "status": "M"
     },
     {
-      "blob": "45be949911716fdbfbf44932bf9d63b6fc22ebf3",
-      "path": "Chummer.Tests/Presentation/DialogCoordinatorTests.cs",
-      "sha256": "856f84fc0802f9fc8c547f112b16ea4fe271a31de59740519662bb4ed5e47522",
-      "sizeBytes": 159030,
+      "blob": "429df148f46607d43cb1cd9f00de2099ac62361b",
+      "path": "Chummer.Desktop.Runtime/InProcessChummerClient.OutputOwnerContext.cs",
+      "sha256": "6bc2d811f3dc3304740df0f6498fa4d1deefc548d8cf215aa43549cfdec5f6a0",
+      "sizeBytes": 5631,
       "status": "M"
     },
     {
-      "blob": "634692deca5a30a359b8bb37e091c4de9272933d",
-      "path": "scripts/ai/verify_split_preseal_publication.py",
-      "sha256": "95e983cb2f5ae76a6a4ee39a0be3a811c876790bd5b8fa0fd68bb62163d11cec",
-      "sizeBytes": 92083,
+      "blob": "dcf0455346b7a67e68101490ec4acd629e7fec91",
+      "path": "Chummer.Presentation/IOwnerBoundWorkspaceOutputClient.cs",
+      "sha256": "ee9f13f9b6a230ee3872b9fa2cf897a376b5b149952eea68589733335feda3bf",
+      "sizeBytes": 1141,
+      "status": "M"
+    },
+    {
+      "blob": "f5ae0b33e484cd38af4ee2602e7b7cca1e344823",
+      "path": "Chummer.Tests/InProcessChummerClientRulesetPluginTests.cs",
+      "sha256": "9fb99a7449c99dfdc0bd185cb4acbf703b139e2af7c5b751d06dc044d5ff530f",
+      "sizeBytes": 103566,
       "status": "M"
     }
   ],
-  "recipeTree": "bdea2218d6f9854a51c4e6e11366dcf5af1b08c4",
+  "recipeTree": "b81e1a2c7404a9fefc3c278d5c90b2e0287f6af7",
   "releaseClaim": false
 }
