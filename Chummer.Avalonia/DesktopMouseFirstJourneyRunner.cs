@@ -1329,6 +1329,35 @@ internal static class DesktopMouseFirstJourneyRunner
                         RecordStep(steps, "reopen magic tradition verified: " + reopenedMagic.TraditionId);
                     }
                     }
+                    // Gen25 item 2 (T1360): Core-reported balances verified
+                    // presence-for-presence. A sidecar that carried the saved
+                    // balances demands the retained document report the same
+                    // Core-computed numbers; a sidecar without them (the
+                    // diagnostic-read failed at save time) stays honest and
+                    // does not fabricate a demand the save leg could not
+                    // satisfy.
+                    if (magicExpectations.RemainingKarma is int expectedKarma)
+                    {
+                        if (reopenedMagic.RemainingKarma != expectedKarma)
+                        {
+                            throw new InvalidOperationException(
+                                "reopen magic-selection check: retained document reports remaining karma "
+                                + reopenedMagic.RemainingKarma + " but the saved balances reported "
+                                + expectedKarma);
+                        }
+                        RecordStep(steps, "reopen magic balances verified: karma=" + reopenedMagic.RemainingKarma);
+                    }
+                    if (magicExpectations.RemainingNuyen is int expectedNuyen)
+                    {
+                        if (reopenedMagic.RemainingNuyen != expectedNuyen)
+                        {
+                            throw new InvalidOperationException(
+                                "reopen magic-selection check: retained document reports remaining nuyen "
+                                + reopenedMagic.RemainingNuyen + " but the saved balances reported "
+                                + expectedNuyen);
+                        }
+                        RecordStep(steps, "reopen magic balances verified: nuyen=" + reopenedMagic.RemainingNuyen);
+                    }
                 }
                 // WIN-010 T1077: skill-editor legs export their driven rating to
                 // the skill-reopen sidecar after a successful save; the
@@ -8416,7 +8445,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             if (!string.IsNullOrWhiteSpace(magicSidecarPath)
                 && (pickedSpellId.Length > 0 || pickedPowerId.Length > 0 || pickedTraditionId.Length > 0))
             {
-                var jsonOptions = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
+                var jsonOptions = new System.Text.Json.JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+                    // Gen25 item 2: a balance the save-time read could not
+                    // capture is OMITTED, not serialized as null, so the
+                    // sidecar genuinely carries no balance marker and the
+                    // reopen comparison stays presence-for-presence.
+                    DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+                };
                 string sidecarJson = System.Text.Json.JsonSerializer.Serialize(
                     new MagicReopenSidecarPayload
                     {
@@ -10062,12 +10099,45 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 && (pickedSpellId.Length > 0 || pickedPowerId.Length > 0 || pickedTraditionId.Length > 0))
             {
                 var jsonOptions = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
+                // Gen25 item 2: the Core-reported balances at save time travel
+                // with the selections. The retained document is re-read through
+                // the owner-bound evidence reader (same discipline as the reopen
+                // leg); a failed balance read leaves the sidecar WITHOUT the
+                // balance markers so the reopen comparison stays
+                // presence-for-presence honest rather than failing closed on a
+                // diagnostic-only read.
+                int? sidecarKarma = null;
+                int? sidecarNuyen = null;
+                try
+                {
+                    string? saveTimeWorkspaceId = window.SnapshotStateForAutomation().WorkspaceId?.Value;
+                    MagicSelectionEvidence savedMagicEvidence = await ReadWorkspaceMagicSelectionEvidenceAsync(
+                        window,
+                        saveTimeWorkspaceId ?? string.Empty,
+                        ct);
+                    if (savedMagicEvidence.Succeeded)
+                    {
+                        sidecarKarma = savedMagicEvidence.RemainingKarma;
+                        sidecarNuyen = savedMagicEvidence.RemainingNuyen;
+                        RecordStep(steps, "sr6 magic leg: save-time balances captured karma=" + sidecarKarma + " nuyen=" + sidecarNuyen);
+                    }
+                    else
+                    {
+                        RecordStep(steps, "sr6 magic leg: save-time balance read failed (sidecar carries no balances): " + savedMagicEvidence.Diagnostics);
+                    }
+                }
+                catch (Exception balanceEx) when (balanceEx is InvalidOperationException or TimeoutException or OperationCanceledException)
+                {
+                    RecordStep(steps, "sr6 magic leg: save-time balance read threw (sidecar carries no balances): " + balanceEx.Message);
+                }
                 string sidecarJson = System.Text.Json.JsonSerializer.Serialize(
                     new MagicReopenSidecarPayload
                     {
                         Spells = pickedSpellId.Length > 0 ? [pickedSpellId] : [],
                         Powers = pickedPowerId.Length > 0 ? [new MagicReopenPowerPayload { Id = pickedPowerId, Rating = 2 }] : [],
                         Tradition = pickedTraditionId.Length > 0 ? pickedTraditionId : string.Empty,
+                        RemainingKarma = sidecarKarma,
+                        RemainingNuyen = sidecarNuyen,
                     }, jsonOptions);
                 string sidecarDir = Path.GetDirectoryName(magicSidecarPath) ?? string.Empty;
                 if (!string.IsNullOrEmpty(sidecarDir))
@@ -10092,13 +10162,20 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             List<string> SpellIds,
             List<(string Id, int Rating)> PowerRatings,
             string Diagnostics,
-            string TraditionId);
+            string TraditionId,
+            int? RemainingKarma = null,
+            int? RemainingNuyen = null);
 
         internal sealed record MagicReopenSidecarPayload
         {
             public List<string> Spells { get; init; } = [];
             public List<MagicReopenPowerPayload> Powers { get; init; } = [];
             public string Tradition { get; init; } = string.Empty;
+            // Gen25 item 2: the Core-reported balances at save time travel with
+            // the selections so the fresh-process reopen leg can verify the
+            // retained document reports the same Core-computed numbers.
+            public int? RemainingKarma { get; init; }
+            public int? RemainingNuyen { get; init; }
         }
 
         internal sealed record MagicReopenPowerPayload
@@ -10110,7 +10187,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         internal sealed record MagicSelectionExpectations(
             List<string> SpellIds,
             List<(string Id, int Rating)> PowerExpectations,
-            string TraditionId);
+            string TraditionId,
+            int? RemainingKarma = null,
+            int? RemainingNuyen = null);
 
         /// <summary>
         /// WIN-009 gen18 (Controller9637): reads the retained workspace
@@ -10290,9 +10369,41 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     }
                 }
             }
+            // Gen25 item 2: Core-reported balances. The SR6 projector writes the
+            // remaining karma/nuyen on the root character element (Set("karma"/
+            // "nuyen", ...) in Sr6CreationCharacterProjector). A missing balance
+            // marker is legal for documents the projector has not yet balanced
+            // (pre-finalization drafts) - report null with a diagnostic note
+            // rather than failing closed, because the balance comparison is a
+            // save-vs-reopen equality check and null never fabricates a 0.
+            int? remainingKarma = null;
+            int? remainingNuyen = null;
+            List<string> balanceNotes = new();
+            if (root.Elements("karma").ToArray() is [var karmaElement]
+                && !karmaElement.HasElements
+                && int.TryParse(karmaElement.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedKarma))
+            {
+                remainingKarma = parsedKarma;
+            }
+            else
+            {
+                balanceNotes.Add("karma-balance-unreadable");
+            }
+            if (root.Elements("nuyen").ToArray() is [var nuyenElement]
+                && !nuyenElement.HasElements
+                && int.TryParse(nuyenElement.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedNuyen))
+            {
+                remainingNuyen = parsedNuyen;
+            }
+            else
+            {
+                balanceNotes.Add("nuyen-balance-unreadable");
+            }
             return new MagicSelectionEvidence(true, spellIds, powerRatings, "magic-selection read: spells=[" + string.Join(", ", spellIds)
                 + "]; powers=[" + string.Join("; ", powerRatings.Select(pr => pr.Id + "=r" + pr.Rating))
-                + "]; tradition=" + (traditionId.Length == 0 ? "<none>" : traditionId), traditionId);
+                + "]; tradition=" + (traditionId.Length == 0 ? "<none>" : traditionId)
+                + (balanceNotes.Count > 0 ? "; " + string.Join(",", balanceNotes) : string.Empty), traditionId,
+                remainingKarma, remainingNuyen);
         }
 
         internal static async Task<SkillSelectionEvidence> ReadWorkspaceSkillEvidenceAsync(
@@ -10543,7 +10654,25 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 throw new InvalidOperationException(
                     "magic-reopen sidecar carries no expectations: " + path);
             }
-            return new MagicSelectionExpectations(spells, powers, traditionId);
+            // Gen25 item 2: optional Core-reported balances. The writer sets them
+            // only when the retained document reported readable balances; the
+            // reopen leg compares presence-for-presence (a sidecar without the
+            // balance never demands one from the document).
+            int? remainingKarma = null;
+            int? remainingNuyen = null;
+            if (rootElement.TryGetProperty("remainingKarma", out JsonElement karmaProperty)
+                && karmaProperty.ValueKind == JsonValueKind.Number
+                && karmaProperty.TryGetInt32(out int parsedSidecarKarma))
+            {
+                remainingKarma = parsedSidecarKarma;
+            }
+            if (rootElement.TryGetProperty("remainingNuyen", out JsonElement nuyenProperty)
+                && nuyenProperty.ValueKind == JsonValueKind.Number
+                && nuyenProperty.TryGetInt32(out int parsedSidecarNuyen))
+            {
+                remainingNuyen = parsedSidecarNuyen;
+            }
+            return new MagicSelectionExpectations(spells, powers, traditionId, remainingKarma, remainingNuyen);
         }
         internal sealed record SkillSelectionExpectations(IReadOnlyList<(string SkillId, int Rating)> Skills)
         {
