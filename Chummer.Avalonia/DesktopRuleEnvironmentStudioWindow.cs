@@ -2,6 +2,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Chummer.Presentation.Shell;
+using Chummer.Application.Owners;
 using Chummer.Contracts.Characters;
 using Chummer.Contracts.Content;
 using Chummer.Contracts.Presentation;
@@ -15,19 +18,25 @@ namespace Chummer.Avalonia;
 internal sealed class DesktopRuleEnvironmentStudioWindow : Window
 {
     private readonly DesktopInstallLinkingState _installState;
-    private readonly IReadOnlyList<WorkspaceListItem> _recentWorkspaces;
+    private readonly OwnerContextStamp? _displayOwner;
+    private readonly long? _displayRevision;
+    private readonly IChummerClient _client;
     private readonly WorkspacePortabilityActivity? _portabilityActivity;
     private readonly RuleEnvironmentStudioProjection _projection;
 
     private DesktopRuleEnvironmentStudioWindow(
         Window owner,
         DesktopInstallLinkingState installState,
-        IReadOnlyList<WorkspaceListItem> recentWorkspaces,
+        IChummerClient client,
+        OwnerContextStamp? displayOwner,
+        long? displayRevision,
         WorkspacePortabilityActivity? portabilityActivity,
         RuleEnvironmentStudioProjection projection)
     {
         _installState = installState;
-        _recentWorkspaces = recentWorkspaces;
+        _client = client;
+        _displayOwner = displayOwner;
+        _displayRevision = displayRevision;
         _portabilityActivity = portabilityActivity;
         _projection = projection;
         _activeWorkspaceId = projection.WorkspaceId;
@@ -99,7 +108,27 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         string? selectedWorkspaceId = activeWorkspaceId;
         DesktopRuleEnvironmentStudioWindow dialog = await CreateAsync(
             owner, headId, portabilityActivity, selectedWorkspaceId).ConfigureAwait(true);
-        await dialog.ShowDialog(owner);
+        var shell = App.Services?.GetService(typeof(IShellPresenter)) as IShellPresenter;
+        void CloseOnOwnerChange(object? sender, EventArgs args)
+        {
+            void Check()
+            {
+                if (dialog.IsVisible && !dialog.IsDisplayedOwnerCurrent()) dialog.Close();
+            }
+
+            if (Dispatcher.UIThread.CheckAccess()) Check();
+            else Dispatcher.UIThread.Post(Check);
+        }
+
+        if (shell is not null) shell.StateChanged += CloseOnOwnerChange;
+        try
+        {
+            if (dialog.IsDisplayedOwnerCurrent()) await dialog.ShowDialog(owner);
+        }
+        finally
+        {
+            if (shell is not null) shell.StateChanged -= CloseOnOwnerChange;
+        }
     }
 
     private static async Task<DesktopRuleEnvironmentStudioWindow> CreateAsync(
@@ -112,9 +141,20 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
             ?? throw new InvalidOperationException("Desktop rule environment studio requires an IChummerClient instance."));
 
         DesktopInstallLinkingState installState = DesktopInstallLinkingRuntime.LoadOrCreateState(headId);
+        var bound = client as IOwnerBoundWorkspaceMutationClient;
+        OwnerContextStamp? displayOwner = bound?.CaptureOwnerContext();
         IReadOnlyList<WorkspaceListItem> workspaces = await ReadWorkspacesAsync(client).ConfigureAwait(true);
+        var selected = ResolveLeadWorkspace(workspaces, activeWorkspaceId);
         RuleEnvironmentStudioProjection projection = await ReadBuildExplainProjectionAsync(client, workspaces, activeWorkspaceId).ConfigureAwait(true);
-        return new DesktopRuleEnvironmentStudioWindow(owner, installState, workspaces, portabilityActivity, projection);
+        if (bound is not null && displayOwner != bound.CaptureOwnerContext())
+        {
+            projection = await ReadBuildExplainProjectionAsync(client, Array.Empty<WorkspaceListItem>(), null).ConfigureAwait(true);
+            displayOwner = null;
+            selected = null;
+            portabilityActivity = null;
+        }
+        return new DesktopRuleEnvironmentStudioWindow(owner, installState, client, displayOwner,
+            selected?.ContentRevision, portabilityActivity, projection);
     }
 
     private static async Task<IReadOnlyList<WorkspaceListItem>> ReadWorkspacesAsync(IChummerClient client)
@@ -124,7 +164,6 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
             IReadOnlyList<WorkspaceListItem> workspaces = await client.ListWorkspacesAsync(CancellationToken.None).ConfigureAwait(false);
             return workspaces
                 .OrderByDescending(static workspace => workspace.LastUpdatedUtc)
-                .Take(5)
                 .ToArray();
         }
         catch
@@ -322,6 +361,7 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
             Button? holder = null;
             Button amendButton = CreateButton("Amend from portable export", () => RunAmendRoundTripAsync(owner, holder!));
             amendButton.Name = "AmendRoundTripButton";
+            amendButton.IsEnabled = CanAmendDisplayedRunner();
             holder = amendButton;
             actions.Add(amendButton);
         }
@@ -355,71 +395,52 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         // Actionable missing-package recovery: close this window and re-run the
         // SAME captured binding (head id, portability activity, selected runner)
         // so the projection reads bind to the same runner again.
+        var stillCurrent = IsDisplayedOwnerCurrent();
         Close();
-        await ShowAsync(owner, _installState.HeadId, _portabilityActivity, _activeWorkspaceId).ConfigureAwait(true);
+        if (stillCurrent) await ShowAsync(owner, _installState.HeadId, _portabilityActivity, _activeWorkspaceId).ConfigureAwait(true);
     }
 
     private WorkspaceAmendRoundTripRecord? _lastAmendRoundTrip;
     private StackPanel? _amendBody;
     private readonly string? _activeWorkspaceId;
 
+    private bool IsDisplayedOwnerCurrent()
+    {
+        if (_client is not IOwnerBoundWorkspaceMutationClient bound) return _displayOwner is null;
+        try { return _displayOwner is { IsValid: true } owner && bound.CaptureOwnerContext() == owner; }
+        catch (InvalidOperationException) { return false; }
+    }
+
+    private bool CanAmendDisplayedRunner()
+        => _displayOwner is { IsValid: true } && _displayRevision is > 0
+            && _client is IOwnerBoundPortableAmendClient && IsDisplayedOwnerCurrent();
+
     private async Task RunAmendRoundTripAsync(Window owner, Button amendButton)
     {
         amendButton.IsEnabled = false;
-
         try
         {
-            IChummerClient client = (IChummerClient)(App.Services?.GetService(typeof(IChummerClient))
-                ?? throw new InvalidOperationException("Desktop rule environment studio requires an IChummerClient instance."));
-
-            if (string.IsNullOrWhiteSpace(_projection.WorkspaceId))
+            if (!CanAmendDisplayedRunner() || _displayOwner is not { } originalOwner
+                || _displayRevision is not { } revision || string.IsNullOrWhiteSpace(_projection.WorkspaceId)
+                || _client is not IOwnerBoundPortableAmendClient amend)
             {
-                _lastAmendRoundTrip = WorkspaceAmendRoundTripRecord.Failure(
-                    "No workspace is attached to the rules environment yet, so there is nothing to amend.");
-                RefreshAmendBody();
-                return;
+                _lastAmendRoundTrip = WorkspaceAmendRoundTripRecord.Failure("Reopen Rules Setup for the current runner.");
             }
-
-            var workspaceId = new CharacterWorkspaceId(_projection.WorkspaceId);
-
-            WorkspaceExportResult exportResult = await new WorkspacePersistenceService()
-                .ExportAsync(client, workspaceId, CancellationToken.None)
-                .ConfigureAwait(true);
-            if (!exportResult.Success || exportResult.Receipt is null)
+            else
             {
-                _lastAmendRoundTrip = WorkspaceAmendRoundTripRecord.Failure(
-                    $"Amend aborted at export: {exportResult.Error ?? "unknown error"}");
-                RefreshAmendBody();
-                return;
+                var result = await amend.AmendFromPortableExportAsync(originalOwner,
+                    new CharacterWorkspaceId(_projection.WorkspaceId), revision, CancellationToken.None).ConfigureAwait(true);
+                if (!CanAmendDisplayedRunner()) { Close(); return; }
+                _lastAmendRoundTrip = WorkspaceAmendRoundTripRecord.CreateSuccess(result.Export, result.Import);
             }
-
-            byte[] exportedBytes = Convert.FromBase64String(exportResult.Receipt.ContentBase64);
-            string exportedContent = System.Text.Encoding.UTF8.GetString(exportedBytes);
-
-            WorkspaceImportResult importResult = await client.ImportAsync(
-                new WorkspaceImportDocument(
-                    exportedContent,
-                    exportResult.Receipt.RulesetId,
-                    exportResult.Receipt.Format),
-                CancellationToken.None).ConfigureAwait(true);
-
-            _lastAmendRoundTrip = WorkspaceAmendRoundTripRecord.CreateSuccess(
-                exportResult.Receipt,
-                importResult);
-            RefreshAmendBody();
         }
         catch (Exception ex)
         {
+            if (!CanAmendDisplayedRunner()) { Close(); return; }
             _lastAmendRoundTrip = WorkspaceAmendRoundTripRecord.Failure(ex.Message);
-            RefreshAmendBody();
         }
-        finally
-        {
-            if (amendButton is not null)
-            {
-                amendButton.IsEnabled = true;
-            }
-        }
+        RefreshAmendBody();
+        amendButton.IsEnabled = CanAmendDisplayedRunner();
     }
 
     private void RefreshAmendBody()
@@ -460,12 +481,11 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
             }
         };
 
-        if (roundTrip.ExportReceipt is not null)
+        if (roundTrip.ExportReceipt?.Portability is { } portability)
         {
-            WorkspacePortabilityReceipt portability = roundTrip.ExportReceipt.Portability;
             lines.Add(new TextBlock
             {
-                Text = $"Export receipt: {roundTrip.ExportReceipt.Portability.ReceiptSummary} ({roundTrip.ExportReceipt.Format})",
+                Text = $"Export receipt: {portability.ReceiptSummary} ({roundTrip.ExportReceipt.Format})",
                 TextWrapping = TextWrapping.Wrap
             });
             lines.Add(new TextBlock

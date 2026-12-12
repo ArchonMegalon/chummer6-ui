@@ -14,3 +14,9 @@ public interface IOwnerBoundWorkspaceOutputClient
     Task<CommandResult<WorkspacePrintReceipt>> PrintAsync(OwnerContextStamp originalOwner,
         CharacterWorkspaceId id, long expectedContentRevision, CancellationToken ct);
 }
+
+public interface IOwnerBoundPortableAmendClient
+{
+    Task<(WorkspaceExportReceipt Export, WorkspaceImportResult Import)> AmendFromPortableExportAsync(
+        OwnerContextStamp originalOwner, CharacterWorkspaceId workspaceId, long contentRevision, CancellationToken ct);
+}
