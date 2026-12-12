@@ -1525,6 +1525,9 @@ public static class WorkspaceCollectionEditorProjector
             "aiprograms" => new(key, "aiPrograms", WorkspaceCollectionKind.MatrixProgram),
             "initiationgrades" => new(key, "initiationGrades", WorkspaceCollectionKind.InitiationGrade),
             "spirits" => new(key, "spirits", WorkspaceCollectionKind.Spirit),
+            // Core serves both routes from the same typed collection. Keep its
+            // identities, indices and per-row entity type for edits and labels.
+            "sprites" => new(key, "spirits", WorkspaceCollectionKind.Spirit),
             "critterpowers" => new(key, "critterPowers", WorkspaceCollectionKind.CritterPower),
             "lifestyles" => new(key, "lifestyles", WorkspaceCollectionKind.Lifestyle),
             "weaponaccessories" => new(
