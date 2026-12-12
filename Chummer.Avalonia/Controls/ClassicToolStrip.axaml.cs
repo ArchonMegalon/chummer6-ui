@@ -69,6 +69,7 @@ public partial class ClassicToolStrip : UserControl, IToolStripSurface
         ApplyOptionalVisibility("LoadDemoRunnerButton", state.ShowLoadDemoRunner);
         ApplyOptionalVisibility("ClassicToolStripAutoAliceButton", state.ShowAiFeatures);
         ApplyOptionalVisibility("ClassicToolStripStartOriginButton", state.ShowAiFeatures);
+        state.ApplyOriginAvailability(ClassicToolStripStartOriginButton);
     }
 
     public void SetStatusText(string statusText)

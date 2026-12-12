@@ -1,4 +1,6 @@
+using Chummer.Contracts.Characters;
 using Chummer.Contracts.Presentation;
+using Chummer.Contracts.Rulesets;
 using System.Linq;
 using System.Text;
 
@@ -156,6 +158,30 @@ public static class OverviewCommandPolicy
         => string.Equals(commandId, RuntimeInspectorCommandId, StringComparison.Ordinal);
 
     public static bool IsEditorRelayCommand(string commandId) => EditorRelayCommandIds.Contains(commandId);
+
+    public static string? GetStandaloneOriginDisabledReason(CharacterOverviewState state)
+    {
+        var activeId = state.Session.ActiveWorkspaceId ?? state.WorkspaceId;
+        if (activeId is null || state.WorkspaceId != activeId)
+            return null;
+
+        var workspace = state.ActiveWorkspace ?? state.OpenWorkspaces.FirstOrDefault(item => item.Id == activeId);
+        string? method = string.IsNullOrWhiteSpace(state.Build?.BuildMethod)
+            ? state.Profile?.BuildMethod
+            : state.Build.BuildMethod;
+        bool usesIntegratedBook = workspace?.RulesetId switch
+        {
+            RulesetDefaults.Sr5 => string.Equals(method, CharacterCreationBuildMethods.LifeModules, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(method, "LifeModules", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(method, "Life Modules", StringComparison.OrdinalIgnoreCase),
+            RulesetDefaults.Sr6 => string.Equals(method, Sr6CharacterCreationBuildMethods.LifePath, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(method, "Life Path", StringComparison.OrdinalIgnoreCase),
+            _ => false
+        };
+        return usesIntegratedBook
+            ? DesktopLocalizationCatalog.GetRequiredString("desktop.origin.creation_method_book", state.Preferences.Language)
+            : null;
+    }
 
     public static bool IsAiFeatureCommand(string commandId) => AiFeatureCommandIds.Contains(commandId);
 

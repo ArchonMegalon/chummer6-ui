@@ -21,6 +21,12 @@ public sealed class OverviewCommandDispatcher : IOverviewCommandDispatcher
             return;
         }
 
+        if (commandId == "new_character_origin" && OverviewCommandPolicy.GetStandaloneOriginDisabledReason(context.State) is { } reason)
+        {
+            context.Publish(context.State with { Notice = reason });
+            return;
+        }
+
         if (OverviewCommandPolicy.IsRuntimeInspectorCommand(commandId))
         {
             await OpenRuntimeInspectorDialogAsync(context, ct);

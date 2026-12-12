@@ -50,7 +50,8 @@ internal static class MainWindowShellFrameProjector
                     ShowRosterMovement: showSampleControls,
                     ShowCampaignWorkspace: false,
                     ShowLoadDemoRunner: !hasOpenWorkspace && showSampleControls,
-                    ShowAiFeatures: showAiFeatures),
+                    ShowAiFeatures: showAiFeatures,
+                    OriginDisabledReason: OverviewCommandPolicy.GetStandaloneOriginDisabledReason(state)),
                 MenuBar: new MenuBarState(
                     OpenMenuId: shellSurface.OpenMenuId,
                     KnownMenuIds: shellSurface.MenuRoots.Select(menu => menu.Id).ToArray(),

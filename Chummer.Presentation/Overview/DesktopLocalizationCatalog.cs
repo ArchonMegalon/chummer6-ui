@@ -27,6 +27,7 @@ public static class DesktopLocalizationCatalog
     {
         ["desktop.shell.window_title"] = "Chummer Desktop",
         ["desktop.shell.banner"] = "Dossier Workbench",
+        ["desktop.origin.creation_method_book"] = "Use this runner’s creation wizard for the origin book.",
         ["desktop.shell.menu.file"] = "File",
         ["desktop.shell.menu.edit"] = "Edit",
         ["desktop.shell.menu.special"] = "Special",
@@ -488,6 +489,7 @@ public static class DesktopLocalizationCatalog
         {
             localized["desktop.shell.window_title"] = "Chummer Desktop";
             localized["desktop.shell.banner"] = "Dossier Workbench";
+            localized["desktop.origin.creation_method_book"] = "Das Herkunftsbuch für diesen Runner gehört zum Erstellungsassistenten.";
             localized["desktop.shell.menu.file"] = "Datei";
             localized["desktop.shell.menu.edit"] = "Bearbeiten";
             localized["desktop.shell.menu.special"] = "Besonderes";
@@ -945,6 +947,7 @@ localized["desktop.install_link.button.link_copy"] = "Installation verlinken";
         {
             localized["desktop.shell.window_title"] = "Chummer Bureau";
             localized["desktop.shell.banner"] = "Dossier Workbench";
+            localized["desktop.origin.creation_method_book"] = "Le livre des origines de ce personnage se trouve dans son assistant de création.";
             localized["desktop.shell.menu.file"] = "Fichier";
             localized["desktop.shell.menu.edit"] = "Éditer";
             localized["desktop.shell.menu.special"] = "Spécial";
@@ -1400,6 +1403,7 @@ localized["desktop.install_link.button.link_copy"] = "Lier cette copie";
         {
             localized["desktop.shell.window_title"] = "Chummer デスクトップ";
             localized["desktop.shell.banner"] = "Dossier Workbench";
+            localized["desktop.origin.creation_method_book"] = "このキャラクターの来歴の本は作成ウィザードで扱います。";
             localized["desktop.shell.menu.file"] = "ファイル";
             localized["desktop.shell.menu.edit"] = "編集";
             localized["desktop.shell.menu.special"] = "特別";
@@ -1855,6 +1859,7 @@ localized["desktop.install_link.button.link_copy"] = "このコピーをリン�
         {
             localized["desktop.shell.window_title"] = "Chummer Desktop";
             localized["desktop.shell.banner"] = "Dossier Workbench";
+            localized["desktop.origin.creation_method_book"] = "Use o assistente de criação deste personagem para o livro de origem.";
             localized["desktop.shell.menu.file"] = "Arquivo";
             localized["desktop.shell.menu.edit"] = "Editar";
             localized["desktop.shell.menu.special"] = "Especial";
@@ -2310,6 +2315,7 @@ localized["desktop.install_link.button.link_copy"] = "Vincular esta cópia";
         {
             localized["desktop.shell.window_title"] = "Chummer 桌面";
             localized["desktop.shell.banner"] = "Dossier Workbench";
+            localized["desktop.origin.creation_method_book"] = "请在此角色的创建向导中处理身世故事书。";
             localized["desktop.shell.menu.file"] = "文件";
             localized["desktop.shell.menu.edit"] = "编辑";
             localized["desktop.shell.menu.special"] = "特殊";
