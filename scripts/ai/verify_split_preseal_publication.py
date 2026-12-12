@@ -765,6 +765,11 @@ RULES_SETUP_BLOBS = {
     "Chummer.Tests/Compliance/Win012Gen25RulesSetupSelectedRunnerTests.cs": "e7d719b818c6e5c9e439c219ff598dc81d990d76",
     "scripts/ai/milestones/next90-m114-ui-rule-studio-check.sh": "463c64a324e53ed1e21b7e585c01286f66cc79d2",
 }
+
+ALICE_GM_CONSTRAINTS_BASE = "fe65a3f635b8565283c8789ca8699254a70eef7d"
+ALICE_GM_CONSTRAINTS_BLOBS = {
+    "Chummer.Presentation/Overview/DesktopAliceAssistant.cs": "e4c89dc414294bd870424e52ce3d5c8d1a6df866",
+}
 RETIRED_SOURCE_LINKS = {
     "chummer-core-engine": ("120000", "780339eb049c48b4f26334592892e8c2e85545c7"),
     "chummer-hub-registry": ("120000", "10e92acd7d2551101980a99ae442344a429c54f9"),
@@ -997,6 +1002,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 WINDOWS_INTEGRATION_BASE: WINDOWS_INTEGRATION_BLOBS,
                 WINDOWS_EXPORT_BASE: WINDOWS_EXPORT_BLOBS,
                 RULES_SETUP_BASE: RULES_SETUP_BLOBS,
+                ALICE_GM_CONSTRAINTS_BASE: ALICE_GM_CONSTRAINTS_BLOBS,
                 ROAMING_REVIEW_BASE: ROAMING_REVIEW_BLOBS,
                 LINKED_TRANSFER_BASE: LINKED_TRANSFER_BLOBS,
                 ALLOCATION_SLIDERS_BASE: ALLOCATION_SLIDERS_BLOBS,
