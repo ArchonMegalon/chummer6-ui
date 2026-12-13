@@ -747,6 +747,52 @@ public sealed class DesktopMouseFirstJourneyRuntimeTests
         }
 
         [TestMethod]
+        [DataRow("""{"rulesetId":"sr6","scenarioId":"sr6-magic-editor"}""")]
+        [DataRow("""{"verificationNotes":["SR6 magic-editor creation route completed"]}""")]
+        public void Mystic_adept_reopen_requires_both_balances_and_all_picks(string receiptJson)
+        {
+            using var receipt = System.Text.Json.JsonDocument.Parse(receiptJson);
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+            try
+            {
+                Assert.ThrowsExactly<InvalidOperationException>(() =>
+                    DesktopMouseFirstJourneyRunner.ReadMagicReopenExpectations(receipt.RootElement, ""));
+                var expected = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["spells"] = new System.Text.Json.Nodes.JsonArray("spell"),
+                    ["powers"] = new System.Text.Json.Nodes.JsonArray(
+                        new System.Text.Json.Nodes.JsonObject { ["id"] = "power", ["rating"] = 2 }),
+                    ["tradition"] = "shinto", ["remainingKarma"] = 0, ["remainingNuyen"] = 5000
+                };
+                foreach (string key in new[] { "spells", "powers", "tradition", "remainingKarma", "remainingNuyen" })
+                {
+                    var partial = (System.Text.Json.Nodes.JsonObject)expected.DeepClone();
+                    partial.Remove(key);
+                    File.WriteAllText(path, partial.ToJsonString());
+                    Assert.ThrowsExactly<InvalidOperationException>(() =>
+                        DesktopMouseFirstJourneyRunner.ReadMagicReopenExpectations(receipt.RootElement, path));
+                }
+                File.WriteAllText(path, expected.ToJsonString());
+                var read = DesktopMouseFirstJourneyRunner.ReadMagicReopenExpectations(receipt.RootElement, path)!;
+                Assert.AreEqual(0, read.RemainingKarma);
+                Assert.AreEqual(5000, read.RemainingNuyen);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("""{"rulesetId":"sr5","scenarioId":"sr5-magic-editor"}""")]
+        [DataRow("""{"rulesetId":"sr6","scenarioId":"sr6-skill-editor"}""")]
+        public void Other_journeys_retain_their_own_reopen_requirements(string receiptJson)
+        {
+            using var receipt = System.Text.Json.JsonDocument.Parse(receiptJson);
+            Assert.IsNull(DesktopMouseFirstJourneyRunner.ReadMagicReopenExpectations(receipt.RootElement, ""));
+        }
+
+        [TestMethod]
         public void Parse_accepts_an_explicit_positive_integer_rating()
         {
             string path = WriteSidecar("""{"spells":[],"powers":[{"id":"sr6-power-test-a","rating":3}]}""");

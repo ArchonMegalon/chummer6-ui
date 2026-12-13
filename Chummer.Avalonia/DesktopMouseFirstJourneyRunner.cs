@@ -1251,16 +1251,12 @@ internal static class DesktopMouseFirstJourneyRunner
                 // picked spell/power ids to the magic-reopen sidecar after a
                 // successful save; the fresh-process reopen leg verifies the
                 // retained document carries the same selections, document-backed.
-                string magicReopenSidecar = Environment.GetEnvironmentVariable(
-                    DesktopMouseFirstJourneyRuntime.MagicReopenSidecarEnvironmentVariable) ?? string.Empty;
-                if (magicReopenSidecar.Length > 0)
+                bool savedReceiptIsSr6MagicEditor = IsSr6MagicEditorReceipt(saved.RootElement);
+                MagicSelectionExpectations? magicExpectations = ReadMagicReopenExpectations(
+                    saved.RootElement, Environment.GetEnvironmentVariable(
+                        DesktopMouseFirstJourneyRuntime.MagicReopenSidecarEnvironmentVariable) ?? string.Empty);
+                if (magicExpectations is not null)
                 {
-                    if (!File.Exists(magicReopenSidecar))
-                    {
-                        throw new InvalidOperationException(
-                            "reopen magic-selection check: the magic-reopen sidecar does not exist: " + magicReopenSidecar);
-                    }
-                    MagicSelectionExpectations magicExpectations = ParseMagicReopenSidecar(magicReopenSidecar);
                     MagicSelectionEvidence reopenedMagic = await ReadWorkspaceMagicSelectionEvidenceAsync(
                         window,
                         restoredWorkspaceId.Value,
@@ -1328,6 +1324,91 @@ internal static class DesktopMouseFirstJourneyRunner
                         }
                         RecordStep(steps, "reopen magic tradition verified: " + reopenedMagic.TraditionId);
                     }
+                    }
+                    // Compare the values read from the saved runner before process exit.
+                    if (magicExpectations.RemainingKarma is int expectedKarma)
+                    {
+                        if (reopenedMagic.RemainingKarma != expectedKarma)
+                        {
+                            throw new InvalidOperationException(
+                                "reopen magic-selection check: retained document reports remaining karma "
+                                + reopenedMagic.RemainingKarma + " but the saved balances reported "
+                                + expectedKarma);
+                        }
+                        RecordStep(steps, "reopen magic balances verified: karma=" + reopenedMagic.RemainingKarma);
+                    }
+                    if (magicExpectations.RemainingNuyen is int expectedNuyen)
+                    {
+                        if (reopenedMagic.RemainingNuyen != expectedNuyen)
+                        {
+                            throw new InvalidOperationException(
+                                "reopen magic-selection check: retained document reports remaining nuyen "
+                                + reopenedMagic.RemainingNuyen + " but the saved balances reported "
+                                + expectedNuyen);
+                        }
+                        RecordStep(steps, "reopen magic balances verified: nuyen=" + reopenedMagic.RemainingNuyen);
+                    }
+
+                    if (savedReceiptIsSr6MagicEditor && reopenedMagic.SpellNames is not { Count: > 0 })
+                        throw new InvalidOperationException("The reopened Mystic Adept has no spell names to verify on the Career screen.");
+                    if (savedReceiptIsSr6MagicEditor && reopenedMagic.SpellNames is { Count: > 0 } retainedSpellNames)
+                    {
+                        CharacterOverviewState followThroughState = window.SnapshotStateForAutomation();
+                        string? spellsTabId = (followThroughState.NavigationTabs ?? [])
+                            .Where(tab => tab.SectionId is not null)
+                            .OrderBy(tab => tab.SectionId!.StartsWith("spells", StringComparison.Ordinal) ? 0
+                                : tab.SectionId!.Contains("spell", StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+                            .Select(tab => tab.Id)
+                            .FirstOrDefault();
+                        if (string.IsNullOrWhiteSpace(spellsTabId))
+                        {
+                            throw new InvalidOperationException(
+                                "career follow-through: the restored overview publishes no spells-bearing primary navigation tab; tabs=["
+                                + string.Join(", ", (followThroughState.NavigationTabs ?? []).Select(t => t.Id + ":" + t.SectionId)) + "]");
+                        }
+                        await ClickSummaryNavigationTabAsync(window, spellsTabId, steps, journeyTimeout.Token, recordPointerAction);
+                        CharacterOverviewState spellsState = window.SnapshotStateForAutomation();
+                        string sectionJson = spellsState.ActiveSectionJson
+                            ?? throw new InvalidOperationException(
+                                "career follow-through: the spells tab rendered an empty section projection");
+                        List<string> sectionRowNames = new();
+                        using (System.Text.Json.JsonDocument projection = System.Text.Json.JsonDocument.Parse(sectionJson))
+                        {
+                            foreach (System.Text.Json.JsonElement row in projection.RootElement.TryGetProperty("spells", out System.Text.Json.JsonElement spellsElement)
+                                && spellsElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                                    ? spellsElement.EnumerateArray().ToArray()
+                                    : Array.Empty<System.Text.Json.JsonElement>())
+                            {
+                                string? rowName = null;
+                                foreach (string key in new[] { "name", "label", "title" })
+                                {
+                                    if (row.ValueKind == System.Text.Json.JsonValueKind.Object
+                                        && row.TryGetProperty(key, out System.Text.Json.JsonElement nameElement)
+                                        && nameElement.ValueKind == System.Text.Json.JsonValueKind.String)
+                                    {
+                                        rowName = nameElement.GetString();
+                                        break;
+                                    }
+                                }
+                                if (!string.IsNullOrWhiteSpace(rowName))
+                                {
+                                    sectionRowNames.Add(rowName);
+                                }
+                            }
+                        }
+                        List<string> missingNames = retainedSpellNames
+                            .Where(name => !sectionRowNames.Contains(name, StringComparer.Ordinal))
+                            .ToList();
+                        if (missingNames.Count > 0)
+                        {
+                            throw new InvalidOperationException(
+                                "career follow-through: the career surface spells section does not present retained spell name(s) "
+                                + string.Join(", ", missingNames)
+                                + "; rows=[" + string.Join(", ", sectionRowNames) + "]");
+                        }
+                        RecordStep(steps, "career follow-through verified: the reopened career surface spells section presents all retained spells ("
+                            + string.Join(", ", retainedSpellNames) + ")");
+                        RecordStep(steps, "career follow-through: spells tab '" + spellsTabId + "' rows=[" + string.Join(", ", sectionRowNames) + "]");
                     }
                 }
                 // WIN-010 T1077: skill-editor legs export their driven rating to
@@ -1417,9 +1498,6 @@ internal static class DesktopMouseFirstJourneyRunner
                 // category error. The magic sidecar verification above is the
                 // reopen contract for that scenario; the advance-receipt
                 // demand stays scoped to advance journeys (the T673 pattern).
-                bool savedReceiptIsSr6MagicEditor = saved.RootElement.TryGetProperty("scenarioId", out System.Text.Json.JsonElement savedScenarioElement)
-                    && savedScenarioElement.ValueKind == System.Text.Json.JsonValueKind.String
-                    && (savedScenarioElement.GetString() ?? string.Empty).Contains("magic-editor", StringComparison.Ordinal);
                 // WIN-010 T1080: the SR6 skill-editor scenario (like the magic
                 // editor) drives the changed creation wizard to finalize and
                 // save, but runs no advance legs - demanding an SR6 advance
@@ -8416,7 +8494,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             if (!string.IsNullOrWhiteSpace(magicSidecarPath)
                 && (pickedSpellId.Length > 0 || pickedPowerId.Length > 0 || pickedTraditionId.Length > 0))
             {
-                var jsonOptions = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
+                var jsonOptions = new System.Text.Json.JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+                    // Gen25 item 2: a balance the save-time read could not
+                    // capture is OMITTED, not serialized as null, so the
+                    // sidecar genuinely carries no balance marker and the
+                    // reopen comparison stays presence-for-presence.
+                    DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+                };
                 string sidecarJson = System.Text.Json.JsonSerializer.Serialize(
                     new MagicReopenSidecarPayload
                     {
@@ -9105,6 +9191,11 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             string legId,
             MagicFailAsyncDelegate fail)
         {
+            string magicSidecarPath = Environment.GetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.MagicReopenSidecarEnvironmentVariable) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(magicSidecarPath))
+                throw new InvalidOperationException("The SR6 magic-editor journey requires a destination for its saved selections and balances.");
+
             Dictionary<string, bool> assertions = new(StringComparer.Ordinal);
             // T888/Controller9775: pointer-delivery pick helpers for the
             // mystic-adept dual-domain confirm step. Every press uses the proven
@@ -9159,6 +9250,66 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     }
                 }
                 return string.Empty;
+            }
+
+            // Gen25 item 2 (T1364): bidirectional domain-checkbox toggle used by
+            // the change-one and cancel steps. The pick helpers only move a
+            // checkbox to checked; cancelling a proposed edit must also untick
+            // (and re-tick) through the same pointer-delivery route so the
+            // wizard's IsCheckedChanged -> StoreTalentDomainIds pipeline
+            // observes every transition. Fail closed: false after the retry
+            // budget fails the calling assertion.
+            async Task<bool> ToggleDomainCheckboxAsync(
+                List<string> steps,
+                Action recordPointerAction,
+                string domainLabel,
+                string optionId,
+                bool wantChecked)
+            {
+                string targetAutomationId = "sr6-talent-domain-" + optionId;
+                string wantedState = wantChecked ? "checked" : "unchecked";
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    CheckBox? target = await Dispatcher.UIThread.InvokeAsync(() =>
+                        Active().GetVisualDescendants().OfType<CheckBox>()
+                        .FirstOrDefault(c => AutomationProperties.GetAutomationId(c) == targetAutomationId
+                            && string.Equals(c.Tag as string, domainLabel, StringComparison.Ordinal)));
+                    if (target is null)
+                    {
+                        RecordStep(steps, "sr6 magic leg: " + domainLabel + " toggle " + optionId + " attempt " + attempt + ": control not found");
+                        await Task.Delay(750);
+                        continue;
+                    }
+                    bool alreadyInState = await Dispatcher.UIThread.InvokeAsync(() =>
+                        target.IsVisible && target.IsEnabled && target.IsChecked == wantChecked);
+                    if (alreadyInState)
+                    {
+                        RecordStep(steps, "sr6 magic leg: " + domainLabel + " toggle " + optionId + ": already " + wantedState);
+                        return true;
+                    }
+                    bool targetable = await Dispatcher.UIThread.InvokeAsync(() => target.IsVisible && target.IsEnabled);
+                    if (!targetable)
+                    {
+                        RecordStep(steps, "sr6 magic leg: " + domainLabel + " toggle " + optionId + " attempt " + attempt + ": control not live (visible/enabled)");
+                        await Task.Delay(750);
+                        continue;
+                    }
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        target.BringIntoView();
+                        ForceHeadlessLayoutPump(target);
+                    });
+                    string tickDiagnostics = await RoutePointerClickAsync(target, waitForClick: true);
+                    bool nowInState = await Dispatcher.UIThread.InvokeAsync(() => target.IsChecked == wantChecked);
+                    RecordStep(steps, "sr6 magic leg: " + domainLabel + " toggle " + optionId + " -> " + wantedState + "; landed=" + nowInState + "; " + tickDiagnostics);
+                    if (nowInState)
+                    {
+                        recordPointerAction();
+                        return true;
+                    }
+                    await Task.Delay(750);
+                }
+                return false;
             }
 
             async Task<string> PickFirstTraditionRadioAsync(
@@ -9743,6 +9894,77 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 return await fail(new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_power_rating_edited"] = false },
                     "The rated power did not visibly change to rating two after a delivered press.",
                     "06m-sr6-power-rating-missing");
+            // Gen25 item 2 (T1364): change-one + cancel-a-further-proposed-edit.
+            // Change one: untick the picked spell through the same pointer route
+            // the pick used, then pick a different legal spell from the same
+            // domain (the replacement). Cancel a further proposed edit: re-tick
+            // the original spell (a legal extra pick that the preview would
+            // price) and untick it again - that is the cancellation; the confirm
+            // step has no separate cancel button, so the toggle route IS the
+            // product's proposed-edit cancellation path. The replacement must
+            // stay checked throughout and the route continues with the
+            // replacement id so the save-time sidecar verifies the document
+            // that was actually saved.
+            string originalSpellId = pickedSpellId;
+            bool spellUnticked = await ToggleDomainCheckboxAsync(
+                steps, recordPointerAction, "spells", originalSpellId, wantChecked: false);
+            assertions["sr6_spell_change_unticked"] = spellUnticked;
+            RecordStep(steps, "sr6 magic leg: change-one unticked spell '" + originalSpellId + "'; landed=" + spellUnticked);
+            if (!spellUnticked)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_change_unticked"] = false },
+                    "Failed: the picked spell could not be unticked via pointer delivery.",
+                    "06m-sr6-spell-change-untick-missing");
+            }
+            string replacementSpellId = await PickFirstDomainCheckboxAsync(
+                steps, recordPointerAction, "spells", excludeIds: [originalSpellId]);
+            assertions["sr6_spell_changed"] = replacementSpellId.Length > 0;
+            RecordStep(steps, "sr6 magic leg: replacement spell picked='" + replacementSpellId + "'");
+            if (replacementSpellId.Length == 0)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_changed"] = false },
+                    "Failed: the replacement spell pick did not land via pointer delivery.",
+                    "06m-sr6-spell-change-pick-missing");
+            }
+            pickedSpellId = replacementSpellId;
+            bool spellReticked = await ToggleDomainCheckboxAsync(
+                steps, recordPointerAction, "spells", originalSpellId, wantChecked: true);
+            assertions["sr6_spell_cancel_reticked"] = spellReticked;
+            RecordStep(steps, "sr6 magic leg: cancel proposed re-tick of spell '" + originalSpellId + "'; landed=" + spellReticked);
+            if (!spellReticked)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_cancel_reticked"] = false },
+                    "Failed: the further proposed edit (re-ticking the original spell) did not land via pointer delivery.",
+                    "06m-sr6-spell-cancel-retick-missing");
+            }
+            bool spellCancelled = await ToggleDomainCheckboxAsync(
+                steps, recordPointerAction, "spells", originalSpellId, wantChecked: false);
+            assertions["sr6_spell_cancelled"] = spellCancelled;
+            RecordStep(steps, "sr6 magic leg: cancel unticked spell '" + originalSpellId + "'; landed=" + spellCancelled);
+            if (!spellCancelled)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_cancelled"] = false },
+                    "Failed: the further proposed edit could not be cancelled via pointer delivery.",
+                    "06m-sr6-spell-cancel-untick-missing");
+            }
+            bool replacementRetained = await Dispatcher.UIThread.InvokeAsync(() =>
+                Active().GetVisualDescendants().OfType<CheckBox>()
+                .FirstOrDefault(c => AutomationProperties.GetAutomationId(c) == "sr6-talent-domain-" + pickedSpellId
+                    && string.Equals(c.Tag as string, "spells", StringComparison.Ordinal))
+                    ?.IsChecked == true);
+            assertions["sr6_spell_cancel_replacement_retained"] = replacementRetained;
+            RecordStep(steps, "sr6 magic leg: replacement spell '" + pickedSpellId + "' stayed checked through the cancel; retained=" + replacementRetained);
+            if (!replacementRetained)
+            {
+                return await fail(
+                    new Dictionary<string, bool>(StringComparer.Ordinal) { ["sr6_spell_cancel_replacement_retained"] = false },
+                    "Failed: the replacement spell lost its checked state during the cancel step.",
+                    "06m-sr6-spell-cancel-replacement-lost");
+            }
             string pickedTraditionId = await PickFirstTraditionRadioAsync(steps, recordPointerAction);
             assertions["sr6_tradition_picked"] = pickedTraditionId.Length > 0;
             RecordStep(steps, "sr6 magic leg: tradition picked='" + pickedTraditionId + "'");
@@ -9925,26 +10147,31 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // the magic-reopen sidecar so the fresh-process reopen leg can verify
             // the retained document carries the same selections. SR6 domain picks
             // enter at rating 1.
-            string magicSidecarPath = Environment.GetEnvironmentVariable(
-                DesktopMouseFirstJourneyRuntime.MagicReopenSidecarEnvironmentVariable) ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(magicSidecarPath)
-                && (pickedSpellId.Length > 0 || pickedPowerId.Length > 0 || pickedTraditionId.Length > 0))
-            {
-                var jsonOptions = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
-                string sidecarJson = System.Text.Json.JsonSerializer.Serialize(
-                    new MagicReopenSidecarPayload
-                    {
-                        Spells = pickedSpellId.Length > 0 ? [pickedSpellId] : [],
-                        Powers = pickedPowerId.Length > 0 ? [new MagicReopenPowerPayload { Id = pickedPowerId, Rating = 2 }] : [],
-                        Tradition = pickedTraditionId.Length > 0 ? pickedTraditionId : string.Empty,
-                    }, jsonOptions);
-                string sidecarDir = Path.GetDirectoryName(magicSidecarPath) ?? string.Empty;
-                if (!string.IsNullOrEmpty(sidecarDir))
-                    Directory.CreateDirectory(sidecarDir);
-                File.WriteAllText(magicSidecarPath, sidecarJson);
-                RecordStep(steps, "sr6 magic leg: magic-reopen sidecar written with spell '"
-                    + pickedPowerId + "' rating 2 + tradition '" + pickedTraditionId + "'");
-            }
+            if (pickedSpellId.Length == 0 || pickedPowerId.Length == 0 || pickedTraditionId.Length == 0)
+                throw new InvalidOperationException("The Mystic Adept save requires the accepted spell, power and tradition.");
+            string? saveTimeWorkspaceId = window.SnapshotStateForAutomation().WorkspaceId?.Value;
+            MagicSelectionEvidence savedMagicEvidence = await ReadWorkspaceMagicSelectionEvidenceAsync(
+                window, saveTimeWorkspaceId ?? string.Empty, ct);
+            if (!savedMagicEvidence.Succeeded || savedMagicEvidence.RemainingKarma is not int sidecarKarma
+                || savedMagicEvidence.RemainingNuyen is not int sidecarNuyen)
+                throw new InvalidOperationException("The saved Mystic Adept's Karma and nuyen could not be verified.");
+            RecordStep(steps, "sr6 magic leg: save-time balances captured karma=" + sidecarKarma + " nuyen=" + sidecarNuyen);
+            var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+            string sidecarJson = System.Text.Json.JsonSerializer.Serialize(
+                new MagicReopenSidecarPayload
+                {
+                    Spells = [pickedSpellId],
+                    Powers = [new MagicReopenPowerPayload { Id = pickedPowerId, Rating = 2 }],
+                    Tradition = pickedTraditionId,
+                    RemainingKarma = sidecarKarma,
+                    RemainingNuyen = sidecarNuyen,
+                }, jsonOptions);
+            string sidecarDir = Path.GetDirectoryName(magicSidecarPath) ?? string.Empty;
+            if (!string.IsNullOrEmpty(sidecarDir))
+                Directory.CreateDirectory(sidecarDir);
+            File.WriteAllText(magicSidecarPath, sidecarJson);
+            RecordStep(steps, "sr6 magic leg: magic-reopen sidecar written with spell '"
+                + pickedSpellId + "' + adept power '" + pickedPowerId + "' rating 2 + tradition '" + pickedTraditionId + "'");
 
             return new DesktopUserJourneyWorkflowEvidence(
                 Id: legId,
@@ -9952,7 +10179,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 Assertions: assertions,
                 InteractionNotes:
                 [
-"SR6 magic-editor leg (mystic-adept route): the method ranks were assigned through the proven combo discipline, the mystic-adept+rank-compatible-dwarf foundation committed a pass-1 zero-spend decision (the fresh-flow catalog is decision-gated, so pass-1 renders the honest no-options note), back-nav re-prepared the preview with the seeded catalogs, one spell and one adept power were picked via pointer delivery from the dual domains, the tradition was picked through the new single-select radios, each pick invalidated the held preview, back-nav re-prepared again with all picks included, the fresh preview confirmed, finalize rendered, the loss ack ticked, the wizard closed and the workspace saved.",
+"SR6 magic-editor leg (mystic-adept route): the method ranks were assigned through the proven combo discipline, the mystic-adept+rank-compatible-dwarf foundation committed a pass-1 zero-spend decision (the fresh-flow catalog is decision-gated, so pass-1 renders the honest no-options note), back-nav re-prepared the preview with the seeded catalogs, one spell and one adept power were picked via pointer delivery from the dual domains, the spell pick was then changed once by unticking the original spell and picking a replacement through the same pointer route, a further proposed edit was proposed by re-ticking the original spell and cancelled by unticking it again while the replacement stayed checked, the tradition was picked through the new single-select radios, each pick invalidated the held preview, back-nav re-prepared again with all picks included, the fresh preview confirmed, finalize rendered, the loss ack ticked, the wizard closed and the workspace saved.",
                 ]);
         }
 
@@ -9961,13 +10188,21 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             List<string> SpellIds,
             List<(string Id, int Rating)> PowerRatings,
             string Diagnostics,
-            string TraditionId);
+            string TraditionId,
+            int? RemainingKarma = null,
+            int? RemainingNuyen = null,
+            List<string>? SpellNames = null);
 
         internal sealed record MagicReopenSidecarPayload
         {
             public List<string> Spells { get; init; } = [];
             public List<MagicReopenPowerPayload> Powers { get; init; } = [];
             public string Tradition { get; init; } = string.Empty;
+            // Gen25 item 2: the Core-reported balances at save time travel with
+            // the selections so the fresh-process reopen leg can verify the
+            // retained document reports the same Core-computed numbers.
+            public int? RemainingKarma { get; init; }
+            public int? RemainingNuyen { get; init; }
         }
 
         internal sealed record MagicReopenPowerPayload
@@ -9979,7 +10214,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         internal sealed record MagicSelectionExpectations(
             List<string> SpellIds,
             List<(string Id, int Rating)> PowerExpectations,
-            string TraditionId);
+            string TraditionId,
+            int? RemainingKarma = null,
+            int? RemainingNuyen = null);
 
         /// <summary>
         /// WIN-009 gen18 (Controller9637): reads the retained workspace
@@ -10114,6 +10351,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // shape), SR6 rows write <sr6id> (no sourceid). Accept the first
             // present of sourceid/sr6id so the reopen verification is grounded
             // in what both editions actually persist, not a synthetic shape.
+            List<string> spellNames = new();
             foreach (XElement spell in root.Elements("spells").Elements("spell"))
             {
                 string? value = spell.Elements("sourceid").FirstOrDefault(e => !e.HasElements && !e.HasAttributes)?.Value.Trim()
@@ -10121,6 +10359,16 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 if (!string.IsNullOrEmpty(value))
                 {
                     spellIds.Add(value);
+                }
+                // T1366: the career-surface follow-through matches the UI rows by
+                // DISPLAY name; both edition shapes carry <name> on every spell
+                // row (SR5 chum5 and the SR6 projector write it unconditionally).
+                // A missing name is tolerated for id-only verification: the name
+                // list simply omits that row.
+                string? name = spell.Elements("name").FirstOrDefault(e => !e.HasElements && !e.HasAttributes)?.Value.Trim();
+                if (!string.IsNullOrEmpty(name))
+                {
+                    spellNames.Add(name);
                 }
             }
             foreach (XElement power in root.Elements("powers").Elements("power"))
@@ -10159,9 +10407,41 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     }
                 }
             }
+            // Gen25 item 2: Core-reported balances. The SR6 projector writes the
+            // remaining karma/nuyen on the root character element (Set("karma"/
+            // "nuyen", ...) in Sr6CreationCharacterProjector). A missing balance
+            // marker is legal for documents the projector has not yet balanced
+            // (pre-finalization drafts) - report null with a diagnostic note
+            // rather than failing closed, because the balance comparison is a
+            // save-vs-reopen equality check and null never fabricates a 0.
+            int? remainingKarma = null;
+            int? remainingNuyen = null;
+            List<string> balanceNotes = new();
+            if (root.Elements("karma").ToArray() is [var karmaElement]
+                && !karmaElement.HasElements
+                && int.TryParse(karmaElement.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedKarma))
+            {
+                remainingKarma = parsedKarma;
+            }
+            else
+            {
+                balanceNotes.Add("karma-balance-unreadable");
+            }
+            if (root.Elements("nuyen").ToArray() is [var nuyenElement]
+                && !nuyenElement.HasElements
+                && int.TryParse(nuyenElement.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedNuyen))
+            {
+                remainingNuyen = parsedNuyen;
+            }
+            else
+            {
+                balanceNotes.Add("nuyen-balance-unreadable");
+            }
             return new MagicSelectionEvidence(true, spellIds, powerRatings, "magic-selection read: spells=[" + string.Join(", ", spellIds)
                 + "]; powers=[" + string.Join("; ", powerRatings.Select(pr => pr.Id + "=r" + pr.Rating))
-                + "]; tradition=" + (traditionId.Length == 0 ? "<none>" : traditionId), traditionId);
+                + "]; tradition=" + (traditionId.Length == 0 ? "<none>" : traditionId)
+                + (balanceNotes.Count > 0 ? "; " + string.Join(",", balanceNotes) : string.Empty), traditionId,
+                remainingKarma, remainingNuyen, spellNames);
         }
 
         internal static async Task<SkillSelectionEvidence> ReadWorkspaceSkillEvidenceAsync(
@@ -10331,6 +10611,36 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 }
             }
         }
+        internal static bool IsSr6MagicEditorReceipt(JsonElement receipt)
+        {
+            if (receipt.TryGetProperty("rulesetId", out var edition) && edition.ValueKind == JsonValueKind.String
+                && NormalizeRulesetFamily(edition.GetString()) != "sr6")
+                return false;
+            if (receipt.TryGetProperty("verificationNotes", out var notes) && notes.ValueKind == JsonValueKind.Array
+                && notes.EnumerateArray().Any(note => note.ValueKind == JsonValueKind.String
+                    && (note.GetString() ?? string.Empty).StartsWith("SR6 magic-editor ", StringComparison.Ordinal)))
+                return true;
+            return receipt.TryGetProperty("scenarioId", out var scenario) && scenario.ValueKind == JsonValueKind.String
+                && (scenario.GetString() ?? string.Empty).Contains("magic-editor", StringComparison.Ordinal)
+                && edition.ValueKind == JsonValueKind.String && NormalizeRulesetFamily(edition.GetString()) == "sr6";
+        }
+
+        internal static MagicSelectionExpectations? ReadMagicReopenExpectations(JsonElement receipt, string path)
+        {
+            bool required = IsSr6MagicEditorReceipt(receipt);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                if (required)
+                    throw new InvalidOperationException("Reopening the SR6 Mystic Adept requires the saved selections and balances.");
+                return null;
+            }
+            var expected = ParseMagicReopenSidecar(path);
+            if (required && (expected.SpellIds.Count == 0 || expected.PowerExpectations.Count == 0
+                || expected.TraditionId.Length == 0 || expected.RemainingKarma is null || expected.RemainingNuyen is null))
+                throw new InvalidOperationException("The saved Mystic Adept expectations require a spell, power, tradition, Karma and nuyen.");
+            return expected;
+        }
+
         internal static MagicSelectionExpectations ParseMagicReopenSidecar(string path)
         {
             // Controller9848: one single immutable read. The duplicate-property
@@ -10412,7 +10722,25 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 throw new InvalidOperationException(
                     "magic-reopen sidecar carries no expectations: " + path);
             }
-            return new MagicSelectionExpectations(spells, powers, traditionId);
+            // Gen25 item 2: optional Core-reported balances. The writer sets them
+            // only when the retained document reported readable balances; the
+            // reopen leg compares presence-for-presence (a sidecar without the
+            // balance never demands one from the document).
+            int? remainingKarma = null;
+            int? remainingNuyen = null;
+            if (rootElement.TryGetProperty("remainingKarma", out JsonElement karmaProperty)
+                && karmaProperty.ValueKind == JsonValueKind.Number
+                && karmaProperty.TryGetInt32(out int parsedSidecarKarma))
+            {
+                remainingKarma = parsedSidecarKarma;
+            }
+            if (rootElement.TryGetProperty("remainingNuyen", out JsonElement nuyenProperty)
+                && nuyenProperty.ValueKind == JsonValueKind.Number
+                && nuyenProperty.TryGetInt32(out int parsedSidecarNuyen))
+            {
+                remainingNuyen = parsedSidecarNuyen;
+            }
+            return new MagicSelectionExpectations(spells, powers, traditionId, remainingKarma, remainingNuyen);
         }
         internal sealed record SkillSelectionExpectations(IReadOnlyList<(string SkillId, int Rating)> Skills)
         {
