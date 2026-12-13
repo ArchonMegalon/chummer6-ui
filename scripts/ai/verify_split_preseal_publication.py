@@ -76,6 +76,8 @@ OWNER_CONTEXT_RECIPE_PATHS = frozenset(
         "Chummer.Presentation/Overview/Sr5LocalPlayPresenter.cs",
         "Chummer.Presentation/Overview/Sr5LocalPlayProjectionFailure.cs",
         "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs",
+        "Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs",
         "Chummer.Desktop.Runtime/DesktopInstallLinkingRuntime.cs",
         "Chummer.Desktop.Runtime/DesktopInstallOwnerContextAccessor.cs",
         "Chummer.Desktop.Runtime/GrantBoundDesktopWorkspaceRoamingSync.cs",
@@ -160,8 +162,31 @@ OWNER_CONTEXT_RECIPE_PATHS = frozenset(
         "Chummer.Presentation/Overview/CharacterCreationLoadoutInteractionPresenter.cs",
     }
 )
+# Exact shared wizard source and portable observation fixtures.
+# Membership authenticates bytes; it does not claim compiled/native acceptance.
+WIZARD_SOURCE_FILES = frozenset(
+    {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.WizardMutation.cs",
+        "Chummer.Presentation/IOwnerBoundWorkspacePersistenceClient.cs",
+        "Chummer.Presentation/IWorkspaceWizardMutationClient.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.ConditionMonitor.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.SaveObservation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WizardMutation.cs",
+        "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceMutations.cs",
+        "Chummer.Presentation/Overview/ConditionMonitorEditorState.cs",
+        "Chummer.Presentation/Overview/WorkspaceXmlMutationCatalog.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/Chummer.CommonWizard.ObservationTests.csproj",
+        "tests/Chummer.CommonWizard.ObservationTests/Program.cs",
+        "tests/Chummer.CommonWizard.ObservationTests/README.md",
+        "tests/Chummer.ConditionWizard.ObservationTests/Chummer.ConditionWizard.ObservationTests.csproj",
+        "tests/Chummer.ConditionWizard.ObservationTests/Program.cs",
+        "tests/Chummer.ConditionWizard.ObservationTests/README.md",
+    }
+)
+
 ALLOWED_RECIPE_PATHS = frozenset(
     {
+        *WIZARD_SOURCE_FILES,
         "Chummer.Tests/DesktopPreferenceRuntimeTests.cs",
         # UI #609: exact online visibility and settings integration sources.
         "Chummer.Avalonia/DesktopAnarchyWindow.cs",
@@ -398,6 +423,10 @@ ALLOWED_RECIPE_PATHS = frozenset(
         "Chummer.Tests/Presentation/Chummer5CharacterSettingsProfilesTests.cs",
         "Chummer.Tests/Presentation/Chummer.Presentation.Signoff.Tests.csproj",
         ORACLE_FIXTURE_PATH,
+        "config/ui663-hub-renewal.json",
+        "scripts/ai/renew_ui663_authority.py",
+        "tests/test_ui663_hub_renewal.py",
+        "docs/UI663_HUB_RENEWAL.md",
         "Directory.Build.props",
         "README.md",
         "docs/COMPATIBILITY_CARGO.md",
@@ -795,23 +824,17 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {
-    "canonicalLock": {
-        "blob": "853711fde1fbd0a7730b5bde485c6575ea47aee3",
-        "commit": "531ecd2dac25b4a43f8454b04e051b104475ca78",
-        "path": "config/package-plane.lock.json",
-        "fixturePath": ORACLE_FIXTURE_PATH,
-        "rawSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
-        "rawSizeBytes": 80210,
-        "semanticCanonicalSha256": "46eb04f3f090a5a0dc5f427f0edcb6398ab179b8c98ed256ba2a6b929677f869",
-        "semanticCanonicalSizeBytes": 80210,
-        "tree": "872a6eebd13c580d9dc4af0a29e5a5cae7e13fe3"
-    },
-    "producerLock": {
-        "absentAtCommit": True,
-        "path": "config/ui-owner-package-plane.lock.json"
-    }
-}
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'defdca2de82a3044550f6f81a553471ac174aa40',
+                   'commit': '757f4895cbdb1c9c03e68cfb77a2146d4dd757b7',
+                   'path': 'config/package-plane.lock.json',
+                   'fixturePath': 'config/ui-next-authority-oracle-v10.json',
+                   'rawSha256': '02a1eac2fba6e1ab18ff2dbd2795b7674035a8ad52043ee908a7341d33af2480',
+                   'rawSizeBytes': 82338,
+                   'semanticCanonicalSha256': '02a1eac2fba6e1ab18ff2dbd2795b7674035a8ad52043ee908a7341d33af2480',
+                   'semanticCanonicalSizeBytes': 82338,
+                   'tree': 'de6f3db6486d3cb81eddf9a89ea82f39996fad0e'},
+ 'producerLock': {'absentAtCommit': True,
+                  'path': 'config/ui-owner-package-plane.lock.json'}}
 
 
 class PresealError(RuntimeError):

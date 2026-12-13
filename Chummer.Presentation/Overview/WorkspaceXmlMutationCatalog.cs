@@ -229,6 +229,10 @@ internal static class WorkspaceXmlMutationCatalog
     }
 
     public static string ApplyConditionMonitorEdit(string xml, ConditionMonitorEditRequest request)
+        => ApplyConditionMonitorEdit(xml, request, null);
+
+    public static string ApplyConditionMonitorEdit(string xml, ConditionMonitorEditRequest request,
+        ConditionMonitorEditorState? monitor)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(xml);
         ArgumentNullException.ThrowIfNull(request);
@@ -237,20 +241,48 @@ internal static class WorkspaceXmlMutationCatalog
         XElement root = document.Root is { Name.LocalName: "character" }
             ? document.Root
             : throw new InvalidOperationException("Workspace XML must use <character> as the root node.");
-        if (!ParseBool(root.Element("created")?.Value))
+        if (!bool.TryParse(Scalar("created", required: true), out bool created) || !created)
         {
             throw new InvalidOperationException("Condition monitors can only be changed for a created/career runner.");
         }
+
+        int physicalTrack = Number("physicalcm", required: true);
+        int stunTrack = Number("stuncm", required: true);
+        int overflow = Number("physicalcmoverflow", required: false);
+        int physicalFilled = Number("physicalcmfilled", required: true);
+        int stunFilled = Number("stuncmfilled", required: true);
+        long physicalMaximum = (long)physicalTrack + overflow;
+        if (physicalTrack <= 0 || stunTrack <= 0 || overflow < 0
+            || physicalMaximum > MaximumConditionBoxes || stunTrack > MaximumConditionBoxes)
+            throw new InvalidOperationException("Saved condition limits are unavailable or ambiguous.");
+
+        if (monitor is not null)
+        {
+            if (!monitor.CareerEditable || !monitor.LegacySavedEditAvailable)
+                throw new InvalidOperationException("Derived condition tracks do not authorize legacy counter edits.");
+            ConditionMonitorTrackState physical = Track(WorkspaceConditionMonitorTrack.Physical);
+            ConditionMonitorTrackState stun = Track(WorkspaceConditionMonitorTrack.Stun);
+            if (physical.TrackMaximum != physicalTrack || stun.TrackMaximum != stunTrack
+                || physical.Filled != physicalFilled || stun.Filled != stunFilled
+                || physical.Overflow < 0 || (overflow != 0 && overflow != physical.Overflow)
+                || physical.EditableMaximum != (long)physicalTrack + physical.Overflow
+                || stun.EditableMaximum != stunTrack || physical.EditableMaximum > MaximumConditionBoxes)
+                throw new InvalidOperationException("Saved condition counters changed or disagree with the current display.");
+            // Core treats an absent/zero legacy overflow declaration as current
+            // source-derived capacity. Use that admitted limit without rewriting it.
+            physicalMaximum = physical.EditableMaximum;
+        }
+        if (physicalFilled < 0 || physicalFilled > physicalMaximum || stunFilled < 0 || stunFilled > stunTrack)
+            throw new InvalidOperationException("Saved condition damage is invalid.");
 
         (string filledElement, long maximumValue) = request.Track switch
         {
             WorkspaceConditionMonitorTrack.Physical => (
                 "physicalcmfilled",
-                (long)Math.Max(0, ParseInt(root.Element("physicalcm")?.Value))
-                    + Math.Max(0, ParseInt(root.Element("physicalcmoverflow")?.Value))),
+                physicalMaximum),
             WorkspaceConditionMonitorTrack.Stun => (
                 "stuncmfilled",
-                (long)Math.Max(0, ParseInt(root.Element("stuncm")?.Value))),
+                stunTrack),
             _ => throw new InvalidOperationException($"Unsupported condition monitor track '{request.Track}'.")
         };
         if (maximumValue <= 0 || maximumValue > MaximumConditionBoxes)
@@ -267,6 +299,30 @@ internal static class WorkspaceXmlMutationCatalog
 
         SetElementValue(root, filledElement, request.Filled.ToString(CultureInfo.InvariantCulture));
         return Serialize(document);
+
+        string? Scalar(string name, bool required)
+        {
+            XElement[] elements = root.Elements(name).ToArray();
+            if (elements.Length > 1 || elements.Any(element => element.HasElements || element.HasAttributes)
+                || (required && elements.Length != 1))
+                throw new InvalidOperationException("Saved condition counters are missing or ambiguous.");
+            return elements.SingleOrDefault()?.Value;
+        }
+
+        int Number(string name, bool required)
+        {
+            string? value = Scalar(name, required);
+            if (value is null && !required) return 0;
+            return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)
+                ? number : throw new InvalidOperationException("Saved condition counters are malformed.");
+        }
+
+        ConditionMonitorTrackState Track(WorkspaceConditionMonitorTrack kind)
+        {
+            ConditionMonitorTrackState[] tracks = monitor!.Tracks.Where(track => track.Track == kind).ToArray();
+            return tracks.Length == 1 ? tracks[0]
+                : throw new InvalidOperationException("The current condition track is unavailable or ambiguous.");
+        }
     }
 
     public static string ApplyCareerReputationEdit(

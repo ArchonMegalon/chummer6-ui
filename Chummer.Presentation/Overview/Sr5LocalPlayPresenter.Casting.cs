@@ -71,16 +71,17 @@ public sealed partial class Sr5LocalPlayPresenter
             payload, DateTimeOffset.UtcNow, ParentEventId: parent?.EventId);
         var request = new SessionPatchRequest(frame.Snapshot.OverlayId, frame.Snapshot.BaseCharacterVersion, [envelope]) { OperationId = Guid.NewGuid().ToString("N") };
         var review = await client.PreviewCharacterCastingAsync(frame.Context.Owner, frame.Context.CharacterId, request, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
         if (!IsCurrent(frame)) return;
-        _screen = review.Payload is { } reviewed && review.Failure is null && review.NotImplemented is null
+        PublishScreen(frame.Context, review.Payload is { } reviewed && review.Failure is null && review.NotImplemented is null
             ? new(frame, null, "Review the declared rolls and Core drain result. No action has been saved or sent.") { CastingReview = reviewed }
-            : new(frame, null, CastingFailure5296(review.Failure));
+            : new(frame, null, CastingFailure5296(review.Failure)));
     }, ct);
 
     public void CancelCastingReview(Sr5LocalPlayFrame frame)
     {
         if (!IsBusy && IsCurrent(frame) && _screen.Pending is null)
-            _screen = new(frame, null, "Casting review cancelled. No action was saved or sent.");
+            PublishScreen(frame.Context, new(frame, null, "Casting review cancelled. No action was saved or sent."));
     }
 
     public Task ConfirmCastingAsync(Sr5LocalPlayFrame frame, SessionPlayCastingReview review,
@@ -93,7 +94,7 @@ public sealed partial class Sr5LocalPlayPresenter
         if (!IsCurrent(frame) || !current) return;
         ct.ThrowIfCancellationRequested();
         var pending = await Task.Run(() => journal.Prepare(frame.Context.Owner.Owner.NormalizedValue, frame.Context.CharacterId, review.Request, review.PayloadDigest), ct).ConfigureAwait(false);
-        if (SameView(frame.Context)) _screen = new(null, pending, "Original casting request saved. Applying this exact request…");
+        if (SameView(frame.Context)) PublishScreen(frame.Context, new(null, pending, "Original casting request saved. Applying this exact request…"));
         if (!Current(frame.Context) || ct.IsCancellationRequested) return;
         await DispatchOriginalAsync(frame.Context, pending).ConfigureAwait(false);
     }, ct);

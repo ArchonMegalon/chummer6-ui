@@ -7902,6 +7902,17 @@ public class CharacterOverviewPresenterTests
                 ["sectionId"] = sectionId
             };
 
+            if (sectionId == "conditionmonitor" && _documents.TryGetValue(id.Value, out var document))
+            {
+                // Use the saved counters in the seeded XML. An empty section correctly
+                // denies this legacy mutation before the owner-bound write is reached.
+                var counters = new Chummer.Infrastructure.Xml.CharacterSectionService()
+                    .ParseConditionMonitor(document.Content);
+                section = JsonSerializer.SerializeToNode(counters, JsonSerializerOptions.Web)!.AsObject();
+                section["workspaceId"] = id.Value;
+                section["sectionId"] = sectionId;
+            }
+
             return Task.FromResult<JsonNode>(section);
         }
 

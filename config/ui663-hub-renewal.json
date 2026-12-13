@@ -1,0 +1,45 @@
+{
+  "contract": "chummer6-ui.ui663-hub-renewal/v1",
+  "core219": {
+    "mainObserved": "4cd984cd8b1237e5e8c44dda8f9e815c528485fd",
+    "mergeCommit": "4cd984cd8b1237e5e8c44dda8f9e815c528485fd",
+    "protectedProvenance": {
+      "checks": [
+        {
+          "appId": 15368,
+          "conclusion": "success",
+          "context": "android-content",
+          "headSha": "4cd984cd8b1237e5e8c44dda8f9e815c528485fd",
+          "id": 151099219090,
+          "url": "https://github.com/ArchonMegalon/chummer6-core/actions/runs/49120069356/job/151099219090"
+        },
+        {
+          "appId": 15368,
+          "conclusion": "success",
+          "context": "no-siblings",
+          "headSha": "4cd984cd8b1237e5e8c44dda8f9e815c528485fd",
+          "id": 151150682400,
+          "url": "https://github.com/ArchonMegalon/chummer6-core/actions/runs/49120069406/job/151150682400"
+        }
+      ],
+      "mainObserved": "4cd984cd8b1237e5e8c44dda8f9e815c528485fd",
+      "protected": true,
+      "selectedMerge": "4cd984cd8b1237e5e8c44dda8f9e815c528485fd"
+    },
+    "publicValidatorSha256": "df10c68aab0961af4f546917524a3d62759e0fb06ee198d2c81990b368d2a086",
+    "recipe": "7432ab1e4ff747ce1fd95a0e3abaf41e0180b770",
+    "recipeTree": "23a9b9317327fb525b5c8049b6b12ef5e6d40041",
+    "source": "a74eb84068e88719967e12b53f69263c10be3611",
+    "sourceTree": "48f075f6eb488d36438cbe7eaae309b0415a7e35",
+    "version": "0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88"
+  },
+  "generatedAtUtc": "2026-12-12T08:30:59Z",
+  "hubCommit": "c77395de9f733427ef952c851f4a95b063cb5573",
+  "hubVerifierPath": "scripts/ai/verify-hub-package-plane.py",
+  "hubVerifierSha256": "370e3016215cfb03ebef43487be0f0808ef507021f51c27d6ca9c48d485d0742",
+  "packageConsumerClaim": false,
+  "previousReceiptSha256": "24dce845a84941621eafd26269cfdcd1af619a36df7b499849c8a5642814950c",
+  "publicationAuthorized": false,
+  "receiptSha256": "77974681ae67cbfe39a3b9ed7b3b65e3d88790158b6b57a857322551c5ac0d66",
+  "uiBase": "f91db2a5e607df602febb5949464f36cfd940c3c"
+}
