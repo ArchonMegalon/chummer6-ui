@@ -71,12 +71,12 @@ public sealed class Sr5LocalPlayJournal(string directory)
     internal static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 
     public Sr5LocalPlayPending? ReadPending(string owner, string character)
-        => Locked(owner, character, folder => ReadPendingCore(folder, owner, character));
+        => Locked(owner, character, (folder, exists) => exists ? ReadPendingCore(folder, owner, character) : null);
 
     public Sr5LocalPlayPending Prepare(string owner, string character, SessionPatchRequest request, string? payloadDigest = null)
-        => Locked(owner, character, folder =>
+        => Locked(owner, character, (folder, exists) =>
         {
-            if (ReadPendingCore(folder, owner, character) is not null)
+            if (exists && ReadPendingCore(folder, owner, character) is not null)
                 throw new InvalidOperationException("Recover the saved original play request first.");
             if ((request.Events.Single().EventType is SessionPlayEventTypes.MagicCapabilitiesAdopt or SessionPlayEventTypes.IndirectCastingAdopt or SessionPlayEventTypes.ElementalFollowup or SessionPlayConditionCommand5412.EventType or SessionPlayAiDamageCommand.EventType))
             {
@@ -90,20 +90,23 @@ public sealed class Sr5LocalPlayJournal(string directory)
                 && string.IsNullOrWhiteSpace(payloadDigest))
                 throw new InvalidDataException("A reviewed Core digest is required for a new mechanical request.");
             EnsureCapacity();
-            if (Directory.EnumerateFiles(folder, "*.intent.json").Count() >= 1024
-                || Directory.EnumerateFiles(folder).Sum(f => new FileInfo(f).Length) > 64L * 1024 * 1024 - MaxRecord - 131072)
+            if (exists && (Directory.EnumerateFiles(folder, "*.intent.json").Count() >= 1024
+                || Directory.EnumerateFiles(folder).Sum(f => new FileInfo(f).Length) > 64L * 1024 * 1024 - MaxRecord - 131072))
                 throw new IOException("The retained play history is full.");
             var pending = new Sr5LocalPlayPending(owner, character, request.OperationId ?? "",
                 JsonSerializer.Serialize(request), "", DateTimeOffset.UtcNow);
             pending = pending with { RequestSha256 = Hash(pending.RequestJson), PayloadDigest = payloadDigest };
             pending.Request();
-            WriteNew(Path.Combine(folder, Id(pending.OperationId) + ".intent.json"), pending);
+            var path = Path.Combine(folder, Id(pending.OperationId) + ".intent.json");
+            using var firstWrite = exists ? null : CreateCharacterScope(folder);
+            WriteNew(path, pending);
             return pending;
         });
 
     public void Complete(Sr5LocalPlayPending pending, SessionPlayOperationResult result)
-        => Locked(pending.OwnerId, pending.CharacterId, folder =>
+        => Locked(pending.OwnerId, pending.CharacterId, (folder, exists) =>
         {
+            if (!exists) throw new FileNotFoundException("The original play request is missing.");
             var retained = Read<Sr5LocalPlayPending>(Path.Combine(folder, Id(pending.OperationId) + ".intent.json"));
             if (retained != pending || result.OperationId != pending.OperationId)
                 throw new InvalidDataException("The original play identity changed.");
@@ -172,7 +175,7 @@ public sealed class Sr5LocalPlayJournal(string directory)
         }
     }
 
-    private T Locked<T>(string owner, string character, Func<string, T> action)
+    private T Locked<T>(string owner, string character, Func<string, bool, T> action)
     {
         if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(character)) throw new InvalidDataException("A private play owner is required.");
         NoLinks(_root);
@@ -184,14 +187,28 @@ public sealed class Sr5LocalPlayJournal(string directory)
         // Length-prefixing prevents ambiguous owner/character concatenation; only a digest becomes a path.
         var folder = Path.Combine(_root, Hash(owner.Length + ":" + owner + character.Length + ":" + character));
         NoLinks(folder);
-        if (!Directory.Exists(folder) && Directory.EnumerateDirectories(_root).Take(1024).Count() >= 1024)
+        FileAttributes attributes;
+        try { attributes = File.GetAttributes(folder); }
+        catch (FileNotFoundException) { return action(folder, false); }
+        if (!attributes.HasFlag(FileAttributes.Directory)) throw new IOException("The play history path is not a directory.");
+        using var gate = LockCharacterScope(folder);
+        return action(folder, true);
+    }
+
+    private FileStream CreateCharacterScope(string folder)
+    {
+        if (Directory.EnumerateDirectories(_root).Take(1024).Count() >= 1024)
             throw new IOException("The private play store is full.");
         CreatePrivate(folder);
+        return LockCharacterScope(folder);
+    }
+
+    private static FileStream LockCharacterScope(string folder)
+    {
         PrivateMode(folder);
         var lockPath = Path.Combine(folder, "writer.lock");
         NoLinks(lockPath);
-        using var gate = new FileStream(lockPath, Options(FileMode.OpenOrCreate));
-        return action(folder);
+        return new FileStream(lockPath, Options(FileMode.OpenOrCreate));
     }
 
     private void EnsureCapacity()

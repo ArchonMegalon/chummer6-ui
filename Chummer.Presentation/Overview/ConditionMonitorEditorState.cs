@@ -16,7 +16,13 @@ public sealed record ConditionMonitorTrackState(
 
 public sealed record ConditionMonitorEditorState(
     bool CareerEditable,
-    IReadOnlyList<ConditionMonitorTrackState> Tracks);
+    IReadOnlyList<ConditionMonitorTrackState> Tracks)
+{
+    // Keep the two-argument constructor and legacy default for older callers.
+    public bool LegacySavedEditAvailable { get; init; } = true;
+    public bool SourceDerivedEditAvailable { get; init; }
+    public string? SourceAuthorityDigest { get; init; }
+}
 
 public static class ConditionMonitorEditorProjector
 {
@@ -86,7 +92,13 @@ public static class ConditionMonitorEditorProjector
 
         return tracks.Count == 0
             ? null
-            : new ConditionMonitorEditorState(ReadBool(root, "created"), tracks);
+            : new ConditionMonitorEditorState(ReadBool(root, "created"), tracks)
+            {
+                LegacySavedEditAvailable = ReadNode(root, "legacySavedEditAvailable") is null
+                    || ReadBool(root, "legacySavedEditAvailable"),
+                SourceDerivedEditAvailable = ReadBool(root, "sourceDerivedEditAvailable"),
+                SourceAuthorityDigest = ReadString(root, "sourceAuthorityDigest")
+            };
     }
 
     private static JsonNode? ReadNode(JsonObject source, string propertyName)

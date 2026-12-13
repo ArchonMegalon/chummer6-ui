@@ -123,21 +123,58 @@ public sealed partial class CompletionKarmaRecommendationBuilderTests
     }
 
     [TestMethod]
-    public void Unresolved_exclusive_quality_stays_manual_even_when_its_price_fits()
+    public void Unprojectable_quality_stays_manual_even_when_its_price_fits()
     {
         using var fixture = CompletionRecommendationTestFixture.Create(TestContext);
         var inputs = fixture.ReadInputs();
-        // Current Core cannot project its forbidden-quality graph. A cheap
-        // catalog price does not authorize the UI to resolve that exclusion.
-        var exclusive = inputs.Lifestyles.Qualities.Authority.Options.Single(row => row.SourceId == QuickHealer);
-        Assert.IsFalse(exclusive.IsSelectable);
-        Assert.IsFalse(exclusive.EligibilityIsExact);
-        Assert.IsTrue(exclusive.KarmaCost < inputs.Lifestyles.Qualities.Binding.CreationKarmaTotal);
+        // Catlike is ranked by this archetype but its effects are not exactly projected.
+        Guid catlike = new("84305e09-f8d5-4a82-8257-0119b8c3f926");
+        var manual = inputs.Lifestyles.Qualities.Authority.Options.Single(row => row.SourceId == catlike);
+        Assert.IsFalse(manual.IsSelectable);
+        Assert.IsFalse(manual.EligibilityIsExact);
+        Assert.IsTrue(manual.KarmaCost < inputs.Lifestyles.Qualities.Binding.CreationKarmaTotal);
         var files = fixture.CaptureFiles();
         var proposal = Proposal(CompletionRecommendationBuilder.BuildMissingOnly(inputs, Intent(fixture, inputs)));
         var plan = ReviewedKarmaPlan(proposal);
-        Assert.IsFalse(inputs.Lifestyles.Qualities.Authority.Options.Any(row => row.SourceId == QuickHealer
-            && plan.Selections.QualityOptionIds.Contains(row.OptionId)));
+        Assert.IsFalse(plan.Selections.QualityOptionIds.Contains(manual.OptionId));
+        fixture.AssertFilesUnchanged(files);
+    }
+
+    [TestMethod]
+    public void Exclusive_healers_are_legal_alone_but_recommendations_must_preserve_the_selected_one()
+    {
+        using var fixture = CompletionRecommendationTestFixture.Create(TestContext);
+        SaveUnchosenAttributes(fixture);
+        var state = fixture.ReadInputs().Lifestyles.Qualities;
+        Guid uncannyHealer = new("0ebdfce5-c613-4fd9-9763-cae2d21c2153");
+        var quick = state.Authority.Options.Single(row => row.SourceId == QuickHealer);
+        var uncanny = state.Authority.Options.Single(row => row.SourceId == uncannyHealer);
+        Assert.IsTrue(quick.KarmaCost + uncanny.KarmaCost <= state.Binding.CreationKarmaTotal);
+        foreach (var single in new[] { quick, uncanny })
+        {
+            Assert.IsTrue(single.IsSelectable && single.EligibilityIsExact);
+            var allowed = CharacterCreationQualitiesRules.EvaluateCompletion(
+                new(state.Binding, state.Authority, [single.OptionId]), 0);
+            Assert.AreEqual(0, allowed.Blockers.Count, string.Join(",", allowed.Blockers));
+            Assert.AreEqual(single.OptionId, allowed.Selections.Single().OptionId);
+        }
+
+        foreach (var pair in new[] { new[] { quick.OptionId, uncanny.OptionId }, new[] { uncanny.OptionId, quick.OptionId } })
+        {
+            var excluded = CharacterCreationQualitiesRules.EvaluateCompletion(
+                new(state.Binding, state.Authority, pair), 0);
+            Assert.IsTrue(excluded.Blockers.Contains(CharacterCreationOwnedQualityPrerequisites.Unresolved));
+        }
+
+        SaveQuality(fixture, uncannyHealer);
+        var inputs = fixture.ReadInputs();
+        var files = fixture.CaptureFiles();
+        var plan = ReviewedKarmaPlan(Proposal(CompletionRecommendationBuilder.BuildMissingOnly(inputs, Intent(fixture, inputs))));
+        var selected = inputs.Lifestyles.Qualities.Authority.Options
+            .Where(option => plan.Selections.QualityOptionIds.Contains(option.OptionId)).ToArray();
+        Assert.AreEqual(1, selected.Count(option => option.SourceId == uncannyHealer));
+        Assert.IsFalse(selected.Any(option => option.SourceId == QuickHealer));
+        AssertAddedQualitiesAdmitted(inputs, plan);
         fixture.AssertFilesUnchanged(files);
     }
 

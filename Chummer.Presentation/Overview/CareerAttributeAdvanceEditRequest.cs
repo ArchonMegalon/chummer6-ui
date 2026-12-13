@@ -333,6 +333,7 @@ internal static class CareerAttributeAdvanceEditorProjector
                     checked(basePoints + freeBase + rawMinimum + baseValueModifiers),
                     totalMinimum) + karmaPoints),
                 naturalMaximum);
+            int? burnedEdgeRepairValue = null;
             if (identity.Kind == CharacterCareerAttributeKind.Edge
                 && burnedEdgePoints > 0)
             {
@@ -356,6 +357,7 @@ internal static class CareerAttributeAdvanceEditorProjector
                 {
                     return false;
                 }
+                burnedEdgeRepairValue = repairedEffectiveValue;
             }
 
             decimal augmentedRaw = attributeRows
@@ -433,7 +435,10 @@ internal static class CareerAttributeAdvanceEditorProjector
                 rules,
                 costModifiers,
                 RawSourceState: row.ToString(SaveOptions.DisableFormatting),
-                rawRuleState);
+                rawRuleState)
+            {
+                BurnedEdgeRepairValue = burnedEdgeRepairValue
+            };
             if (!CharacterCareerAttributeAdvanceRules.TryCreateQuote(input, out var quote))
             {
                 return false;

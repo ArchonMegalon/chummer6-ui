@@ -31,16 +31,17 @@ public sealed partial class Sr5LocalPlayPresenter
         var request = new SessionPatchRequest(frame.Snapshot.OverlayId, frame.Snapshot.BaseCharacterVersion, [envelope])
             { OperationId = Guid.NewGuid().ToString("N") };
         var result = await client.PreviewCharacterThreadingAsync(frame.Context.Owner, frame.Context.CharacterId, request, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
         if (!IsCurrent(frame)) return;
-        _screen = result.Payload is { } review && result.Failure is null && result.NotImplemented is null
+        PublishScreen(frame.Context, result.Payload is { } review && result.Failure is null && result.NotImplemented is null
             ? new(frame, null, "Review the table result and your Fading. Nothing has been saved.") { ThreadingReview = review }
-            : new(frame, null, ThreadingFailure(result.Failure));
+            : new(frame, null, ThreadingFailure(result.Failure)));
     }, ct);
 
     public void CancelThreadingReview(Sr5LocalPlayFrame frame)
     {
         if (!IsBusy && IsCurrent(frame) && _screen.Pending is null)
-            _screen = new(frame, null, "Threading cancelled. No result or Fading was saved.");
+            PublishScreen(frame.Context, new(frame, null, "Threading cancelled. No result or Fading was saved."));
     }
 
     public Task ConfirmThreadingAsync(Sr5LocalPlayFrame frame, SessionPlayThreadingReview review,
@@ -60,13 +61,13 @@ public sealed partial class Sr5LocalPlayPresenter
             || verified.PayloadDigest != review.PayloadDigest || verified.Outcome != review.Outcome
             || verified.Condition != review.Condition || verified.RawThreadingPool != review.RawThreadingPool)
         {
-            _screen = new(frame, null, ThreadingFailure(refreshed.Failure));
+            PublishScreen(frame.Context, new(frame, null, ThreadingFailure(refreshed.Failure)));
             return;
         }
         ct.ThrowIfCancellationRequested();
         var pending = await Task.Run(() => journal.Prepare(frame.Context.Owner.Owner.NormalizedValue,
             frame.Context.CharacterId, review.Request, review.PayloadDigest), ct).ConfigureAwait(false);
-        if (SameView(frame.Context)) _screen = new(null, pending, "Original threading request saved. Applying that request…");
+        if (SameView(frame.Context)) PublishScreen(frame.Context, new(null, pending, "Original threading request saved. Applying that request…"));
         if (!Current(frame.Context) || ct.IsCancellationRequested) return;
         await DispatchOriginalAsync(frame.Context, pending).ConfigureAwait(false);
     }, ct);
