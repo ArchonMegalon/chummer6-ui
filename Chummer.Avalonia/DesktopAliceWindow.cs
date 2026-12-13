@@ -55,6 +55,9 @@ internal sealed class DesktopAliceWindow : Window
     private readonly string _buildConversationId = $"alice-build-{Guid.NewGuid():N}";
     private string _gmAllowanceNotes = string.Empty;
     private readonly HashSet<string> _originSelectedGmConstraints = new(StringComparer.Ordinal);
+
+    // Stable preset identifiers parallel to the human labels in _originSelectedGmConstraints.
+    private readonly HashSet<string> _originSelectedGmConstraintIds = new(StringComparer.Ordinal);
     private string _originEditionSelection = "Narrative Origin";
     private string _originMetatypeSelection = "Human";
     private string _originArchetypeSelection = "Use current character";
@@ -435,10 +438,20 @@ internal sealed class DesktopAliceWindow : Window
                 if (checkBox.IsChecked == true)
                 {
                     _originSelectedGmConstraints.Add(gmConstraint);
+                    string? gmConstraintId = ResolveOriginGmConstraintId(gmConstraint);
+                    if (!string.IsNullOrWhiteSpace(gmConstraintId))
+                    {
+                        _originSelectedGmConstraintIds.Add(gmConstraintId);
+                    }
                 }
                 else
                 {
                     _originSelectedGmConstraints.Remove(gmConstraint);
+                    string? gmConstraintId = ResolveOriginGmConstraintId(gmConstraint);
+                    if (!string.IsNullOrWhiteSpace(gmConstraintId))
+                    {
+                        _originSelectedGmConstraintIds.Remove(gmConstraintId);
+                    }
                 }
 
                 _refreshAssistantContext?.Invoke();
@@ -825,6 +838,7 @@ internal sealed class DesktopAliceWindow : Window
                     gmAllowanceBox.Text = string.Empty;
                     _gmAllowanceNotes = string.Empty;
                     _originSelectedGmConstraints.Clear();
+                    _originSelectedGmConstraintIds.Clear();
                     foreach (CheckBox checkBox in originGmConstraintList.Children.OfType<CheckBox>())
                     {
                         checkBox.IsChecked = false;
@@ -2013,6 +2027,30 @@ internal sealed class DesktopAliceWindow : Window
             "Must hide a legal SIN"
         ];
 
+    // Stable preset identifier for each Origin Dossier GM-constraint preset label.
+    // Ids reuse the canonical new-character wizard preset family
+    // (newCharacterOriginGmConstraintPreset values: illegal_addiction, magically_active,
+    // intelligence_2_plus, restricted_ware_exception) so a preset reviewed in the ALICE
+    // interview or the Origin Dossier hands off to the wizard as the same token. The
+    // three Dossier-only constraints get deterministic dossier_* tokens — no second
+    // competing family, no humanizer-shaped identifiers.
+    internal static readonly (string Label, string Id)[] OriginGmConstraintPresetMap =
+    [
+        ("Must be addicted to an illegal drug", "illegal_addiction"),
+        ("Must be magically active", "magically_active"),
+        ("Must have Logic or Intuition 2+", "intelligence_2_plus"),
+        ("Extra ware allowance", "restricted_ware_exception"),
+        ("Restricted gear allowed", "dossier_restricted_gear"),
+        ("Must owe a dangerous contact", "dossier_dangerous_contact"),
+        ("Must hide a legal SIN", "dossier_hidden_sin")
+    ];
+
+    internal static string? ResolveOriginGmConstraintId(string label)
+        => OriginGmConstraintPresetMap
+            .Where(pair => string.Equals(pair.Label, label, StringComparison.Ordinal))
+            .Select(static pair => pair.Id)
+            .FirstOrDefault();
+
     private string BuildCombinedGmAllowanceNotes()
     {
         string selectedConstraints = string.Join("; ", _originSelectedGmConstraints.OrderBy(static value => value, StringComparer.Ordinal));
@@ -2514,6 +2552,8 @@ internal sealed class DesktopAliceWindow : Window
             PortraitStyle: _originPortraitStyleSelection,
             VideoStyle: _originVideoStyleSelection,
             GmConstraintLabels: _originSelectedGmConstraints.OrderBy(static item => item, StringComparer.Ordinal).ToArray(),
+            GmConstraintIds: _originSelectedGmConstraintIds.OrderBy(static item => item, StringComparer.Ordinal).ToArray(),
+            GmRequirementsVerbatim: string.IsNullOrWhiteSpace(_gmAllowanceNotes) ? null : _gmAllowanceNotes,
             WorkspaceName: workspace?.Summary.Name,
             LeadBuildPathTitle: _selectedBuildPath?.Suggestion.Title,
             LeadHandoffTitle: _selectedHandoff?.Title,
@@ -2545,7 +2585,7 @@ internal sealed class DesktopAliceWindow : Window
                 ? null
                 : _originBuildFrameSelection;
 
-    private static string ResolveOriginBookKind(string editionSelection)
+    internal static string ResolveOriginBookKind(string editionSelection)
         => editionSelection switch
         {
             "Origin Dossier" => OriginBookProjectKinds.OriginDossier,
@@ -3332,6 +3372,12 @@ internal sealed class DesktopAliceWindow : Window
             $"Metatype: {bundle.Packet.Metatype}",
             .. (!string.IsNullOrWhiteSpace(bundle.GmAllowanceNotes)
                 ? new[] { $"GM notes: {HumanCopy(bundle.GmAllowanceNotes)}" }
+                : Array.Empty<string>()),
+            .. (bundle.Packet.GmConstraintIds.Count > 0
+                ? new[] { $"GM constraint ids: {string.Join(", ", bundle.Packet.GmConstraintIds)}" }
+                : Array.Empty<string>()),
+            .. (!string.IsNullOrWhiteSpace(bundle.Packet.GmRequirementsVerbatim)
+                ? new[] { $"GM requirements verbatim: {bundle.Packet.GmRequirementsVerbatim}" }
                 : Array.Empty<string>()),
             string.Empty,
             "GM hooks:",
@@ -4603,6 +4649,9 @@ internal sealed class DesktopAliceWindow : Window
             builder.AppendLine("## GM Notes");
             builder.AppendLine(HumanCopy(packet.GmAllowanceNotes));
             builder.AppendLine();
+            builder.AppendLine("### Verbatim GM requirements (operator-authored, unmodified)");
+            builder.AppendLine(packet.GmRequirementsVerbatim ?? string.Empty);
+            builder.AppendLine();
         }
         builder.AppendLine();
         builder.AppendLine("## GM Hooks");
@@ -4628,7 +4677,7 @@ internal sealed class DesktopAliceWindow : Window
         return builder.ToString().TrimEnd();
     }
 
-    private static string BuildMyFirstBookOriginStoryPacket(
+    internal static string BuildMyFirstBookOriginStoryPacket(
         CharacterNarrativePacket packet,
         CharacterNarrativeDraft draft,
         string storyMarkdownPath,
@@ -4667,7 +4716,9 @@ internal sealed class DesktopAliceWindow : Window
                     alternateVoiceStyle = packet.AlternateVoiceStyle,
                     portraitStyle = packet.PortraitStyle,
                     videoStyle = packet.VideoStyle,
-                    gmConstraints = packet.GmConstraintLabels
+                    gmConstraints = packet.GmConstraintLabels,
+                    gmConstraintIds = packet.GmConstraintIds,
+                    gmRequirementsVerbatim = packet.GmRequirementsVerbatim
                 }
             },
             new JsonSerializerOptions { WriteIndented = true });
@@ -4679,6 +4730,16 @@ internal sealed class DesktopAliceWindow : Window
         string storyMarkdownPath)
     {
         static string Html(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
+        static string HtmlJoined(System.Collections.Generic.IReadOnlyList<string> ids)
+            => ids.Count == 0
+                ? string.Empty
+                : "<div class=\"meta\"><div><span class=\"label\">Constraint ids</span>"
+                  + WebUtility.HtmlEncode(string.Join(", ", ids)) + "</div></div>";
+        static string HtmlVerbatim(string? verbatim)
+            => string.IsNullOrWhiteSpace(verbatim)
+                ? string.Empty
+                : "<p class=\"verbatim\">Verbatim GM requirements: "
+                  + WebUtility.HtmlEncode(verbatim) + "</p>";
         static string Paragraphs(string? value)
             => string.Join(
                 Environment.NewLine,
@@ -4712,6 +4773,8 @@ internal sealed class DesktopAliceWindow : Window
   <ul>
     {{string.Join(Environment.NewLine, packet.GmConstraintLabels.Select(static item => $"<li>{WebUtility.HtmlEncode(item)}</li>"))}}
   </ul>
+  {{HtmlJoined(packet.GmConstraintIds)}}
+  {{HtmlVerbatim(packet.GmRequirementsVerbatim)}}
 </section>
 """;
 
