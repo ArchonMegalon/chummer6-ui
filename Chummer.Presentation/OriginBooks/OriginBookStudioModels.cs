@@ -94,8 +94,26 @@ internal sealed record OriginBookSourcePacket(
     IReadOnlyList<string> CausalityHints,
     IReadOnlyList<string> StandoutSignals,
     IReadOnlyList<string> ContradictionFlags,
-    string? RuntimeFingerprint = null)
+    string? RuntimeFingerprint = null,
+    IReadOnlyList<string>? GmConstraintIds = null,
+    string? GmRequirementsVerbatim = null)
 {
+    // GM constraint identifiers and the verbatim GM requirement text are carried
+    // EXACTLY as written — they are operator-authored review artifacts and must
+    // NOT pass through the player-facing copy humanizer. (CleanLines rewrites
+    // phrases and collapses punctuation; that would corrupt stable preset tokens
+    // and operator-authored requirement text.)
+    internal IReadOnlyList<string> GmConstraintIds { get; init; } =
+        GmConstraintIds is null
+            ? []
+            : GmConstraintIds
+                .Where(static value => !string.IsNullOrWhiteSpace(value))
+                .Select(static value => value.Trim())
+                .ToArray();
+    internal string? GmRequirementsVerbatim { get; init; } = GmRequirementsVerbatim is null
+        ? null
+        : GmRequirementsVerbatim.Replace("\r\n", "\n").Replace("\r", "\n").Trim();
+
     internal string Alias { get; init; } = PlayerFacingCopyHumanizer.Clean(Alias);
     internal string Metatype { get; init; } = PlayerFacingCopyHumanizer.Clean(Metatype);
     internal string BuildMethod { get; init; } = PlayerFacingCopyHumanizer.Clean(BuildMethod);

@@ -380,4 +380,32 @@ public sealed class DesktopAliceWindowTests
             Assert.IsFalse(source.Contains("PlayerFacingCopyHumanizer.CleanLines", StringComparison.Ordinal), path);
         }
     }
+
+    [TestMethod]
+    public void DesktopAliceWindow_origin_gm_constraint_presets_use_canonical_wizard_ids()
+    {
+        string repoRoot = TestContextLocator.ResolveChummerPresentationRepoRoot();
+        string source = File.ReadAllText(Path.Combine(repoRoot, "Chummer.Avalonia", "DesktopAliceWindow.cs"));
+
+        // Preset ids reuse the canonical new-character wizard family.
+        StringAssert.Contains(source, "\"Must be addicted to an illegal drug\", \"illegal_addiction\"");
+        StringAssert.Contains(source, "\"Must be magically active\", \"magically_active\"");
+        StringAssert.Contains(source, "\"Must have Logic or Intuition 2+\", \"intelligence_2_plus\"");
+        StringAssert.Contains(source, "\"Extra ware allowance\", \"restricted_ware_exception\"");
+
+        // Dossier-only constraints get deterministic dossier_* tokens.
+        StringAssert.Contains(source, "dossier_restricted_gear");
+        StringAssert.Contains(source, "dossier_dangerous_contact");
+        StringAssert.Contains(source, "dossier_hidden_sin");
+
+        // No second competing id family, and the resolver stays label->id.
+        Assert.IsFalse(source.Contains("gm_constraint_"));
+        StringAssert.Contains(source, "internal static string? ResolveOriginGmConstraintId(string label)");
+
+        // Dossier outputs carry both the ids and the verbatim GM requirements.
+        StringAssert.Contains(source, "GM constraint ids: ");
+        StringAssert.Contains(source, "GM requirements verbatim: ");
+        StringAssert.Contains(source, "gmConstraintIds = packet.GmConstraintIds");
+        StringAssert.Contains(source, "gmRequirementsVerbatim = packet.GmRequirementsVerbatim");
+    }
 }

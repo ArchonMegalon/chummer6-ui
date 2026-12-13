@@ -933,6 +933,8 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
                 BuildNewCharacterContextField("newCharacterOriginMetatype", "Origin Metatype", recommendation.Metatype),
                 BuildNewCharacterContextField("newCharacterOriginQualityFocus", "Origin Quality Focus", recommendation.QualityFocus),
                 BuildNewCharacterContextField("newCharacterOriginGmRequirementSummary", "GM Requirement Summary", recommendation.GmRequirementSummary),
+                BuildNewCharacterContextField("newCharacterOriginGmRequirementPresetId", "GM Requirement Preset", recommendation.GmRequirementPresetId),
+                BuildNewCharacterContextField("newCharacterOriginGmRequirementsVerbatim", "GM Requirements Verbatim", recommendation.GmRequirementsVerbatim),
                 BuildNewCharacterContextField("newCharacterOriginPathSummary", "Origin Path Summary", recommendation.PathSummary)
             ],
             [
@@ -973,6 +975,12 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             "Alice Seed | approved origin story" + Environment.NewLine +
             $"Build | {recommendation.BuildSummary}{Environment.NewLine}" +
             $"GM Requirements | {recommendation.GmRequirementSummary}{Environment.NewLine}" +
+            (string.IsNullOrWhiteSpace(recommendation.GmRequirementPresetId)
+                ? string.Empty
+                : $"GM Preset | {recommendation.GmRequirementPresetId}{Environment.NewLine}") +
+            (string.IsNullOrWhiteSpace(recommendation.GmRequirementsVerbatim)
+                ? string.Empty
+                : $"GM Requirements Verbatim | {recommendation.GmRequirementsVerbatim}{Environment.NewLine}") +
             $"Dossier Link | {dossierRoute}{Environment.NewLine}" +
             "Sheet Changes | none yet; review the path before applying mechanics";
         string bookPreview = BuildOriginBookPreview(alias, recommendation);
@@ -1975,7 +1983,9 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             pathSummary,
             UndetectableHumanizerCopyAdapter.Humanize(gmRequirementSummary),
             originSummary,
-            buildSummary);
+            buildSummary,
+            normalizedGmRequirementPreset,
+            string.IsNullOrWhiteSpace(normalizedGmRequirements) ? string.Empty : normalizedGmRequirements.Trim());
     }
 
     private static string NormalizeOriginToken(string? value, string fallback)
@@ -8539,5 +8549,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string PathSummary,
         string GmRequirementSummary,
         string OriginSummary,
-        string BuildSummary);
+        string BuildSummary,
+        string GmRequirementPresetId = "",
+        string GmRequirementsVerbatim = "");
 }

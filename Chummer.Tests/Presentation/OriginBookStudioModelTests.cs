@@ -8,6 +8,33 @@ namespace Chummer.Tests.Presentation;
 public sealed class OriginBookStudioModelTests
 {
     [TestMethod]
+    public void Origin_book_source_packet_carries_gm_ids_and_verbatim_text_without_humanizer()
+    {
+        string repoRoot = TestContextLocator.ResolveChummerPresentationRepoRoot();
+        string source = File.ReadAllText(Path.Combine(
+            repoRoot,
+            "Chummer.Presentation",
+            "OriginBooks",
+            "OriginBookStudioModels.cs"));
+
+        // The packet record exposes the two new gen27 fields.
+        StringAssert.Contains(source, "IReadOnlyList<string>? GmConstraintIds = null");
+        StringAssert.Contains(source, "string? GmRequirementsVerbatim = null");
+
+        // Operator-authored artifacts must NOT pass through the copy humanizer.
+        Assert.IsFalse(source.Contains("PlayerFacingCopyHumanizer.CleanLines(GmConstraintIds)"));
+        Assert.IsFalse(source.Contains("PlayerFacingCopyHumanizer.Clean(GmRequirementsVerbatim)"));
+
+        // Verbatim GM text is newline-normalized and trimmed exactly.
+        StringAssert.Contains(source, "GmRequirementsVerbatim.Replace(\"\\r\\n\", \"\\n\")");
+
+        // The packet hands both fields to the story payload intact.
+        string window = File.ReadAllText(Path.Combine(repoRoot, "Chummer.Avalonia", "DesktopAliceWindow.cs"));
+        StringAssert.Contains(window, "GmConstraintIds: _originSelectedGmConstraintIds.OrderBy");
+        StringAssert.Contains(window, "GmRequirementsVerbatim: string.IsNullOrWhiteSpace(_gmAllowanceNotes) ? null : _gmAllowanceNotes");
+    }
+
+    [TestMethod]
     public void Life_module_origin_interaction_is_story_first_source_bound_and_restart_persistable()
     {
         string repoRoot = TestContextLocator.ResolveChummerPresentationRepoRoot();
