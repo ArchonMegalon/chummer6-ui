@@ -1,3 +1,4 @@
+using Chummer.Contracts.Characters;
 using Chummer.Contracts.Presentation;
 using Chummer.Contracts.Rulesets;
 using Chummer.Contracts.Workspaces;
@@ -10,6 +11,35 @@ namespace Chummer.Tests.Presentation;
 [TestClass]
 public class CommandAvailabilityEvaluatorTests
 {
+    [DataTestMethod]
+    [DataRow(RulesetDefaults.Sr5, CharacterCreationBuildMethods.LifeModules, false)]
+    [DataRow(RulesetDefaults.Sr6, Sr6CharacterCreationBuildMethods.LifePath, false)]
+    [DataRow(RulesetDefaults.Sr5, Sr6CharacterCreationBuildMethods.LifePath, true)]
+    [DataRow(RulesetDefaults.Sr6, CharacterCreationBuildMethods.LifeModules, true)]
+    [DataRow(RulesetDefaults.Sr5, CharacterCreationBuildMethods.Priority, true)]
+    [DataRow(RulesetDefaults.Sr6, Sr6CharacterCreationBuildMethods.Priority, true)]
+    public void Standalone_origin_follows_the_active_runners_creation_method(string ruleset, string method, bool enabled)
+    {
+        var id = new CharacterWorkspaceId("origin-runner");
+        var workspace = new OpenWorkspaceState(id, "Runner", "Runner", DateTimeOffset.UtcNow, ruleset);
+        var state = CharacterOverviewState.Empty with
+        {
+            WorkspaceId = id,
+            Session = new WorkspaceSessionState(id, [workspace], []),
+            Build = new CharacterBuildSection(method, "A", "B", "C", "D", "E", "Mundane", 10, 0, 0, 0, 12, 3)
+        };
+        var command = new AppCommandDefinition("new_character_origin", "Origin Dossier", "tools", false, true, ruleset);
+        var evaluator = new DefaultCommandAvailabilityEvaluator();
+
+        Assert.AreEqual(enabled, evaluator.IsCommandEnabled(command, state));
+        Assert.AreEqual(enabled, OverviewCommandPolicy.GetStandaloneOriginDisabledReason(state) is null);
+        Assert.IsTrue(evaluator.IsCommandEnabled(command, state with
+        {
+            Build = state.Build! with { BuildMethod = CharacterCreationBuildMethods.Priority }
+        }));
+        Assert.IsTrue(evaluator.IsCommandEnabled(command, CharacterOverviewState.Empty));
+    }
+
     [TestMethod]
     public void IsCommandEnabled_requires_open_workspace_when_flagged()
     {

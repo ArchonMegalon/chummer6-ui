@@ -756,6 +756,21 @@ WINDOWS_EXPORT_BLOBS = {
 }
 
 
+# Friday Origin, ALICE handoff and amended transfer checks from PRs 672–674.
+FRIDAY_ORIGIN_BASE = "89ae8cd71ddd9ed139591a5f4596bf8bcfde46f1"
+FRIDAY_ORIGIN_BLOBS = {
+    "Chummer.Avalonia/Controls/ClassicToolStrip.axaml.cs": "0faeeec11b274a237152e9ae24b532e8ccd9313a",
+    "Chummer.Avalonia/Controls/ToolStripControl.axaml.cs": "29d1dab759952264b919c2095eae80c6e15dc0c7",
+    "Chummer.Presentation/OriginBooks/OriginBookStudioModels.cs": "0d6684465e995047225bc37896f6ace9b46277c5",
+    "Chummer.Presentation/Overview/DesktopAliceAssistant.cs": "26fcc8994d1681def8cf6c4cfd68470ffea707c5",
+    "Chummer.Presentation/Shell/CommandAvailabilityEvaluator.cs": "10c534b1ad6a6ad30516245bd392ef464d365112",
+    "Chummer.Tests/GrantBoundRoamingSignedInRoundTripTests.cs": "59d39763d894462e33ac521cfb9d5b06ae2b4f8e",
+    "Chummer.Tests/Presentation/DesktopAliceAssistantPresetInterpretationTests.cs": "072d9826c499823f7d26cbaf096f4925228019b8",
+    "Chummer.Tests/Presentation/DesktopAliceWindowTests.cs": "932d7fff9d655effe586eb37a800687dfa40d6c4",
+    "Chummer.Tests/Presentation/OriginBookStudioModelTests.cs": "45dcea6e9fdb5f2b1a064814a9d5b0743a387946",
+    "Chummer.Tests/Presentation/OriginDossierGmConstraintHandoffTests.cs": "534510819ae05788a86c4572dfda270b4704dd1c"
+}
+
 LIFE_METHOD_BASE = "b40a482aecc75d7206adcb0bc52bbaaf20e4f9b4"
 LIFE_METHOD_BLOBS = {
     "Chummer.Tests/Presentation/DesktopMouseFirstJourneyRuntimeTests.cs": "17e8b10ea6ca337fc05bcfb9e7111990f9ffbac6",
@@ -824,15 +839,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'defdca2de82a3044550f6f81a553471ac174aa40',
-                   'commit': '757f4895cbdb1c9c03e68cfb77a2146d4dd757b7',
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '5a2d71c74e01f8d06be3c8e1e4731a4be0c1a4cd',
+                   'commit': 'fb67dd2eff531daa255b1050550ded77dbf18b29',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': '02a1eac2fba6e1ab18ff2dbd2795b7674035a8ad52043ee908a7341d33af2480',
+                   'rawSha256': 'a8d2aa5195a6654fc3fd0dd01931cf085f3a76a76035ec7fd35dea0732f10e58',
                    'rawSizeBytes': 82338,
-                   'semanticCanonicalSha256': '02a1eac2fba6e1ab18ff2dbd2795b7674035a8ad52043ee908a7341d33af2480',
+                   'semanticCanonicalSha256': 'a8d2aa5195a6654fc3fd0dd01931cf085f3a76a76035ec7fd35dea0732f10e58',
                    'semanticCanonicalSizeBytes': 82338,
-                   'tree': 'de6f3db6486d3cb81eddf9a89ea82f39996fad0e'},
+                   'tree': '3fd2b8f41c26028987f1fa3c877717557353c037'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 
@@ -1039,6 +1054,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 LINKED_TRANSFER_BASE: LINKED_TRANSFER_BLOBS,
                 ALLOCATION_SLIDERS_BASE: ALLOCATION_SLIDERS_BLOBS,
                 LIFE_METHOD_BASE: LIFE_METHOD_BLOBS,
+                FRIDAY_ORIGIN_BASE: FRIDAY_ORIGIN_BLOBS,
             }.get(base, {})
             if (relative not in reviewed_sources
                     or commit_blob(repo_root, target, relative) != reviewed_sources[relative]):
