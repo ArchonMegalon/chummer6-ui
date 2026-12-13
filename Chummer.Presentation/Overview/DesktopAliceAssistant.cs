@@ -32,15 +32,51 @@ internal static class DesktopAliceAssistant
     private const string GmConstraintExtraQualityFieldId = "autoAliceGmConstraintExtraQuality";
     private const string GmConstraintRequiredGearFieldId = "autoAliceGmConstraintRequiredGear";
 
-    private static readonly (string FieldId, string Label)[] GmConstraintPresets =
+    // Typed preset identities: checkbox field id, stable preset id (the canonical
+    // new-character preset family, mirroring DesktopAliceWindow
+    // .OriginGmConstraintPresetMap so a preset reviewed in the ALICE interview
+    // hands off to the dossier or wizard as the same token), the player-facing
+    // label, and the canned interpretation. Interpretation is driven by checkbox
+    // selection - never by fuzzy-matching the combined GM text (the label
+    // "Must be addicted to an illegal drug" must not fire the ware exception,
+    // and "Must have Intelligence 2+" must not fire the money grant).
+    private static readonly (string FieldId, string PresetId, string Label, string Interpretation)[] GmConstraintPresets =
     [
-        (GmConstraintIllegalAddictionFieldId, "Must be addicted to an illegal drug"),
-        (GmConstraintMagicallyActiveFieldId, "Must be magically active"),
-        (GmConstraintIntelligenceFloorFieldId, "Must have Intelligence 2+"),
-        (GmConstraintWareExceptionFieldId, "Grant one restricted ware exception"),
-        (GmConstraintBonusNuyenFieldId, "Grant +20,000 nuyen"),
-        (GmConstraintExtraQualityFieldId, "Grant one extra quality"),
-        (GmConstraintRequiredGearFieldId, "Provide required gear"),
+        (
+            GmConstraintIllegalAddictionFieldId,
+            "illegal_addiction",
+            "Must be addicted to an illegal drug",
+            "Drug addiction constraint: use as a story hook and quality candidate, not an automatic sheet edit."),
+        (
+            GmConstraintMagicallyActiveFieldId,
+            "magically_active",
+            "Must be magically active",
+            "Magical activity constraint: build seed must choose a compatible awakened path."),
+        (
+            GmConstraintIntelligenceFloorFieldId,
+            "intelligence_2_plus",
+            "Must have Intelligence 2+",
+            "Attribute floor: preserve the named minimum before optimizing other picks."),
+        (
+            GmConstraintWareExceptionFieldId,
+            "restricted_ware_exception",
+            "Grant one restricted ware exception",
+            "Ware or availability exception: explain the exception and require review before any mechanical edit."),
+        (
+            GmConstraintBonusNuyenFieldId,
+            "bonus_nuyen_20000",
+            "Grant +20,000 nuyen",
+            "Money grant: track bonus funds separately from normal creation resources."),
+        (
+            GmConstraintExtraQualityFieldId,
+            "extra_quality",
+            "Grant one extra quality",
+            "Quality grant: propose candidate qualities, then require explicit selection."),
+        (
+            GmConstraintRequiredGearFieldId,
+            "required_gear",
+            "Provide required gear",
+            "Gear grant: list the item as a grant candidate before adding it to the sheet."),
     ];
 
     private const string BuildHelpConversationMode = "build_help";
@@ -277,14 +313,26 @@ internal static class DesktopAliceAssistant
                 InputType: "checkbox"))
             .ToArray();
 
-    private static string BuildCombinedGmRequirements(DesktopDialogState dialog)
+    // Typed selection of GM requirements: the display text keeps the exact
+    // combined shape (checked preset labels + custom text joined by "; "),
+    // while the checked preset ids and the verbatim custom text travel
+    // separately so interpretation can be selection-driven. Custom text is
+    // never inferred from preset labels and never fuzzy-matched against them.
+    internal sealed record GmRequirementsSelection(
+        string DisplayText,
+        IReadOnlyList<string> CheckedPresetIds,
+        string CustomText);
+
+    private static GmRequirementsSelection BuildGmRequirementsSelection(DesktopDialogState dialog)
     {
         List<string> parts = [];
-        foreach ((string fieldId, string label) in GmConstraintPresets)
+        List<string> checkedIds = [];
+        foreach ((string fieldId, string presetId, string label, string interpretation) in GmConstraintPresets)
         {
             if (DesktopDialogFieldValueParser.ParseBool(dialog, fieldId, false))
             {
                 parts.Add(label);
+                checkedIds.Add(presetId);
             }
         }
 
@@ -294,7 +342,7 @@ internal static class DesktopAliceAssistant
             parts.Add(custom);
         }
 
-        return string.Join("; ", parts);
+        return new GmRequirementsSelection(string.Join("; ", parts), checkedIds, custom);
     }
 
     private static IReadOnlyList<DesktopDialogAction> BuildInterviewActions()
@@ -505,7 +553,7 @@ internal static class DesktopAliceAssistant
         string legality = DesktopDialogFieldValueParser.GetValue(dialog, LegalityFieldId) ?? "strict";
         string complexity = DesktopDialogFieldValueParser.GetValue(dialog, ComplexityFieldId) ?? "standard";
         string conversationMode = NormalizeConversationMode(DesktopDialogFieldValueParser.GetValue(dialog, ConversationModeFieldId));
-        string gmRequirements = BuildCombinedGmRequirements(dialog);
+        GmRequirementsSelection gmRequirements = BuildGmRequirementsSelection(dialog);
 
         string rulesetId = RulesetDefaults.NormalizeOptional(DesktopDialogFieldValueParser.GetValue(dialog, RulesetFieldId)) ?? RulesetDefaults.Sr5;
 
@@ -543,7 +591,7 @@ internal static class DesktopAliceAssistant
         string optimization,
         string legality,
         string complexity,
-        string gmRequirements)
+        GmRequirementsSelection gmRequirements)
     {
         WorkspaceQuickAddRequest request = plan.SurfaceId switch
         {
@@ -610,7 +658,7 @@ internal static class DesktopAliceAssistant
         string optimization,
         string legality,
         string complexity,
-        string gmRequirements)
+        GmRequirementsSelection gmRequirements)
     {
         bool sr4Preview = IsPreviewRuleset(rulesetId);
         string changeList =
@@ -648,7 +696,7 @@ internal static class DesktopAliceAssistant
         string optimization,
         string legality,
         string complexity,
-        string gmRequirements)
+        GmRequirementsSelection gmRequirements)
     {
         string changeList =
             $"Compact posture | {(string.Equals(complexity, "simple", StringComparison.Ordinal) ? "On" : "Off")}{Environment.NewLine}" +
@@ -680,7 +728,7 @@ internal static class DesktopAliceAssistant
         string optimization,
         string legality,
         string complexity,
-        string gmRequirements)
+        GmRequirementsSelection gmRequirements)
     {
         string changeList =
             $"Strict | Avoid restricted picks and table exceptions until the GM approves them.{Environment.NewLine}" +
@@ -710,7 +758,7 @@ internal static class DesktopAliceAssistant
         string optimization,
         string legality,
         string complexity,
-        string gmRequirements)
+        GmRequirementsSelection gmRequirements)
     {
         string changeList =
             $"Dossier | Origin story, build seed, GM hooks, portrait prompts, scene prompts, PDF, audiobook notes, and video plan{Environment.NewLine}" +
@@ -741,34 +789,61 @@ internal static class DesktopAliceAssistant
             _ => BuildHelpConversationMode
         };
 
-    private static string FormatGmRequirementLine(string gmRequirements)
+    private static string FormatGmRequirementLine(GmRequirementsSelection selection)
     {
-        if (string.IsNullOrWhiteSpace(gmRequirements))
+        if (string.IsNullOrWhiteSpace(selection.DisplayText))
         {
             return string.Empty;
         }
 
-        string interpretation = FormatGmRequirementInterpretation(gmRequirements);
+        string interpretation = FormatGmRequirementInterpretation(selection);
         return string.IsNullOrWhiteSpace(interpretation)
-            ? $"{Environment.NewLine}GM Requirements | {gmRequirements.Trim()}"
-            : $"{Environment.NewLine}GM Requirements | {gmRequirements.Trim()}{Environment.NewLine}{interpretation}";
+            ? $"{Environment.NewLine}GM Requirements | {selection.DisplayText}"
+            : $"{Environment.NewLine}GM Requirements | {selection.DisplayText}{Environment.NewLine}{interpretation}";
     }
 
-    private static string AppendGmRequirementWarning(string warningList, string gmRequirements)
+    private static string AppendGmRequirementWarning(string warningList, GmRequirementsSelection selection)
     {
-        if (string.IsNullOrWhiteSpace(gmRequirements))
+        if (string.IsNullOrWhiteSpace(selection.DisplayText))
         {
             return warningList;
         }
 
-        string interpretation = FormatGmRequirementInterpretation(gmRequirements);
+        string interpretation = FormatGmRequirementInterpretation(selection);
         string suffix = string.IsNullOrWhiteSpace(interpretation)
-            ? gmRequirements.Trim()
-            : $"{gmRequirements.Trim()}{Environment.NewLine}{interpretation}";
+            ? selection.DisplayText
+            : $"{selection.DisplayText}{Environment.NewLine}{interpretation}";
         return $"{warningList}{Environment.NewLine}GM requirements are treated as constraints or grants to explain, not silent sheet edits: {suffix}";
     }
 
-    private static string FormatGmRequirementInterpretation(string gmRequirements)
+    // Selection-driven interpretation: each checked preset contributes exactly its
+    // own canned interpretation line. Operator-authored custom text keeps the
+    // legacy fuzzy ladder (so "+20000 nuyen" free text still explains the money
+    // grant), but preset labels NEVER feed the ladder - the label
+    // "Must be addicted to an illegal drug" must not fire the ware exception and
+    // "Must have Intelligence 2+" must not fire the money grant.
+    private static string FormatGmRequirementInterpretation(GmRequirementsSelection selection)
+    {
+        List<string> interpretations = [];
+        HashSet<string> checkedIds = new(selection.CheckedPresetIds, StringComparer.Ordinal);
+        foreach ((string fieldId, string presetId, string label, string interpretation) in GmConstraintPresets)
+        {
+            if (checkedIds.Contains(presetId))
+            {
+                interpretations.Add($"GM Interpretation | {interpretation}");
+            }
+        }
+
+        string customLadder = FormatGmRequirementInterpretationFromFreeText(selection.CustomText);
+        if (!string.IsNullOrWhiteSpace(customLadder))
+        {
+            interpretations.Add(customLadder);
+        }
+
+        return string.Join(Environment.NewLine, interpretations.Distinct(StringComparer.Ordinal));
+    }
+
+    private static string FormatGmRequirementInterpretationFromFreeText(string gmRequirements)
     {
         string normalized = gmRequirements.Trim();
         if (string.IsNullOrWhiteSpace(normalized))
