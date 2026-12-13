@@ -58,9 +58,9 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
                     Spacing = 10,
                     Children =
                     {
-                        CreateSection("Rules package changes", BuildLifecycleBody()),
-                        CreateSection("Changes", BuildDiffBody()),
-                        CreateSection("Notes", BuildReceiptBody()),
+                        CreateReviewSection("Rules package changes", BuildLifecycleBody()),
+                        CreateReviewSection("Changes", BuildDiffBody()),
+                        CreateReviewSection("Notes", BuildReceiptBody()),
                         DesktopShellTheme.CreateSection(
                             "Portable amend round trip",
                             BuildAmendSection(),
@@ -557,23 +557,21 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         return body;
     }
 
-    private static Border CreateSection(string title, string body)
+    internal static Border CreateReviewSection(string title, string body)
     {
         TextBlock bodyText = new()
         {
             Text = body,
-            IsVisible = false,
             TextWrapping = TextWrapping.Wrap
         };
-        ToolTip.SetTip(bodyText, title);
         return DesktopShellTheme.CreateSection(
             title,
             bodyText,
             actionContent: null,
             padding: 8,
             cornerRadius: 4,
-            includeHeading: false,
-            spacing: 0);
+            includeHeading: true,
+            spacing: 4);
     }
 
     private static StackPanel CreateActionRow(IReadOnlyList<Button> actions)
