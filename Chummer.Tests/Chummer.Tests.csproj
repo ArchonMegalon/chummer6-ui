@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debuggable Release|AnyCPU'">
     <DebugSymbols>true</DebugSymbols>
     <OutputPath>bin\$(Configuration)\</OutputPath>
@@ -290,6 +290,8 @@
     <Compile Include="Presentation\DesktopKarmaForgeWindowTests.cs" />
     <Compile Include="Presentation\DesktopAliceWindowTests.cs" />
     <Compile Include="Presentation\OriginBookStudioModelTests.cs" />
+    <Compile Include="Presentation\DesktopAliceAssistantPresetInterpretationTests.cs" />
+    <Compile Include="Presentation\OriginDossierGmConstraintHandoffTests.cs" />
     <Compile Include="Presentation\CharacterStatisticsProjectionTests.cs" />
     <Compile Include="Presentation\DesktopNexusPanWindowTests.cs" />
     <Compile Include="Presentation\DesktopRunControlWindowTests.cs" />

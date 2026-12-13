@@ -7,7 +7,8 @@ public static class CommandAvailabilityEvaluator
 {
     public static bool IsCommandEnabled(AppCommandDefinition command, CharacterOverviewState state)
     {
-        return command.EnabledByDefault && (!command.RequiresOpenCharacter || HasOpenWorkspace(state));
+        return command.EnabledByDefault && (!command.RequiresOpenCharacter || HasOpenWorkspace(state))
+            && (command.Id != "new_character_origin" || OverviewCommandPolicy.GetStandaloneOriginDisabledReason(state) is null);
     }
 
     public static bool IsNavigationTabEnabled(NavigationTabDefinition tab, CharacterOverviewState state)

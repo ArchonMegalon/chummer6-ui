@@ -67,6 +67,7 @@ public partial class ToolStripControl : UserControl, IToolStripSurface
         ApplyVisibility(LoadDemoRunnerButton, state.ShowLoadDemoRunner);
         ApplyVisibility(ToolStripAutoAliceButton, state.ShowAiFeatures);
         ApplyVisibility(ToolStripStartOriginButton, state.ShowAiFeatures);
+        state.ApplyOriginAvailability(ToolStripStartOriginButton);
     }
 
     public void SetStatusText(string statusText)
@@ -304,4 +305,16 @@ public sealed record ToolStripState(
     bool? ShowRosterMovement = null,
     bool? ShowCampaignWorkspace = null,
     bool? ShowLoadDemoRunner = null,
-    bool? ShowAiFeatures = null);
+    bool? ShowAiFeatures = null,
+    string? OriginDisabledReason = null)
+{
+    internal void ApplyOriginAvailability(Button button)
+    {
+        if (ShowAiFeatures is null)
+            return; // A status-only update preserves the last full toolbar projection.
+
+        button.IsEnabled = OriginDisabledReason is null;
+        ToolTip.SetTip(button, OriginDisabledReason ?? "Start Origin Dossier");
+        global::Avalonia.Automation.AutomationProperties.SetHelpText(button, OriginDisabledReason ?? "Start Origin Dossier");
+    }
+}

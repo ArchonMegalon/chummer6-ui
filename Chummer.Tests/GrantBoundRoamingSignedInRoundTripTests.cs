@@ -96,9 +96,15 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
                     // import itself already published revision 1 to the Hub.
                     InProcessChummerClient inProcessA = Assert.IsInstanceOfType<InProcessChummerClient>(
                         clientA, "ordinary DI composition must resolve InProcessChummerClient");
-                    DesktopWorkspaceRoamingResult importPush = inProcessA.LastWorkspaceRoamingResult;
+                    // The product deliberately returns the import commit receipt without
+                    // waiting for the retained post-commit transfer (the observation window
+                    // is far shorter than a real transfer). The result publishes
+                    // eventually on LastWorkspaceRoamingResult while the client is alive,
+                    // so observe with a bounded poll instead of trusting the preset.
+                    DesktopWorkspaceRoamingResult importPush = WaitForImportRoamingOutcome(inProcessA);
                     Assert.IsNotNull(importPush);
-                    Assert.AreEqual(DesktopWorkspaceRoamingOutcome.Applied, importPush.Outcome);
+                    Assert.AreEqual(DesktopWorkspaceRoamingOutcome.Applied, importPush.Outcome,
+                        "post-commit auto-roam must publish Applied for the claimed device import");
 
                     // Real amended edit through the ordinary owner-scoped store mutation
                     // (expected-revision replace).
@@ -132,6 +138,7 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
                 // auto-push (revision 1, karma 15) plus the amended push (revision 2,
                 // karma 27).
                 hub.AssertSingleSnapshot(workspaceIdValue, "RoundTrip Runner", 27m, 2L);
+                hub.AssertNoStubFaults();
 
                 // ---- Device B (Android stand-in, head "blazor-desktop"): pull the amendment ----
                 using (DeviceScope scopeB = OpenDevice(persistenceRootB, stateRootB, "blazor-desktop", hubBase, claimed: true))
@@ -199,6 +206,7 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
                         .GetAwaiter()
                         .GetResult();
                     Assert.AreEqual(DesktopWorkspaceRoamingOutcome.AlreadyCurrent, again.Outcome);
+                    hub.AssertNoStubFaults();
                 }
             }
             finally
@@ -264,6 +272,7 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
                     Assert.IsFalse(read.Success, "guest device must not receive the claimed owner's workspace");
                 }
                 Assert.AreEqual(requestsBefore, hub.RequestCount, "guest inbound must not touch the Hub");
+                hub.AssertNoStubFaults();
             }
             finally
             {
@@ -309,6 +318,29 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
     /// ServiceCollectionDesktopRuntimeExtensionsTests helpers (WriteClaimedInstallState,
     /// BuildProvider) on this machine's runtime plane.
     /// </summary>
+    private static DesktopWorkspaceRoamingResult? WaitForImportRoamingOutcome(
+        InProcessChummerClient client)
+    {
+        // Bounded poll: success wins immediately; the preset Unavailable (workspaceId
+        // bound, outcome Unavailable published at dispatch) is retried until the
+        // background transfer publishes its terminal observation or the budget ends.
+        DateTime deadline = DateTime.UtcNow.AddSeconds(60);
+        while (true)
+        {
+            DesktopWorkspaceRoamingResult? current = client.LastWorkspaceRoamingResult;
+            if (current is not null
+                && current.Outcome != DesktopWorkspaceRoamingOutcome.Unavailable)
+            {
+                return current;
+            }
+            if (DateTime.UtcNow >= deadline)
+            {
+                return current;
+            }
+            Thread.Sleep(100);
+        }
+    }
+
     private DeviceScope OpenDevice(
         string persistenceRoot,
         string stateRoot,
@@ -407,8 +439,8 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
             LastClaimAttemptUtc: DateTimeOffset.Parse("2026-06-03T12:00:00+00:00"),
             GrantId: "grant-1",
             GrantToken: "grant-token",
-            GrantIssuedAtUtc: DateTimeOffset.Parse("2026-06-03T12:00:00+00:00"),
-            GrantExpiresAtUtc: DateTimeOffset.Parse("2026-07-03T12:00:00+00:00"),
+            GrantIssuedAtUtc: DateTimeOffset.UtcNow.AddDays(-1),
+            GrantExpiresAtUtc: DateTimeOffset.UtcNow.AddDays(30),
             UserId: userId,
             SubjectId: subjectId);
         File.WriteAllText(Path.Combine(stateDirectory, "state.json"), JsonSerializer.Serialize(state));
@@ -533,6 +565,49 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
         private readonly HttpListener _listener;
         private readonly Task _loop;
         private int _requestCount;
+        private readonly List<string> _faults = new();
+
+        private void RecordStubFault(Exception fault, string method, string? path, string body)
+        {
+            string entry = string.Format(
+                CultureInfo.InvariantCulture,
+                "{0} {1} :: {2}",
+                method,
+                path ?? "?",
+                fault.ToString());
+            lock (_gate)
+            {
+                _faults.Add(entry);
+                if (_faults.Count > 8)
+                {
+                    _faults.RemoveAt(0);
+                }
+            }
+            // Always visible in the test run error log regardless of where asserts abort.
+            Console.WriteLine("[FakeContinuationHub fault] " + entry);
+            Console.Error.WriteLine("[FakeContinuationHub fault] " + entry);
+            System.Diagnostics.Trace.WriteLine("[FakeContinuationHub fault] " + entry);
+            Console.Out.Flush();
+            Console.Error.Flush();
+        }
+
+        /// <summary>Fail the owning test with the stub's REAL inner exception text.</summary>
+        public void AssertNoStubFaults()
+        {
+            string[] faults;
+            lock (_gate)
+            {
+                faults = _faults.ToArray();
+            }
+            if (faults.Length > 0)
+            {
+                Assert.Fail(
+                    "FakeContinuationHub recorded "
+                    + faults.Length.ToString(CultureInfo.InvariantCulture)
+                    + " failed request(s); first fault:\n"
+                    + faults[0]);
+            }
+        }
 
         public FakeContinuationHub()
         {
@@ -595,10 +670,12 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
 
         private void HandleContext(HttpListenerContext ctx)
         {
+            HttpListenerRequest req = ctx.Request;
+            string stubMethod = req.HttpMethod;
+            string? stubPath = req.Url?.AbsolutePath;
+            string body = string.Empty;
             try
             {
-                HttpListenerRequest req = ctx.Request;
-                string body;
                 using (StreamReader reader = new(req.InputStream, Encoding.UTF8))
                 {
                     body = reader.ReadToEnd();
@@ -635,9 +712,14 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
                 ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
                 ctx.Response.OutputStream.Close();
                 response.Dispose();
+                Console.WriteLine(
+                    "[FakeContinuationHub] "
+                    + stubMethod + " " + stubPath + " -> " + (int)response.StatusCode
+                    + " (" + bytes.Length.ToString(CultureInfo.InvariantCulture) + "B)");
             }
-            catch
+            catch (Exception stubFault)
             {
+                RecordStubFault(stubFault, stubMethod, stubPath, body);
                 try
                 {
                     ctx.Response.StatusCode = 500;
@@ -647,7 +729,6 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
                 {
                     // socket already gone
                 }
-                throw new InvalidOperationException("hub stub failed");
             }
         }
 
