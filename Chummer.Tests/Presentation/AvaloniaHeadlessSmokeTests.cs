@@ -31,6 +31,41 @@ namespace Chummer.Tests.Presentation;
 public sealed class AvaloniaHeadlessSmokeTests
 {
     [TestMethod]
+    public void Rules_setup_review_sections_show_their_projected_details()
+    {
+        WithHeadlessUi(() =>
+        {
+            var sections = new[]
+            {
+                (Title: "Rules package changes", Detail: "Runner uses the SR5 Priority build."),
+                (Title: "Changes", Detail: "The active package adds a skill."),
+                (Title: "Notes", Detail: "The last import retained the amended rules.")
+            };
+            var panel = new StackPanel();
+            foreach (var section in sections)
+            {
+                panel.Children.Add(DesktopRuleEnvironmentStudioWindow.CreateReviewSection(section.Title, section.Detail));
+            }
+
+            var window = new Window { Content = panel };
+            window.Show();
+            try
+            {
+                foreach (var section in sections)
+                {
+                    TextBlock detail = window.GetVisualDescendants().OfType<TextBlock>()
+                        .Single(text => text.Text == section.Detail);
+                    Assert.IsTrue(detail.IsEffectivelyVisible, section.Title);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [TestMethod]
     public async Task Avalonia_headless_import_edit_switch_save_smoke()
     {
         FakeCharacterOverviewPresenter presenter = new();
