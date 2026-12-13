@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "0bc9378e975c80e48077f1f6812e31b73d1246f5",
-  "baseTree": "974aa9603b2764bf4a7979da19ecaf13bca1b130",
+  "baseCommit": "abfa48a084e4cdcae24ca99ddc358e601559ce9c",
+  "baseTree": "3cb680e9d7878c40d775da7db73a2a15bcf49fee",
   "canonicalSealedLocks": [
     {
       "blob": "8a6c20e2575b01caab60fdea5f1937e3e1d6a9f6",
@@ -44,20 +44,20 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "6d069f4531c36f62b22fcefbdc7770ce59add0d4",
-      "path": "Chummer.Avalonia/DesktopRuleEnvironmentStudioWindow.cs",
-      "sha256": "92944b200b21089307c3a592b4fa95c2d7fe4b511ca56834effe29cdaf45c004",
-      "sizeBytes": 23985,
+      "blob": "e6cbb595c14481b5247bf5baa362cf0c0b4962a9",
+      "path": "Chummer.Avalonia/DesktopMouseFirstJourneyRunner.cs",
+      "sha256": "16c0446cd38d2cbe5e8a627bcdc32d1a3559e7e537bddcc9e9c3753e112e52b3",
+      "sizeBytes": 1144283,
       "status": "M"
     },
     {
-      "blob": "e3dec35660044672d933ca8635053eb5126ddbbd",
-      "path": "Chummer.Tests/Presentation/AvaloniaHeadlessSmokeTests.cs",
-      "sha256": "f591fe07f5a8cd4f0f4fb6db38bdfe9e9ee781902faffd223de1a658ad114e56",
-      "sizeBytes": 68533,
+      "blob": "815bc8d5f1aeefe32601a7ad9ba910428819e188",
+      "path": "Chummer.Tests/Presentation/DesktopMouseFirstJourneyRuntimeTests.cs",
+      "sha256": "72a5b1a47c6815b5d41b730ccb946238bd708c5bae8de8ab54b94566b4313956",
+      "sizeBytes": 50832,
       "status": "M"
     }
   ],
-  "recipeTree": "a6c70d9fe02977914135caa5934eed669f8c27c7",
+  "recipeTree": "19b7e2c393e2bdbb8190b7fd0729ad9f03981ee9",
   "releaseClaim": false
 }
