@@ -294,7 +294,7 @@ FOCUSED_OWNER_SHELL_MINIMUM_TESTS = 26
 # Owner-regression classes require separate minimum gates: a missing class
 # must not be hidden by another class's data rows or the full-suite total.
 FOCUSED_EXISTING_OWNER_REGRESSION_TESTS = (
-    ("InProcessChummerClientRulesetPluginTests", "Chummer.Tests/InProcessChummerClientRulesetPluginTests.cs", 85),
+    ("InProcessChummerClientRulesetPluginTests", "Chummer.Tests/InProcessChummerClientRulesetPluginTests.cs", 89),
     ("ShellBootstrapDataProviderTests", "Chummer.Tests/Presentation/ShellBootstrapDataProviderTests.cs", 27),
     ("ShellPresenterTests", "Chummer.Tests/Presentation/ShellPresenterTests.cs", 80),
     ("WorkspaceSessionActivationServiceTests", "Chummer.Tests/Presentation/WorkspaceSessionActivationServiceTests.cs", 5),
@@ -320,6 +320,8 @@ FOCUSED_EXISTING_OWNER_REGRESSION_TESTS = (
 # Finish-character links 102 completion cases and adds nine overview cases.
 # Core attribute-total preservation adds six SR5/SR6 build and overview cases.
 # Seven Play, six roster, two startup and thirteen transfer cases are linked.
+# The shared full-suite floor is also enforced by the pinned manual runner.
+# Focused class minimums and exact source counts track additions independently.
 FULL_PRODUCT_TEST_MINIMUM_TESTS = 984
 PRODUCT_TEST_ASSEMBLY = (
     "Chummer.Product.UnitTests/bin/Release/net10.0/Chummer.Product.UnitTests.dll"

@@ -178,7 +178,7 @@ def test_current_hub_producer_pins_bind_receipt_package_sources_and_consumer_def
     assert authority["lockSha256"] == "e200570961fe6df49dcc375e289d406954ecd46435356d4f2ddcf027d6e4ae69"
     assert authority["inventorySha256"] == "1666a6546bbad85fe88c8cf6074c1b4f7f080a410d87e82ba2efe5a6eee1ea9a"
     assert authority["receiptSha256"] == package_plane.HUB_NO_SIBLINGS_RECEIPT_SHA256 == (
-        "24dce845a84941621eafd26269cfdcd1af619a36df7b499849c8a5642814950c"
+        "77974681ae67cbfe39a3b9ed7b3b65e3d88790158b6b57a857322551c5ac0d66"
     )
     assert [(row["packageId"], row["commit"]) for row in authority["packages"]] == [
         ("Chummer.Hub.Registry.Contracts", "af9a7e19c3bf331e96411dfb8f9e7820a98cab29"),
@@ -259,8 +259,8 @@ def test_public_core_bundle_uses_exact_anonymous_recipe_and_digest(
     assert target.read_bytes() == b"abc"
     assert calls == [(
         "https://github.com/ArchonMegalon/chummer6-core/releases/download/"
-        "core-runtime-package-plane-7867149e07344446a362616591de13f3d7bcab89/"
-        "chummer-core-runtime-package-plane-7867149e07344446a362616591de13f3d7bcab89.zip",
+        "core-runtime-package-plane-4cd984cd8b1237e5e8c44dda8f9e815c528485fd/"
+        "chummer-core-runtime-package-plane-4cd984cd8b1237e5e8c44dda8f9e815c528485fd.zip",
         [("User-agent", "chummer6-ui-fresh-package-plane/2")], 30,
     )]
 
@@ -2592,7 +2592,7 @@ def test_creation_wizard_sources_are_in_the_mandatory_product_suite() -> None:
         "Chummer.CreationWizard.Presentation.Tests/CompletionResourceRecommendationBuilderTests.cs",
     }
     assert completion_sources <= preseal.ALLOWED_RECIPE_PATHS
-    assert sum(static_mstest_case_count(source) for source in completion_sources) == 102
+    assert sum(static_mstest_case_count(source) for source in completion_sources) == 103
     assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 984
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS["CreationWizardCoreProjectionTests.cs"] is None
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[
@@ -2806,10 +2806,10 @@ def test_canonical_and_ui_package_planes_are_exact_atomic_and_disjoint() -> None
         "c77395de9f733427ef952c851f4a95b063cb5573"
     )
     assert core["packageRecipeCommit"] == (
-        "7867149e07344446a362616591de13f3d7bcab89"
+        "4cd984cd8b1237e5e8c44dda8f9e815c528485fd"
     )
     assert core["runtimeSourceCommit"] == (
-        "5ff17bbc636ec160e26a46ef4a89eef73da37a3a"
+        "a74eb84068e88719967e12b53f69263c10be3611"
     )
     assert "3b72367cc13e76d3d50db9eeec3224785037fb5e" not in SCRIPT.read_text(
         encoding="utf-8"
@@ -3469,7 +3469,7 @@ def test_new_owner_test_links_and_minimums_bind_actual_mstest_cases() -> None:
 
 def test_existing_owner_regressions_have_exact_links_counts_and_no_new_dependencies() -> None:
     expected = (
-        ("InProcessChummerClientRulesetPluginTests", "Chummer.Tests/InProcessChummerClientRulesetPluginTests.cs", 85),
+        ("InProcessChummerClientRulesetPluginTests", "Chummer.Tests/InProcessChummerClientRulesetPluginTests.cs", 89),
         ("ShellBootstrapDataProviderTests", "Chummer.Tests/Presentation/ShellBootstrapDataProviderTests.cs", 27),
         ("ShellPresenterTests", "Chummer.Tests/Presentation/ShellPresenterTests.cs", 80),
         ("WorkspaceSessionActivationServiceTests", "Chummer.Tests/Presentation/WorkspaceSessionActivationServiceTests.cs", 5),
@@ -3490,7 +3490,8 @@ def test_existing_owner_regressions_have_exact_links_counts_and_no_new_dependenc
         assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{relative}"] == relative.removeprefix("Chummer.Tests/")
         assert relative in package_plane.OWNER_CONTEXT_SOURCE_FILES
         assert static_mstest_case_count(relative) == minimum
-    assert sum(minimum for _, _, minimum in expected) == 227
+    assert sum(minimum for _, _, minimum in expected) == 231
+    # Historical contributions to the pinned full-suite minimum. Current class counts are checked above.
     assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 467 + 19 + 26 + 20 + 222 + 2 + 65 + 4 + 2 + 8 + 10 + 102 + 9 + 7 + 6 + 2 + 13
     for relative, namespace in (
         ("Chummer.Tests/Presentation/ShellBootstrapDataProviderTests.cs", "Chummer.Rulesets.Hosting.Presentation"),
