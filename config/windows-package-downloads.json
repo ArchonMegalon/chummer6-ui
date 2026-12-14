@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "assets": [
     {
-      "fileName": "chummer-core-runtime-package-plane-7867149e07344446a362616591de13f3d7bcab89.zip",
+      "fileName": "chummer-core-runtime-package-plane-4cd984cd8b1237e5e8c44dda8f9e815c528485fd.zip",
       "kind": "zip",
-      "url": "https://github.com/ArchonMegalon/chummer6-core/releases/download/core-runtime-package-plane-7867149e07344446a362616591de13f3d7bcab89/chummer-core-runtime-package-plane-7867149e07344446a362616591de13f3d7bcab89.zip",
-      "sha256": "a2bf25fed3c6c74a6e356cf5ab9053e9c9ac87fdcc6024907ba400d5165b7b49",
-      "sizeBytes": 17556866,
+      "url": "https://github.com/ArchonMegalon/chummer6-core/releases/download/core-runtime-package-plane-4cd984cd8b1237e5e8c44dda8f9e815c528485fd/chummer-core-runtime-package-plane-4cd984cd8b1237e5e8c44dda8f9e815c528485fd.zip",
+      "sha256": "c3cc58a3c740aad2683fe1fcd14d78233c8085bb1bc67dfdc869b6500eafa239",
+      "sizeBytes": 19494841,
       "members": {
-        "Chummer.Engine.Contracts.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg": "packages/Chummer.Engine.Contracts.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
-        "Chummer.Application.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg": "packages/Chummer.Application.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
-        "Chummer.Rulesets.Hosting.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg": "packages/Chummer.Rulesets.Hosting.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
-        "Chummer.Rulesets.Sr5.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg": "packages/Chummer.Rulesets.Sr5.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
-        "Chummer.Rulesets.Sr6.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg": "packages/Chummer.Rulesets.Sr6.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
-        "Chummer.Infrastructure.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg": "packages/Chummer.Infrastructure.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
-        "Chummer.Rulesets.Sr4.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg": "packages/Chummer.Rulesets.Sr4.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg",
-        "Chummer.Engine.GmCharacterEdits.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg": "packages/Chummer.Engine.GmCharacterEdits.0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec.nupkg"
+        "Chummer.Application.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg": "packages/Chummer.Application.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg",
+        "Chummer.Engine.Contracts.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg": "packages/Chummer.Engine.Contracts.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg",
+        "Chummer.Engine.GmCharacterEdits.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg": "packages/Chummer.Engine.GmCharacterEdits.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg",
+        "Chummer.Infrastructure.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg": "packages/Chummer.Infrastructure.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg",
+        "Chummer.Rulesets.Hosting.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg": "packages/Chummer.Rulesets.Hosting.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg",
+        "Chummer.Rulesets.Sr4.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg": "packages/Chummer.Rulesets.Sr4.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg",
+        "Chummer.Rulesets.Sr5.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg": "packages/Chummer.Rulesets.Sr5.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg",
+        "Chummer.Rulesets.Sr6.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg": "packages/Chummer.Rulesets.Sr6.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg"
       }
     },
     {

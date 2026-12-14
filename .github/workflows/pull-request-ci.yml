@@ -105,6 +105,11 @@ jobs:
             --require-hashes \
             --requirement .github/requirements-ci.txt
 
+      - name: Check Windows workspace and package download pins against the committed lock
+        run: |
+          python3 -m unittest discover -s tests -p test_prepare_agent_workspace.py
+          python3 -m unittest discover -s tests -p test_windows_package_feed.py
+
       - name: Parse native Windows evidence PowerShell
         shell: pwsh
         run: |
