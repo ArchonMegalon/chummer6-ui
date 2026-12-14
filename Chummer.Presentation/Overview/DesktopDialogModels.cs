@@ -45,6 +45,9 @@ public sealed record DesktopDialogState(
     IReadOnlyList<DesktopDialogField> Fields,
     IReadOnlyList<DesktopDialogAction> Actions)
 {
+    [JsonIgnore]
+    internal DesktopAliceAssistant.OriginReview? ReviewedOrigin { get; init; }
+
     // In-process opening authority, not form data or a persisted credential.
     [JsonIgnore]
     internal CreationDialogAuthority? CreationAuthority { get; init; }

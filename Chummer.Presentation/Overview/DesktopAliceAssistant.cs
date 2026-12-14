@@ -140,6 +140,10 @@ internal static class DesktopAliceAssistant
 
         return dialog with
         {
+            ReviewedOrigin = conversationMode == OriginDossierConversationMode
+                ? new OriginReview(BuildGmRequirementsSelection(dialog), state.DisplayOwnerContext,
+                    state.WorkspaceId, state.ContentRevision)
+                : null,
             Message = proposal.Message,
             Fields = fields,
             Actions = BuildPreviewActions(dialog, proposal, hasPreviewableBuildGhostVariant)
@@ -318,6 +322,27 @@ internal static class DesktopAliceAssistant
     // while the checked preset ids and the verbatim custom text travel
     // separately so interpretation can be selection-driven. Custom text is
     // never inferred from preset labels and never fuzzy-matched against them.
+    internal sealed record OriginReview(
+        GmRequirementsSelection Requirements,
+        Chummer.Application.Owners.OwnerContextStamp? Owner,
+        CharacterWorkspaceId? Workspace,
+        long Revision)
+    {
+        public bool IsCurrent(DesktopDialogState dialog, CharacterOverviewState state, CharacterWorkspaceId? currentWorkspace)
+        {
+            GmRequirementsSelection current = BuildGmRequirementsSelection(dialog);
+            return dialog.Id == DialogId
+                && NormalizeConversationMode(DesktopDialogFieldValueParser.GetValue(dialog, ConversationModeFieldId)) == OriginDossierConversationMode
+                && Equals(Owner, state.DisplayOwnerContext)
+                && Equals(Workspace, state.WorkspaceId)
+                && Equals(Workspace, currentWorkspace)
+                && (DesktopDialogFieldValueParser.GetValue(dialog, WorkspaceFieldId) ?? string.Empty) == (currentWorkspace?.Value ?? string.Empty)
+                && Revision == state.ContentRevision
+                && current.CustomText == Requirements.CustomText
+                && current.CheckedPresetIds.SequenceEqual(Requirements.CheckedPresetIds, StringComparer.Ordinal);
+        }
+    }
+
     internal sealed record GmRequirementsSelection(
         string DisplayText,
         IReadOnlyList<string> CheckedPresetIds,
@@ -336,7 +361,7 @@ internal static class DesktopAliceAssistant
             }
         }
 
-        string custom = (DesktopDialogFieldValueParser.GetValue(dialog, GmRequirementsFieldId) ?? string.Empty).Trim();
+        string custom = DesktopDialogFieldValueParser.GetValue(dialog, GmRequirementsFieldId) ?? string.Empty;
         if (custom.Length > 0)
         {
             parts.Add(custom);

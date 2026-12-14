@@ -53,7 +53,21 @@ public sealed class OverviewCommandDispatcher : IOverviewCommandDispatcher
 
         if (OverviewCommandPolicy.IsDialogCommand(commandId))
         {
+            DesktopAliceAssistant.OriginReview? review = commandId == "new_character_origin"
+                ? context.State.ActiveDialog?.ReviewedOrigin
+                : null;
+            if (review is not null && !review.IsCurrent(context.State.ActiveDialog!, context.State, context.CurrentWorkspace))
+            {
+                context.Publish(context.State with { Error = "Review the current runner and GM requirements again before opening Origin." });
+                return;
+            }
+
             DesktopDialogState dialog = await BuildCommandDialogAsync(commandId, context, ct);
+            if (review is not null)
+            {
+                dialog = DesktopDialogFactory.ApplyReviewedOriginRequirements(dialog, review.Requirements, context.State.Preferences);
+            }
+
             context.Publish(context.State with
             {
                 Error = null,

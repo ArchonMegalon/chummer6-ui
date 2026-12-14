@@ -619,8 +619,24 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             .ToArray();
     }
 
-    private static DesktopDialogFieldOption[] BuildOriginGmRequirementPresetOptions()
-        =>
+    internal static DesktopDialogState ApplyReviewedOriginRequirements(
+        DesktopDialogState dialog, DesktopAliceAssistant.GmRequirementsSelection requirements, DesktopPreferenceState preferences)
+    {
+        string preset = requirements.CheckedPresetIds.Count > 0
+            ? string.Join(",", requirements.CheckedPresetIds)
+            : string.IsNullOrWhiteSpace(requirements.CustomText) ? "none" : "custom";
+        var fields = dialog.Fields.Select(field => field.Id switch
+        {
+            "newCharacterOriginGmConstraintPreset" => field with { Value = preset },
+            "newCharacterOriginGmRequirements" => field with { Value = requirements.CustomText },
+            _ => field
+        }).ToArray();
+        return RebuildNewCharacterOriginWizardDialog(dialog with { Fields = fields }, preferences);
+    }
+
+    private static DesktopDialogFieldOption[] BuildOriginGmRequirementPresetOptions(string selected = "none")
+    {
+        DesktopDialogFieldOption[] options =
         [
             new("none", "No GM constraint"),
             new("illegal_addiction", "Must be addicted to an illegal drug"),
@@ -629,8 +645,19 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             new("restricted_ware_exception", "Grant one restricted ware exception"),
             new("bonus_nuyen_20000", "Grant +20,000 nuyen"),
             new("extra_quality", "Grant one extra quality"),
+            new("required_gear", "Provide required gear"),
             new("custom", "Use custom GM text")
         ];
+        if (!selected.Contains(','))
+        {
+            return options;
+        }
+
+        // Represent a reviewed combination as one selectable value on the single-choice surface.
+        var ids = selected.Split(',');
+        var labels = options.Where(option => ids.Contains(option.Value, StringComparer.Ordinal)).Select(option => option.Label);
+        return [.. options, new(selected, string.Join(" + ", labels))];
+    }
 
     private static DesktopDialogState BuildNewCharacterDialog(
         DesktopPreferenceState preferences,
@@ -1868,9 +1895,10 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string normalizedTone = NormalizeOriginToken(tone, "grounded");
         string normalizedGmRequirementPreset = NormalizeOriginToken(gmRequirementPreset, "none");
         string normalizedGmRequirements = string.IsNullOrWhiteSpace(gmRequirements) ? string.Empty : gmRequirements.Trim();
-        bool requiresMagicalActivity = string.Equals(normalizedGmRequirementPreset, "magically_active", StringComparison.Ordinal)
+        string[] gmPresets = normalizedGmRequirementPreset.Split(',');
+        bool requiresMagicalActivity = gmPresets.Contains("magically_active", StringComparer.Ordinal)
             || normalizedGmRequirements.Contains("magically active", StringComparison.OrdinalIgnoreCase);
-        bool requiresIllegalAddiction = string.Equals(normalizedGmRequirementPreset, "illegal_addiction", StringComparison.Ordinal)
+        bool requiresIllegalAddiction = gmPresets.Contains("illegal_addiction", StringComparer.Ordinal)
             || normalizedGmRequirements.Contains("illegal drug", StringComparison.OrdinalIgnoreCase);
 
         string inferredArchetype = normalizedUpgradeExposure switch
@@ -1985,7 +2013,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             originSummary,
             buildSummary,
             normalizedGmRequirementPreset,
-            string.IsNullOrWhiteSpace(normalizedGmRequirements) ? string.Empty : normalizedGmRequirements.Trim());
+            gmRequirements ?? string.Empty);
     }
 
     private static string NormalizeOriginToken(string? value, string fallback)
@@ -2012,7 +2040,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
 
     private static string ResolveOriginGmRequirementSummary(string preset, string customRequirements)
     {
-        string presetSummary = preset switch
+        string presetSummary = string.Join(" ", preset.Split(',').Select(id => id switch
         {
             "illegal_addiction" => "Must carry an Addiction quality tied to an illegal drug.",
             "magically_active" => "Must be magically active; the story and build path should support magic-capable choices.",
@@ -2020,9 +2048,10 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             "restricted_ware_exception" => "GM grants one restricted ware or availability exception if the origin justifies it.",
             "bonus_nuyen_20000" => "GM grants +20,000 nuyen if the origin explains the resource source.",
             "extra_quality" => "GM grants one extra quality if the origin makes it table-safe.",
+            "required_gear" => "Provide the required gear.",
             "custom" => "Use the custom GM requirements exactly as written.",
             _ => string.Empty
-        };
+        }));
 
         if (string.IsNullOrWhiteSpace(presetSummary) && string.IsNullOrWhiteSpace(customRequirements))
         {
@@ -3390,7 +3419,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
                 },
                 "newCharacterOriginGmConstraintPreset" => field with
                 {
-                    Options = BuildOriginGmRequirementPresetOptions()
+                    Options = BuildOriginGmRequirementPresetOptions(field.Value)
                 },
                 "newCharacterOriginSummary" => field with
                 {
@@ -3421,6 +3450,16 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
                 {
                     Value = recommendation.QualityFocus,
                     Placeholder = recommendation.QualityFocus
+                },
+                "newCharacterOriginGmRequirementPresetId" => field with
+                {
+                    Value = recommendation.GmRequirementPresetId,
+                    Placeholder = recommendation.GmRequirementPresetId
+                },
+                "newCharacterOriginGmRequirementsVerbatim" => field with
+                {
+                    Value = recommendation.GmRequirementsVerbatim,
+                    Placeholder = recommendation.GmRequirementsVerbatim
                 },
                 "newCharacterOriginGmRequirementSummary" => field with
                 {

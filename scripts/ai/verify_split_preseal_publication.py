@@ -757,6 +757,12 @@ WINDOWS_EXPORT_BLOBS = {
 
 
 # Friday Origin, ALICE handoff and amended transfer checks from PRs 672–674.
+ALICE_REVIEW_BASE = "ea8270c01df9414a257b7e207869dd3b8439cb81"
+ALICE_REVIEW_BLOBS = {
+    "Chummer.Presentation/Overview/DesktopAliceAssistant.cs": "3dc1810b3aa1d2686d736a0a3b0cac8f4172ee67",
+    "Chummer.Tests/Presentation/OriginDossierGmConstraintHandoffTests.cs": "eefdb3d05da7a7f9e275ea1b31da6f981a37c770"
+}
+
 FRIDAY_ORIGIN_BASE = "89ae8cd71ddd9ed139591a5f4596bf8bcfde46f1"
 FRIDAY_ORIGIN_BLOBS = {
     "Chummer.Avalonia/Controls/ClassicToolStrip.axaml.cs": "0faeeec11b274a237152e9ae24b532e8ccd9313a",
@@ -839,15 +845,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '5a2d71c74e01f8d06be3c8e1e4731a4be0c1a4cd',
-                   'commit': 'fb67dd2eff531daa255b1050550ded77dbf18b29',
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '4ff41b9168aa00747f0e88ce043a9665f5cf619d',
+                   'commit': '62bf261147a37df35138ad9fd35c807bd70960ea',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': 'a8d2aa5195a6654fc3fd0dd01931cf085f3a76a76035ec7fd35dea0732f10e58',
+                   'rawSha256': '76960d69d2432b5cd2acff614082cd582f306644175934718dd6f8763ab75352',
                    'rawSizeBytes': 82338,
-                   'semanticCanonicalSha256': 'a8d2aa5195a6654fc3fd0dd01931cf085f3a76a76035ec7fd35dea0732f10e58',
+                   'semanticCanonicalSha256': '76960d69d2432b5cd2acff614082cd582f306644175934718dd6f8763ab75352',
                    'semanticCanonicalSizeBytes': 82338,
-                   'tree': '3fd2b8f41c26028987f1fa3c877717557353c037'},
+                   'tree': '949955d3eba428ad90d81e5a5d7427e6ba2c2324'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 
@@ -1055,6 +1061,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 ALLOCATION_SLIDERS_BASE: ALLOCATION_SLIDERS_BLOBS,
                 LIFE_METHOD_BASE: LIFE_METHOD_BLOBS,
                 FRIDAY_ORIGIN_BASE: FRIDAY_ORIGIN_BLOBS,
+                ALICE_REVIEW_BASE: ALICE_REVIEW_BLOBS,
             }.get(base, {})
             if (relative not in reviewed_sources
                     or commit_blob(repo_root, target, relative) != reviewed_sources[relative]):

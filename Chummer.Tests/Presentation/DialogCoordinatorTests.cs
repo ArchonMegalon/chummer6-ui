@@ -543,6 +543,80 @@ public class DialogCoordinatorTests
     }
 
     [TestMethod]
+    [DataRow(false, "magically_active")]
+    [DataRow(true, "magically_active,required_gear")]
+    public async Task Alice_review_opens_origin_with_the_same_requirements(bool includeGear, string expectedPreset)
+    {
+        const string custom = "Köln — 保護者 + 2! Keep ‘Leïla’.";
+        var factory = new DesktopDialogFactory();
+        var interview = factory.CreateCommandDialog(DesktopAliceAssistant.CommandId, null,
+            DesktopPreferenceState.Default, null, null, RulesetDefaults.Sr5);
+        var published = CharacterOverviewState.Empty with
+        {
+            Preferences = DesktopPreferenceState.Default with { DisableAiFeatures = false },
+            ActiveDialog = interview with
+            {
+                Fields = interview.Fields.Select(f => f.Id switch
+                {
+                    "autoAliceConversationMode" => f with { Value = "origin_dossier" },
+                    "autoAliceGmConstraintMagicallyActive" => f with { Value = "true" },
+                    "autoAliceGmConstraintRequiredGear" => f with { Value = includeGear ? "true" : "false" },
+                    "autoAliceGmRequirements" => f with { Value = custom },
+                    _ => f
+                }).ToArray()
+            }
+        };
+
+        var coordinator = new DialogCoordinator();
+        var dispatcher = new OverviewCommandDispatcher();
+        Task Dispatch(string id, CancellationToken token) => dispatcher.DispatchAsync(id, new(
+            State: published, CurrentWorkspace: null, DialogFactory: factory, Publish: state => published = state,
+            GetShellBootstrapAsync: (_, _) => throw new InvalidOperationException(),
+            GetRuntimeInspectorProfileAsync: (_, _, _) => throw new InvalidOperationException(),
+            GetMasterIndexAsync: _ => throw new InvalidOperationException(),
+            GetTranslatorLanguagesAsync: _ => throw new InvalidOperationException(),
+            SaveAsync: _ => throw new InvalidOperationException(),
+            DownloadAsync: _ => throw new InvalidOperationException(),
+            PrintAsync: _ => throw new InvalidOperationException(),
+            ImportAsync: (_, _) => throw new InvalidOperationException(),
+            LoadAsync: (_, _) => throw new InvalidOperationException(),
+            CreateResetState: (_, _) => throw new InvalidOperationException(),
+            CloseAllAsync: (_, _) => throw new InvalidOperationException(),
+            CloseWorkspaceAsync: (_, _) => throw new InvalidOperationException()), token);
+
+        Task Act(string action) => coordinator.CoordinateAsync(action, new(
+            State: published, Publish: state => published = state,
+            ImportAsync: (_, _) => throw new InvalidOperationException(),
+            UpdateMetadataAsync: (_, _) => throw new InvalidOperationException(),
+            GetState: () => published, ExecuteCommandAsync: Dispatch), CancellationToken.None);
+
+        await Act(DesktopAliceAssistant.PreviewActionId);
+        var reviewed = published;
+        await Act(DesktopAliceAssistant.OpenHandoffActionId);
+        var wizard = published.ActiveDialog!;
+        Assert.AreEqual("dialog.new_character.origin_wizard", wizard.Id);
+        var preset = wizard.Fields.Single(field => field.Id == "newCharacterOriginGmConstraintPreset");
+        Assert.AreEqual(expectedPreset, preset.Value);
+        Assert.IsTrue(preset.Options!.Any(option => option.Value == expectedPreset));
+        Assert.AreEqual(expectedPreset, DesktopDialogFieldValueParser.GetValue(wizard, "newCharacterOriginGmRequirementPresetId"));
+        Assert.AreEqual(custom, DesktopDialogFieldValueParser.GetValue(wizard, "newCharacterOriginGmRequirements"));
+        Assert.AreEqual(custom, DesktopDialogFieldValueParser.GetValue(wizard, "newCharacterOriginGmRequirementsVerbatim"));
+
+        var source = reviewed.ActiveDialog!;
+        published = reviewed with
+        {
+            ActiveDialog = source with
+            {
+                Fields = source.Fields.Select(f => f.Id == "autoAliceGmRequirements"
+                    ? f with { Value = "Edited after review" } : f).ToArray()
+            }
+        };
+        await Act(DesktopAliceAssistant.OpenHandoffActionId);
+        Assert.AreEqual(DesktopAliceAssistant.DialogId, published.ActiveDialog!.Id);
+        Assert.IsFalse(string.IsNullOrEmpty(published.Error));
+    }
+
+    [TestMethod]
     public async Task CoordinateAsync_auto_alice_origin_mode_hands_off_to_origin_dossier_for_finished_or_blank_characters()
     {
         DialogCoordinator coordinator = new();
