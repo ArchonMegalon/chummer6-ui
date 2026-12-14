@@ -7,7 +7,7 @@
     10
   ],
   "sdk_version": "10.0.103",
-  "package_lock_sha256": "39cfb6fc0911144083d10ad5d265c38bfbb12fdfc16081561b3d814589020355",
+  "package_lock_sha256": "afd25fa7104d2f9125aa61d48a9ed544106d335750122761922e15d84038cca8",
   "required_paths": [
     "AGENTS.md",
     ".codex-design/product/README.md",
@@ -28,8 +28,8 @@
     "Chummer.Tests/Chummer.Tests.csproj"
   ],
   "package_properties": {
-    "ChummerContractsPackageVersion": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec",
-    "ChummerCoreRuntimePackageVersion": "0.0.0-packageplane.candidate.v20261126.10846.sh5ff17bbc636ec",
+    "ChummerContractsPackageVersion": "0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88",
+    "ChummerCoreRuntimePackageVersion": "0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88",
     "ChummerCampaignContractsPackageVersion": "0.1.0-preview",
     "ChummerRunContractsPackageVersion": "0.1.1-packageplane.20260927.1",
     "ChummerHubRegistryContractsPackageVersion": "0.1.1-packageplane.20260927.1",
