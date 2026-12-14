@@ -3310,8 +3310,29 @@ internal sealed class DesktopAliceWindow : Window
     private static OriginDossierBundle UpdateOriginProjectArtifacts(OriginDossierBundle project, OriginBookArtifactSet artifacts)
         => project with { Artifacts = artifacts };
 
+    private sealed class ApprovedPacketWriter : System.Text.Json.Serialization.JsonConverter<CharacterNarrativePacket>
+    {
+        public override CharacterNarrativePacket Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => throw new NotSupportedException();
+
+        public override void Write(Utf8JsonWriter writer, CharacterNarrativePacket packet, JsonSerializerOptions options)
+            => JsonSerializer.Serialize(writer, new
+            {
+                packet.BookKind,
+                packet.ProviderStrategy,
+                packet.RulesetId,
+                packet.RuntimeFingerprint,
+                packet.GmConstraintIds,
+                packet.GmRequirementsVerbatim
+            }, options);
+    }
+
     private static void PersistOriginBookProjectFiles(OriginDossierBundle project)
     {
+        // Scope the extra fields to the two approved local files. Other packet consumers
+        // and provider requests retain their own serialization contracts.
+        var archiveOptions = new JsonSerializerOptions { WriteIndented = true };
+        archiveOptions.Converters.Add(new ApprovedPacketWriter());
         File.WriteAllText(project.CanonJsonPath, JsonSerializer.Serialize(
             new
             {
@@ -3344,8 +3365,8 @@ internal sealed class DesktopAliceWindow : Window
                     dossierVideo = "video renderer"
                 }
             },
-            new JsonSerializerOptions { WriteIndented = true }));
-        File.WriteAllText(project.ProjectArchiveJsonPath, JsonSerializer.Serialize(project, new JsonSerializerOptions { WriteIndented = true }));
+            archiveOptions));
+        File.WriteAllText(project.ProjectArchiveJsonPath, JsonSerializer.Serialize(project, archiveOptions));
     }
 
     private OriginDossierBundle EnsureOriginDossierPdf(OriginDossierBundle bundle)

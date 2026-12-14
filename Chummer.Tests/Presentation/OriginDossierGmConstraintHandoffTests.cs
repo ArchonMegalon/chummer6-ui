@@ -69,6 +69,55 @@ public sealed class OriginDossierGmConstraintHandoffTests
             GmRequirementsVerbatim: verbatim);
 
     [TestMethod]
+    [TestCategory("OriginDossier")]
+    public void Approved_canon_and_project_persist_typed_ids_and_verbatim_text()
+    {
+        string[] ids = ["magically_active", "required_gear"];
+        const string text = "Köln — 保護者 + 2! Keep ‘Leïla’.";
+        var packet = BuildPacket("origin_dossier", ["Magic", "Gear"], ids, text);
+        string directory = Directory.CreateTempSubdirectory("origin-review-").FullName;
+        try
+        {
+            var artifacts = new OriginBookArtifactSet(
+                directory, Path.Combine(directory, "origin-canon.json"), "canon.md",
+                Path.Combine(directory, "origin-book-project.json"), "draft.json", "draft.html",
+                DossierPdfPath: null, MarkupGoPacketPath: null,
+                PortraitSetJsonPath: null, PortraitContactSheetPath: null,
+                PortraitCandidatePaths: [], SelectedPortraitPath: null,
+                SceneBriefMarkdownPath: null, SceneSetJsonPath: null,
+                SceneCandidatePaths: [], SelectedScenePath: null,
+                InkfluencePacketPath: null, InkfluenceScriptPath: null,
+                UnmixrPacketPath: null, UnmixrScriptPath: null,
+                MediaFactoryNarrationRequestPath: null, MediaFactoryNarrationRunbookPath: null,
+                MediaFactoryNarrationReceiptPath: null, VidBoardPacketPath: null,
+                VideoStoryboardPath: null, VideoPosterPath: null,
+                MediaFactoryVideoReceiptPath: null, RenderedVideoPath: null);
+            var project = new OriginBookProject(
+                "test", "origin_dossier", "approved", packet, new("Summary", "Prose", []),
+                new("ok", [], [], [], [], []), new("approved", "reviewed", DateTimeOffset.UtcNow, "author"),
+                new(false, "idle", "local", "story", "review", true), new("done", "done", null, null, []),
+                OriginBookGoldPublication.Pending(), artifacts, "Separate display note");
+
+            typeof(DesktopAliceWindow).GetMethod("PersistOriginBookProjectFiles",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, [project]);
+
+            foreach (var (path, property) in new[] { (project.CanonJsonPath, "packet"), (project.ProjectArchiveJsonPath, "Packet") })
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
+                var saved = doc.RootElement.GetProperty(property);
+                CollectionAssert.AreEqual(ids, saved.GetProperty("GmConstraintIds").EnumerateArray()
+                    .Select(item => item.GetString()!).ToArray());
+                Assert.AreEqual(text, saved.GetProperty("GmRequirementsVerbatim").GetString());
+                Assert.IsFalse(saved.TryGetProperty("Prompt", out _));
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
     [TestCategory("Win012Gen27")]
     [TestCategory("OriginDossier")]
     public void All_128_gm_constraint_preset_combinations_carry_ids_and_verbatim_gm_text_per_edition()
