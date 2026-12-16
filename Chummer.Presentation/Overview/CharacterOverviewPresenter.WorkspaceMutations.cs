@@ -4726,7 +4726,8 @@ public sealed partial class CharacterOverviewPresenter
         Action<CommandResult<WorkspaceRevisionReceipt>>? observeCanonical = null,
         string? requiredRulesetId = null,
         Func<WorkspaceDocument, bool>? observeReplacement = null,
-        WorkspaceWizardAction? typedAction = null)
+        WorkspaceWizardAction? typedAction = null,
+        ConditionReviewRead? conditionReview = null)
     {
         ArgumentNullException.ThrowIfNull(mutateXml);
         CharacterOverviewState originalState = State;
@@ -4795,7 +4796,22 @@ public sealed partial class CharacterOverviewPresenter
                 expectedWorkspaceId,
                 async token =>
                 {
-                    CommandResult<WorkspaceDocumentSnapshot> read = await (boundClient is null
+                    // Only a typed correction can consume the monitor's final checked document.
+                    // Core still admits the live source and revision at preview and commit, and
+                    // the caller independently verifies the saved checkpoint after dispatch.
+                    if (conditionReview is not null)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (typedAction is not WorkspaceConditionCorrection || boundClient is null
+                            || originalOwner != conditionReview.Owner
+                            || !IsOriginalPersistenceOwnerCurrent(conditionReview.Owner)
+                            || !IsDisplayGenerationCurrent(conditionReview.Generation)
+                            || State.WorkspaceId != expectedWorkspaceId || State.ContentRevision != expectedContentRevision
+                            || State.DisplayOwnerContext != conditionReview.Owner)
+                            return new CommandResult<WorkspaceRevisionReceipt>(false, null, "Reopen the runner before correcting condition damage.",
+                                WorkspaceOperationOutcome.Conflict);
+                    }
+                    CommandResult<WorkspaceDocumentSnapshot> read = conditionReview?.Document ?? await (boundClient is null
                         ? _client.GetWorkspaceAsync(expectedWorkspaceId, token)
                         : boundClient.GetWorkspaceAsync(
                             originalOwner ?? throw new InvalidOperationException("Owner authority was not captured."),
@@ -4839,6 +4855,11 @@ public sealed partial class CharacterOverviewPresenter
                             WorkspaceOperationOutcome.Corrupt);
                     }
 
+                    if (conditionReview is not null && (read.Outcome != WorkspaceOperationOutcome.Success
+                        || read.Value.SavedRevision != expectedContentRevision))
+                        return new CommandResult<WorkspaceRevisionReceipt>(false, null,
+                            "Reopen a saved runner before correcting condition damage.", WorkspaceOperationOutcome.Unavailable);
+
                     if (requiredRulesetId is not null
                         && !string.Equals(read.Value.Document.RulesetId, requiredRulesetId, StringComparison.Ordinal))
                     {
@@ -4859,7 +4880,10 @@ public sealed partial class CharacterOverviewPresenter
                     }
                 }
 
-                string mutatedXml = mutateXml(read.Value.Document.Content);
+                    if (conditionReview is not null)
+                        return new CommandResult<WorkspaceRevisionReceipt>(false, null,
+                            "Typed condition correction is unavailable. Reopen before editing.", WorkspaceOperationOutcome.Unavailable);
+                    string mutatedXml = mutateXml(read.Value.Document.Content);
                     WorkspaceDocument replacement = read.Value.Document with
                     {
                         State = read.Value.Document.State with { Payload = mutatedXml }
