@@ -841,82 +841,52 @@ internal static class DesktopAliceAssistant
         return $"{warningList}{Environment.NewLine}GM requirements are treated as constraints or grants to explain, not silent sheet edits: {suffix}";
     }
 
-    // Selection-driven interpretation: each checked preset contributes exactly its
-    // own canned interpretation line. Operator-authored custom text keeps the
-    // legacy fuzzy ladder (so "+20000 nuyen" free text still explains the money
-    // grant), but preset labels NEVER feed the ladder - the label
-    // "Must be addicted to an illegal drug" must not fire the ware exception and
-    // "Must have Intelligence 2+" must not fire the money grant.
     private static string FormatGmRequirementInterpretation(GmRequirementsSelection selection)
     {
-        List<string> interpretations = [];
-        HashSet<string> checkedIds = new(selection.CheckedPresetIds, StringComparer.Ordinal);
-        foreach ((string fieldId, string presetId, string label, string interpretation) in GmConstraintPresets)
+        HashSet<string> hints = new(selection.CheckedPresetIds, StringComparer.Ordinal);
+        hints.UnionWith(ExplicitRequirementHints(selection.CustomText));
+        return string.Join(Environment.NewLine, GmConstraintPresets
+            .Where(preset => hints.Contains(preset.PresetId))
+            .Select(preset => $"GM Interpretation | {preset.Interpretation}"));
+    }
+
+    // Older interviews support a list of explicit positive clauses. Treat any
+    // other prose as a note for review, including negations and qualifications.
+    // These suggestions never populate the user's checked IDs or authorize a grant.
+    internal static IReadOnlyCollection<string> ExplicitRequirementHints(string text)
+    {
+        HashSet<string> hints = new(StringComparer.Ordinal);
+        foreach (string part in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (checkedIds.Contains(presetId))
+            string clause = part.TrimEnd('.').TrimEnd();
+            var preset = GmConstraintPresets.FirstOrDefault(item =>
+                string.Equals(item.Label, clause, StringComparison.OrdinalIgnoreCase));
+            if (preset.PresetId is not null)
             {
-                interpretations.Add($"GM Interpretation | {interpretation}");
+                hints.Add(preset.PresetId);
+                continue;
+            }
+
+            // Legacy grant lists use e.g. "GM grants +20000 nuyen and one ware availability exception".
+            const string prefix = "GM grants ";
+            string grants = clause.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                ? clause[prefix.Length..] : clause;
+            foreach (string grant in grants.ToLowerInvariant().Split(" and ", StringSplitOptions.TrimEntries))
+            {
+                string? id = grant switch
+                {
+                    "+20000 nuyen" or "+20,000 nuyen" => "bonus_nuyen_20000",
+                    "one ware availability exception" or "one restricted ware exception" => "restricted_ware_exception",
+                    "one extra quality" => "extra_quality",
+                    _ => null
+                };
+                if (id is null)
+                    return [];
+                hints.Add(id);
             }
         }
-
-        string customLadder = FormatGmRequirementInterpretationFromFreeText(selection.CustomText);
-        if (!string.IsNullOrWhiteSpace(customLadder))
-        {
-            interpretations.Add(customLadder);
-        }
-
-        return string.Join(Environment.NewLine, interpretations.Distinct(StringComparer.Ordinal));
+        return hints;
     }
-
-    private static string FormatGmRequirementInterpretationFromFreeText(string gmRequirements)
-    {
-        string normalized = gmRequirements.Trim();
-        if (string.IsNullOrWhiteSpace(normalized))
-        {
-            return string.Empty;
-        }
-
-        List<string> interpretations = [];
-        if (ContainsAny(normalized, "addict", "illegal drug", "drug addiction"))
-        {
-            interpretations.Add("GM Interpretation | Drug addiction constraint: use as a story hook and quality candidate, not an automatic sheet edit.");
-        }
-
-        if (ContainsAny(normalized, "magically active", "magic active", "awakened"))
-        {
-            interpretations.Add("GM Interpretation | Magical activity constraint: build seed must choose a compatible awakened path.");
-        }
-
-        if (ContainsAny(normalized, "intelligence", "logic", "intuition", "attribute floor", "2+"))
-        {
-            interpretations.Add("GM Interpretation | Attribute floor: preserve the named minimum before optimizing other picks.");
-        }
-
-        if (ContainsAny(normalized, "nuyen", "¥", "money", "cash", "budget", "+"))
-        {
-            interpretations.Add("GM Interpretation | Money grant: track bonus funds separately from normal creation resources.");
-        }
-
-        if (ContainsAny(normalized, "ware", "availability", "restricted", "forbidden", "illegal"))
-        {
-            interpretations.Add("GM Interpretation | Ware or availability exception: explain the exception and require review before any mechanical edit.");
-        }
-
-        if (ContainsAny(normalized, "quality", "qualities"))
-        {
-            interpretations.Add("GM Interpretation | Quality grant: propose candidate qualities, then require explicit selection.");
-        }
-
-        if (ContainsAny(normalized, "gear", "item", "equipment"))
-        {
-            interpretations.Add("GM Interpretation | Gear grant: list the item as a grant candidate before adding it to the sheet.");
-        }
-
-        return string.Join(Environment.NewLine, interpretations.Distinct(StringComparer.Ordinal));
-    }
-
-    private static bool ContainsAny(string value, params string[] needles)
-        => needles.Any(needle => value.Contains(needle, StringComparison.OrdinalIgnoreCase));
 
     private static string RulesetLabel(string rulesetId)
         => string.Equals(rulesetId, RulesetDefaults.Sr4, StringComparison.Ordinal)

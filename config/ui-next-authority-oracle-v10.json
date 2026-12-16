@@ -197,7 +197,7 @@
       "Chummer.Presentation/Overview/CharacterOverviewPresenter.cs": "4ea83df06e200fa0d24dfe9c3b105a074ec2146ea4ff57b603e28049c85d10e9",
       "Chummer.Presentation/Overview/CharacterOverviewState.cs": "ace8e9fe23179512ed106ee765140a0b58d9427f351a8093fbf03bdf4e16d568",
       "Chummer.Presentation/Overview/ConditionMonitorEditorState.cs": "31a0f903e393a6c2e3af97836bf44fd49a31280be84d7e9c18abb1c6c3d68487",
-      "Chummer.Presentation/Overview/DesktopDialogFactory.cs": "a94757e4ccc8a2c08090c9389cf619bac72adb4f9fa8cec685fe11ecd9ad1867",
+      "Chummer.Presentation/Overview/DesktopDialogFactory.cs": "3811b1a52e4bdb31933baf0e2a90d6dd64fd7c831c6f65f0cac2650141178310",
       "Chummer.Presentation/Overview/DesktopDialogModels.cs": "9f3b31ee590bbcaa567b5290e00c4a1d6873ec0f2e0db848e6224483a595f6fb",
       "Chummer.Presentation/Overview/DesktopPreferenceState.cs": "86072a5c018c37e890a85188dd4b59c0da7b5e0405bdba23f38f164cea6dadc3",
       "Chummer.Presentation/Overview/DialogCoordinator.cs": "a4ed549be6beaa6271644991352831f1cc6d2ca66c3e762483d1ecf97d1ca14b",

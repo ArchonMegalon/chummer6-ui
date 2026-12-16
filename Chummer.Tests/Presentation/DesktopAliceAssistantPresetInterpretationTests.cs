@@ -9,6 +9,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using Chummer.Presentation;
 using Chummer.Presentation.Overview;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -56,5 +60,56 @@ public sealed class DesktopAliceAssistantPresetInterpretationTests
             }
         }
         Assert.AreEqual(0, errors.Count, string.Join(", ", errors.Take(10)));
+    }
+
+    [TestMethod]
+    [DataRow("  Keep the synthetic evidence and the original receipt.  \r\nThe AI must keep ‘Leïla’ — 保護者.  ", false, false)]
+    [DataRow("This runner must not be magically active. Keep the mundane decker.", false, false)]
+    [DataRow("No illegal drug addiction. Keep the existing medical debt.", false, false)]
+    [DataRow("Do not apply these constraints; Must be magically active; Must be addicted to an illegal drug.", false, false)]
+    [DataRow("Must be magically active; Must have Intelligence 2+; Must be addicted to an illegal drug.", true, true)]
+    [DataRow("Must be magically active; GM grants +20000 nuyen and one ware availability exception.", true, false)]
+    public async Task Alice_preserves_authored_notes_and_uses_the_same_hints_in_both_reviews(
+        string note, bool magic, bool addiction)
+    {
+        using var presenter = new CharacterOverviewPresenter(DispatchProxy.Create<IChummerClient, UnexpectedClient>());
+        await presenter.ExecuteCommandAsync(DesktopAliceAssistant.CommandId, CancellationToken.None);
+        await presenter.UpdateDialogFieldAsync("autoAliceConversationMode", "origin_dossier", CancellationToken.None);
+        await presenter.UpdateDialogFieldAsync("autoAliceGmRequirements", note, CancellationToken.None);
+        Assert.AreEqual(note, DesktopDialogFieldValueParser.GetValue(presenter.State.ActiveDialog!, "autoAliceGmRequirements"));
+
+        await presenter.ExecuteDialogActionAsync(DesktopAliceAssistant.PreviewActionId, CancellationToken.None);
+        var preview = presenter.State.ActiveDialog!;
+        var reviewed = preview.ReviewedOrigin!.Requirements;
+        Assert.AreEqual(note, reviewed.CustomText);
+        Assert.AreEqual(0, reviewed.CheckedPresetIds.Count);
+        foreach (string id in new[] { "autoAliceProposalChanges", "autoAliceProposalWarnings" })
+        {
+            string advice = preview.Fields.Single(f => f.Id == id).Value;
+            StringAssert.Contains(advice, note);
+            Assert.AreEqual(magic, advice.Contains("Magical activity constraint", StringComparison.Ordinal));
+            Assert.AreEqual(addiction, advice.Contains("Drug addiction constraint", StringComparison.Ordinal));
+            if (note.Contains("GM grants", StringComparison.Ordinal))
+            {
+                StringAssert.Contains(advice, "Money grant");
+                StringAssert.Contains(advice, "Ware or availability exception");
+            }
+        }
+
+        await presenter.ExecuteDialogActionAsync(DesktopAliceAssistant.OpenHandoffActionId, CancellationToken.None);
+        var destination = presenter.State.ActiveDialog!;
+        string Field(string id) => destination.Fields.Single(f => f.Id == "newCharacterOrigin" + id).Value;
+        Assert.AreEqual(note, Field("GmRequirements"));
+        Assert.AreEqual(note, Field("GmRequirementsVerbatim"));
+        StringAssert.Contains(Field("GmRequirementSummary"), note);
+        Assert.AreEqual("custom", Field("GmConstraintPreset"));
+        Assert.AreEqual(magic, Field("Archetype") == "Mage");
+        Assert.AreEqual(addiction, Field("QualityFocus").Contains("Addiction", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public class UnexpectedClient : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+            => throw new InvalidOperationException($"Unexpected client call to {targetMethod?.Name}");
     }
 }
