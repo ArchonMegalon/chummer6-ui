@@ -36,7 +36,8 @@ public static partial class CompletionRecommendationBuilder
         // plan remains opaque; no separate skill/quality completions are claimed.
         analysis?.Start(CompletionAnalysisStage.Attributes);
         // Do not repair, replace or silently discard a caller's existing choice.
-        if (inputs.Contacts.Contacts.Any(original => !request.Contacts.Contains(original))) return new(request);
+        var existingContacts = inputs.Skills.CompositeBaseline?.Selections.Contacts ?? inputs.Contacts.Contacts;
+        if (existingContacts.Any(original => !request.Contacts.Contains(original))) return new(request);
         var attributes = CharacterCreationAttributeCompletionPlanner.Plan(
             inputs.Skills.Attributes, request.Attributes, cancellationToken);
         if (attributes.Value is null || attributes.Outcome is

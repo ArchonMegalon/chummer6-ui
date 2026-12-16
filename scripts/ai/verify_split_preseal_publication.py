@@ -853,15 +853,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'b79755f75e61e5fe6bd9b8db66706b8e19325e4c',
-                   'commit': 'de0f879e855ea2f8b8ab09472f6ed8592a133091',
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '8e3b0ab3f365f28107142f5714fb11b6d2b78ea5',
+                   'commit': '35d079442f347925af925698e9aae3aff46ffd88',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': 'cf3a6b1f681c50f9eb3fbff4d7fda1c5af8f51f1b38510e319dc2d812894d6b5',
+                   'rawSha256': 'f44be1f3daaefa3fe06dd10a9937fb581a7b5daaefb75a274332b7bf5846ab4d',
                    'rawSizeBytes': 82338,
-                   'semanticCanonicalSha256': 'cf3a6b1f681c50f9eb3fbff4d7fda1c5af8f51f1b38510e319dc2d812894d6b5',
+                   'semanticCanonicalSha256': 'f44be1f3daaefa3fe06dd10a9937fb581a7b5daaefb75a274332b7bf5846ab4d',
                    'semanticCanonicalSizeBytes': 82338,
-                   'tree': 'b529df322273c99839f2dddc286a3a05e15d7c60'},
+                   'tree': '2afc631ff71427bfb8994af3290480abdad7d588'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 
