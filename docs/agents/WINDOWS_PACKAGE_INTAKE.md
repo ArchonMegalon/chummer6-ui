@@ -11,26 +11,27 @@ nonsecret Teable binding and assignment handoff.
 
 `config/package-plane.lock.json` fixes the IDs, versions, sizes and SHA-256 bytes
 of 14 Chummer packages: eight Core, two UI-owner and four canonical-owner packages.
-`config/windows-package-downloads.json` now accounts for all 14 with exact public
-asset metadata and selected members; it has no unavailable packages. The setup
-consumes that manifest generically and verifies downloaded/cached outer archives
-and every selected nupkg. It never discovers latest releases, rebuilds sibling
-packages, changes pins or accepts replacement bytes.
+For the Core .219 lock, the two releases in `config/windows-package-downloads.json`
+supply 13 packages. The fourteenth, `Chummer.Campaign.Contracts.0.1.0-preview.nupkg`,
+must come from the assigned onboarding bundle. Its SHA-256 is
+`fa338529b34b2904407389ef293c60445ca06fc47638b38f839b34932e9d8fc6`.
+A package with the same name and version can have different bytes.
 
-`config/agent-workspace.windows.json` also checks the SDK and MSBuild pins and the
-canonical JSON digest of the lock:
-`aa9927f51452a95e2a65b9df6e9979adfdf484c56c60d14a8e65a45148fb367f`.
-`global.json` disables SDK roll-forward. Controllers own changes to these inputs.
-The controller downloaded both public assets and verified all 14 package bytes on
-Linux on 2026-10-31. Native Windows compilation and runtime remain unverified.
+`config/agent-workspace.windows.json` records the required SDK and MSBuild
+settings and the canonical package lock digest. Match the bundle to
+`package_lock_sha256` before setup. Intake verifies every package against the
+lock. Keep the existing pins and use a separate cache for a different lock.
 
 ## Setup, check and build
 
-From the checkout in Windows PowerShell, choose a private cache for the assignment:
+Extract `Windows-worker-Chummer6-219.zip` outside Git. Set `$inputDir` to the
+extracted `ApprovedPackages` folder. The full bundle supplies all 14 Chummer
+packages offline. From the assigned checkout in Windows PowerShell, run
 
 ```powershell
 $cache = Join-Path $env:LOCALAPPDATA 'Chummer\friday\tasks\windows-desktop-001'
-.\scripts\start-windows-worker.ps1 -Mode setup -CacheRoot $cache -Download
+$inputDir = 'D:\Chummer\219\ApprovedPackages'
+.\scripts\start-windows-worker.ps1 -Mode setup -CacheRoot $cache -InputDir $inputDir
 if ($LASTEXITCODE -ne 0) { throw 'Package setup failed; do not build from an incomplete feed.' }
 .\scripts\start-windows-worker.ps1 -Mode check -CacheRoot $cache
 .\scripts\start-windows-worker.ps1 -Mode next -CacheRoot $cache
@@ -47,15 +48,15 @@ installation. No SDK is installed automatically and no global settings change.
 The native build requires Windows and confirms both installed and selected SDK
 10.0.103 before starting restore. `-RepoRoot` supports another checkout location.
 
-Without `-Download`, setup is offline: it uses existing cached assets or verifies
-an existing complete feed. For exact local nupkg inputs use:
+If the input directory contains only the approved Campaign package, add
+`-Download` to fetch the other 13 from the pinned archives. Using `-Download`
+alone on a fresh machine leaves Campaign missing.
 
 ```powershell
-.\scripts\start-windows-worker.ps1 -Mode setup -CacheRoot $cache -InputDir 'D:\ApprovedPackages'
+.\scripts\start-windows-worker.ps1 -Mode setup -CacheRoot $cache -InputDir $inputDir -Download
 ```
 
-A partial input directory can be combined with cached assets or explicit
-`-Download`. `-PackageFeed` selects an existing or new flat feed outside Git;
+`-PackageFeed` selects an existing or new flat feed outside Git;
 pass the same cache/feed to subsequent check, next and build calls. The default
 cache is per checkout under `%LOCALAPPDATA%\Chummer\friday\workspaces\<checkout-hash>`.
 Setup refuses repository-local caches/outputs and never clears an existing cache.
