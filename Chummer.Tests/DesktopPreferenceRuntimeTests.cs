@@ -38,6 +38,8 @@ public sealed class DesktopPreferenceRuntimeTests
     [DataRow("/ledger/map#ledger-map")]
     [DataRow("/account/ledger?tab=validation")]
     [DataRow("/account/runsites/open")]
+    [DataRow("/account/run-control")]
+    [DataRow("/account/work/../run-control?tab=run")]
     [DataRow("/account/work/../runsites/open")]
     public void Portal_caller_observes_online_preference(string route)
     {

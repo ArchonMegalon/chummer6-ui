@@ -15,7 +15,8 @@ public sealed class DesktopReadyForTonightWindowTests
         StringAssert.Contains(source, "TryReadAccountCampaignSummaryAsync");
         StringAssert.Contains(source, "ReadyForTonightDetailModeCombo");
         StringAssert.Contains(source, "DesktopInstallLinkingRuntime.TryOpenRelativePortal(\"/ready\")");
-        StringAssert.Contains(source, "DesktopInstallLinkingRuntime.TryOpenRelativePortal(\"/account/runsites/open\")");
+        StringAssert.Contains(source, "OpenOnlineRoute(\"/account/runsites/open\")");
+        StringAssert.Contains(source, "OpenOnlineRoute(\"/account/run-control\")");
         StringAssert.Contains(source, "DesktopInstallLinkingRuntime.TryOpenRelativePortal(\"/mobile\")");
     }
 }
