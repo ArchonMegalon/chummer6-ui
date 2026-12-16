@@ -131,7 +131,8 @@ public static class OverviewCommandPolicy
     [
         "/ledger",
         "/account/ledger",
-        "/account/runsites"
+        "/account/runsites",
+        "/account/run-control"
     ];
 
     private static readonly HashSet<string> CoreCommandIds = new(StringComparer.Ordinal)
