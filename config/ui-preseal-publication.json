@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "399ff710889c0c20cdebcdca27986581ddc730af",
-  "baseTree": "b04c31cc649e227e3941358ba4983eda843a6603",
+  "baseCommit": "d1efeaabc0410569a2536b07fce3f4772075ffbe",
+  "baseTree": "4b8e8c3a6f3c24e6e718da993c3ecbe7615c0044",
   "canonicalSealedLocks": [
     {
       "blob": "ded7cd88a80fac7e1f0a8802c879003864ba528b",
@@ -25,15 +25,15 @@
   "markerPath": "config/ui-preseal-publication.json",
   "nextAuthorityOracle": {
     "canonicalLock": {
-      "blob": "599d00077e840f86e9c8152efbeb3cc7e2d925da",
-      "commit": "f710685ca2688c76b9ca1e6b77354416c65dba27",
+      "blob": "6d62db411cbd47abdb0d97c06797b2a09a7bb9ec",
+      "commit": "9630f54459489dcd5058138b445d6cb9716612b6",
       "fixturePath": "config/ui-next-authority-oracle-v10.json",
       "path": "config/package-plane.lock.json",
-      "rawSha256": "3838d17773ffaf8051253d67431e99979705887ec2d4772e0b6792d311017001",
+      "rawSha256": "1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a",
       "rawSizeBytes": 82338,
-      "semanticCanonicalSha256": "3838d17773ffaf8051253d67431e99979705887ec2d4772e0b6792d311017001",
+      "semanticCanonicalSha256": "1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a",
       "semanticCanonicalSizeBytes": 82338,
-      "tree": "033fb1b4aaebbc6a36ba0d85d873ce7d1a5f5e9c"
+      "tree": "e8d2bea9bf9b8efe291fba7acc028117d405ec45"
     },
     "producerLock": {
       "absentAtCommit": true,
@@ -44,20 +44,62 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "ef5e32c73a5f68ef24823bec676162d158ca7be8",
-      "path": "docs/agents/WINDOWS_PACKAGE_INTAKE.md",
-      "sha256": "6bed5729e4bf88a8b4dc72825bc2492e85ffb5498633056dcd74952f26ef8651",
-      "sizeBytes": 7998,
+      "blob": "09d65d83e26871448ed6e14796a206f0705d19c9",
+      "path": "Chummer.Presentation/Overview/CharacterOverviewPresenter.ConditionMonitor.cs",
+      "sha256": "ff8d9722d7d9b29f713f9c21d1e55ca88fe1113eace4c3b54f75a68417756223",
+      "sizeBytes": 7606,
       "status": "M"
     },
     {
-      "blob": "d53eaeca3ab492f08811196ad34dca5013174c06",
-      "path": "docs/agents/WINDOWS_REMOTE.md",
-      "sha256": "85ba21817f044d2500d4399e5f374b61a1124f8b793db25b6c0f59f0c6d4716a",
-      "sizeBytes": 8929,
+      "blob": "2fab5b1948d7b759885a21f4254300969966c27e",
+      "path": "Chummer.Presentation/Overview/CharacterOverviewPresenter.WorkspaceMutations.cs",
+      "sha256": "30149f02373e50a9d423e2808dec163bb577923e0957aaf170ed833644e4d59c",
+      "sizeBytes": 224740,
+      "status": "M"
+    },
+    {
+      "blob": "dbb9ae302b1d7ea4ca321f99967f343d8d1c2d7d",
+      "path": "Chummer.Presentation/Overview/WorkspaceSectionRenderer.cs",
+      "sha256": "7b03bfe4c86f8f1ab3db7f13734397c48b5462a6a6435d3a76ae8e9b638ea2ab",
+      "sizeBytes": 9961,
+      "status": "M"
+    },
+    {
+      "blob": "a072d3ca870be5269f28fd93e295c8f00c40424e",
+      "path": "Chummer.Tests/Presentation/CharacterOverviewPresenterTests.cs",
+      "sha256": "2f909088fbaea7bc3ff488f29e9d2cc1e5da40bd0e197717fb1af68460a36b76",
+      "sizeBytes": 452685,
+      "status": "M"
+    },
+    {
+      "blob": "6d62db411cbd47abdb0d97c06797b2a09a7bb9ec",
+      "path": "config/ui-next-authority-oracle-v10.json",
+      "sha256": "1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a",
+      "sizeBytes": 82338,
+      "status": "M"
+    },
+    {
+      "blob": "9161c5653956bd8764d0b22bd43f204e81d6cd3b",
+      "path": "scripts/ai/verify_fresh_checkout_package_plane.py",
+      "sha256": "3d374ad638d946481c732c85b59b054ed5eab22251441a72eb8ffe5d0e5ed50f",
+      "sizeBytes": 311263,
+      "status": "M"
+    },
+    {
+      "blob": "d85274661aa3a5f45e160df4d98de73a687c260e",
+      "path": "scripts/ai/verify_split_preseal_publication.py",
+      "sha256": "07599f82423c3fafb06eb97877949bd171841a8789ce1fba8a9d2ded2a8eb575",
+      "sizeBytes": 97156,
+      "status": "M"
+    },
+    {
+      "blob": "9e32231277a7f5c638719ce9a8becb97817d055b",
+      "path": "tests/test_fresh_package_plane_controls.py",
+      "sha256": "4f0665f0295f6efcbcca156f850c8ac62687d3d8df6b9b09d869f281374cbf2b",
+      "sizeBytes": 222081,
       "status": "M"
     }
   ],
-  "recipeTree": "c70b44a7c29ebc15e620755d9249647aa65f03eb",
+  "recipeTree": "a6eaa7cf6fdd493771ec0b88f790546f1864945f",
   "releaseClaim": false
 }
