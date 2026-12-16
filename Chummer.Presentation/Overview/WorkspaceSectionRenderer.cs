@@ -28,11 +28,20 @@ public sealed class WorkspaceSectionRenderer : IWorkspaceSectionRenderer, IOwner
     public async Task<WorkspaceSectionRenderResult> RenderSectionAsync(
         IOwnerBoundWorkspaceProjectionClient client, CharacterOverviewState expectedState,
         string sectionId, string? tabId, string? actionId, CancellationToken ct)
+        => (await RenderCheckedSectionAsync(client, expectedState, sectionId, tabId, actionId, ct)
+            .ConfigureAwait(false)).Section;
+
+    // The final document and projection come from the same verified read. Keep
+    // them together only for this gesture, never on a view or in a cache.
+    internal static async Task<(WorkspaceSectionRenderResult Section, CommandResult<WorkspaceDocumentSnapshot> Document)>
+        RenderCheckedSectionAsync(IOwnerBoundWorkspaceProjectionClient client, CharacterOverviewState expectedState,
+            string sectionId, string? tabId, string? actionId, CancellationToken ct)
     {
-        JsonNode section = await ReadBoundAsync(client, expectedState,
+        var (section, document) = await ReadBoundAsync(client, expectedState,
             (owner, id) => client.GetSectionAsync(owner, id, sectionId, ct), ct).ConfigureAwait(false);
-        return ProjectSection(section, sectionId, tabId, actionId, expectedState.ActiveTabId, expectedState.ActiveActionId)
+        var result = ProjectSection(section, sectionId, tabId, actionId, expectedState.ActiveTabId, expectedState.ActiveActionId)
             with { DisplayOwnerContext = expectedState.DisplayOwnerContext };
+        return (result, document);
     }
 
     private static WorkspaceSectionRenderResult ProjectSection(
@@ -73,7 +82,7 @@ public sealed class WorkspaceSectionRenderer : IWorkspaceSectionRenderer, IOwner
         IOwnerBoundWorkspaceProjectionClient client, CharacterOverviewState expectedState,
         WorkspaceSurfaceActionDefinition action, CancellationToken ct)
     {
-        CharacterFileSummary summary = await ReadBoundAsync(client, expectedState,
+        var (summary, _) = await ReadBoundAsync(client, expectedState,
             (owner, id) => client.GetSummaryAsync(owner, id, ct), ct).ConfigureAwait(false);
         return ProjectSummary(summary, action) with { DisplayOwnerContext = expectedState.DisplayOwnerContext };
     }
@@ -109,7 +118,7 @@ public sealed class WorkspaceSectionRenderer : IWorkspaceSectionRenderer, IOwner
         IOwnerBoundWorkspaceProjectionClient client, CharacterOverviewState expectedState,
         WorkspaceSurfaceActionDefinition action, CancellationToken ct)
     {
-        CharacterValidationResult validation = await ReadBoundAsync(client, expectedState,
+        var (validation, _) = await ReadBoundAsync(client, expectedState,
             (owner, id) => client.ValidateAsync(owner, id, ct), ct).ConfigureAwait(false);
         return ProjectValidation(validation, action) with { DisplayOwnerContext = expectedState.DisplayOwnerContext };
     }
@@ -131,7 +140,7 @@ public sealed class WorkspaceSectionRenderer : IWorkspaceSectionRenderer, IOwner
             ActiveLocationEditor: null);
     }
 
-    private static async Task<T> ReadBoundAsync<T>(
+    private static async Task<(T, CommandResult<WorkspaceDocumentSnapshot>)> ReadBoundAsync<T>(
         IOwnerBoundWorkspaceProjectionClient client, CharacterOverviewState expected,
         Func<OwnerContextStamp, CharacterWorkspaceId, Task<T>> project, CancellationToken ct)
     {
@@ -142,11 +151,12 @@ public sealed class WorkspaceSectionRenderer : IWorkspaceSectionRenderer, IOwner
 
         WorkspaceDocumentSnapshot before = RequireExpected(await client.GetWorkspaceAsync(owner, id, ct).ConfigureAwait(false));
         T section = await project(owner, id).ConfigureAwait(false);
-        WorkspaceDocumentSnapshot after = RequireExpected(await client.GetWorkspaceAsync(owner, id, ct).ConfigureAwait(false));
+        var finalRead = await client.GetWorkspaceAsync(owner, id, ct).ConfigureAwait(false);
+        WorkspaceDocumentSnapshot after = RequireExpected(finalRead);
         ct.ThrowIfCancellationRequested();
         if (!WorkspaceOverviewLoader.SnapshotsMatch(before, after))
             throw new InvalidOperationException("The dossier changed while its owner-bound section was loading.");
-        return section;
+        return (section, finalRead);
 
         WorkspaceDocumentSnapshot RequireExpected(CommandResult<WorkspaceDocumentSnapshot> result)
         {

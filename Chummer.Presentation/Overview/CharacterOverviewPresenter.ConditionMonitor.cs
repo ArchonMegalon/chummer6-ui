@@ -33,6 +33,9 @@ public sealed partial class CharacterOverviewPresenter
             });
     }
 
+    private sealed record ConditionReviewRead(OwnerContextStamp Owner, long Generation,
+        CommandResult<WorkspaceDocumentSnapshot> Document);
+
     private async Task ApplyConditionMonitorMutationAsync(ConditionMonitorEditRequest request,
         CharacterOverviewState original, CharacterWorkspaceId id, long revision,
         OwnerContextStamp? owner, Action<CommandResult<WorkspaceRevisionReceipt>?>? observe,
@@ -42,16 +45,18 @@ public sealed partial class CharacterOverviewPresenter
         long generation = CaptureDisplayGeneration();
         ConditionMonitorEditorState? monitor;
         WorkspaceWizardAction? typedAction = null;
+        ConditionReviewRead? reviewRead = null;
         try
         {
             // Read the same Core projection used by the inspector. Its derived
             // values do not grant the XML editor authority over legacy counters.
             if (_client is IOwnerBoundWorkspaceProjectionClient bound)
             {
-                WorkspaceSectionRenderResult section = await new WorkspaceSectionRenderer()
-                    .RenderSectionAsync(bound, original, "conditionmonitor", null, null, ct)
-                    .ConfigureAwait(false);
+                var (section, document) = await WorkspaceSectionRenderer.RenderCheckedSectionAsync(
+                    bound, original, "conditionmonitor", null, null, ct).ConfigureAwait(false);
                 monitor = section.ActiveConditionMonitor;
+                if (observe is not null && owner is { IsValid: true } stamp && original.DisplayOwnerContext == stamp)
+                    reviewRead = new(stamp, generation, document);
             }
             else if (_client is IOwnerBoundWorkspaceMutationClient)
                 throw new InvalidOperationException("Owner-bound condition projection is unavailable.");
@@ -104,6 +109,7 @@ public sealed partial class CharacterOverviewPresenter
             expectedOwner: owner,
             requiredRulesetId: typedAction is null ? null : "sr5",
             typedAction: typedAction,
+            conditionReview: typedAction is WorkspaceConditionCorrection ? reviewRead : null,
             observeCanonical: result =>
             {
                 // A missing, failed or mismatched receipt is never edit success.

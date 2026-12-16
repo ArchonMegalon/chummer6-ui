@@ -1768,6 +1768,86 @@ public class CharacterOverviewPresenterTests
             => throw new AssertFailedException("An unavailable domain capability delegated to another mutator.");
     }
 
+    [TestMethod]
+    [DataRow("legacy")]
+    [DataRow("unknown")]
+    [DataRow("unavailable")]
+    [DataRow("changed")]
+    [DataRow("owner-aba")]
+    public async Task Typed_condition_review_keeps_both_document_checks_and_does_not_read_a_third_time(string scenario)
+    {
+        TypedConditionClient client = new();
+        SeedArmConditionWorkspace(client);
+        CharacterWorkspaceId id = new("ws-arm-condition");
+        using var presenter = CreateTrustedPresenter(client);
+        await presenter.LoadAsync(id, CancellationToken.None);
+        var owner = presenter.State.DisplayOwnerContext!.Value;
+        client.Scenario = scenario;
+
+        IOwnerBoundWorkspaceMutationPresenter bound = presenter;
+        Task<CommandResult<WorkspaceRevisionReceipt>> Correct() => bound.ApplyConditionMonitorEditAsync(
+            new(WorkspaceConditionMonitorTrack.Physical, 3), owner, id, 5, CancellationToken.None);
+
+        Assert.IsFalse((await Correct()).Success);
+        Assert.AreEqual(2, client.ReviewReads);
+        Assert.AreEqual(scenario is "legacy" or "unknown" ? 1 : 0, client.WizardCalls);
+        if (scenario == "unknown")
+        {
+            Assert.IsFalse((await Correct()).Success);
+            Assert.AreEqual(1, client.WizardCalls);
+        }
+        Assert.AreEqual(0, client.ReplaceWorkspaceCalls);
+        Assert.AreEqual(5L, client.GetWorkspaceItem(id.Value).SavedRevision);
+    }
+
+    private sealed class TypedConditionClient : OwnerBoundFakeChummerClient,
+        IOwnerBoundWorkspaceProjectionClient, IWorkspaceWizardMutationClient
+    {
+        public bool UsesTypedWizardMutations => true;
+        public string? Scenario { get; set; }
+        public int ReviewReads { get; private set; }
+        public int WizardCalls { get; private set; }
+
+        async Task<CommandResult<WorkspaceDocumentSnapshot>> IOwnerBoundWorkspaceMutationClient.GetWorkspaceAsync(
+            OwnerContextStamp owner, CharacterWorkspaceId id, CancellationToken ct)
+        {
+            var result = await base.GetWorkspaceAsync(owner, id, ct);
+            if (Scenario is null || ++ReviewReads != 2) return result;
+            if (Scenario == "owner-aba") TransitionAwayAndBack();
+            if (Scenario == "unavailable") return result with { OperationOutcome = WorkspaceOperationOutcome.Unavailable };
+            if (Scenario == "changed") return result with { Value = result.Value! with { ContentRevision = 6 } };
+            return result;
+        }
+
+        async Task<JsonNode> IOwnerBoundWorkspaceProjectionClient.GetSectionAsync(
+            OwnerContextStamp owner, CharacterWorkspaceId id, string section, CancellationToken ct)
+        {
+            var value = await base.GetSectionAsync(owner, id, section, ct);
+            if (section == "conditionmonitor")
+            {
+                value["sourceDerivedEditAvailable"] = true;
+                value["sourceAuthorityDigest"] = new string('a', 64);
+            }
+            return value;
+        }
+
+        public Task<WorkspaceWizardResult> ApplyWizardMutationAsync(OwnerContextStamp owner,
+            WorkspaceWizardRequest request, Action onDispatch, CancellationToken ct)
+        {
+            Assert.IsInstanceOfType<WorkspaceConditionCorrection>(request.Action);
+            WizardCalls++;
+            if (Scenario == "unknown") onDispatch();
+            return Task.FromResult(new WorkspaceWizardResult(Scenario == "unknown"
+                ? WorkspaceWizardOutcome.Unknown : WorkspaceWizardOutcome.Legacy));
+        }
+
+        public Task<WorkspaceWizardResult> LookupWizardMutationAsync(OwnerContextStamp owner,
+            WorkspaceWizardRequest request, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<WorkspaceWizardAdvancementCatalog> ReadWizardAdvancementAsync(OwnerContextStamp owner,
+            CharacterWorkspaceId id, long revision, bool attributes, CancellationToken ct) => throw new NotSupportedException();
+    }
+
     private static void SeedArmConditionWorkspace(FakeChummerClient client, string id = "ws-arm-condition")
     {
         const string xml = """
