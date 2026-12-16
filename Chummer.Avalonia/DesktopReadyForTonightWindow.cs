@@ -12,11 +12,18 @@ internal sealed class DesktopReadyForTonightWindow : Window
 {
     internal static DesktopReadyForTonightWindow? LastOpenedWindowForTesting { get; private set; }
     private readonly AccountCampaignSummary? _campaignSummary;
+    private readonly Func<string, bool>? _portalLauncher;
+    private readonly TextBlock _portalFeedback = new()
+    {
+        Name = "ReadyForTonightPortalFeedback",
+        TextWrapping = TextWrapping.Wrap
+    };
     private bool HasTonightContext => (_campaignSummary?.Runs.Count ?? 0) > 0 || (_campaignSummary?.Workspaces.Count ?? 0) > 0;
 
-    private DesktopReadyForTonightWindow(AccountCampaignSummary? campaignSummary)
+    internal DesktopReadyForTonightWindow(AccountCampaignSummary? campaignSummary, Func<string, bool>? portalLauncher = null)
     {
         _campaignSummary = campaignSummary;
+        _portalLauncher = portalLauncher;
 
         Title = "Ready for Tonight";
         Width = 940;
@@ -82,7 +89,8 @@ internal sealed class DesktopReadyForTonightWindow : Window
                     DesktopHorizonWindowScaffold.CreateMetricBadge("ReadyForTonightBadgeCampaigns", "Campaigns", (_campaignSummary?.Campaigns.Count ?? 0).ToString())),
                 DesktopHorizonWindowScaffold.CreateDetailText($"Runs: {_campaignSummary?.Runs.Count ?? 0}. Workspaces: {_campaignSummary?.Workspaces.Count ?? 0}. Campaigns: {_campaignSummary?.Campaigns.Count ?? 0}."),
                 DesktopHorizonWindowScaffold.CreateDetailText(leadRun?.Summary ?? "No run is currently pinned for tonight."),
-                DesktopHorizonWindowScaffold.CreateDetailText(leadWorkspace?.NextSafeAction ?? leadWorkspace?.ReturnSummary ?? "Open the signed-in starter or return path to get the next safe move for tonight.")
+                DesktopHorizonWindowScaffold.CreateDetailText(leadWorkspace?.NextSafeAction ?? leadWorkspace?.ReturnSummary ?? "Open the signed-in starter or return path to get the next safe move for tonight."),
+                _portalFeedback
             }
         };
 
@@ -90,9 +98,31 @@ internal sealed class DesktopReadyForTonightWindow : Window
             "Tonight verdict",
             "Keep the current run, workspace return path, and next safe action visible before you open the browser.",
             details,
-            DesktopHorizonWindowScaffold.CreateAsyncButton(this, "Open signed-in return path", static () => DesktopInstallLinkingRuntime.TryOpenRelativePortal("/account/runsites/open"), isPrimary: HasTonightContext),
-            DesktopHorizonWindowScaffold.CreateAsyncButton(this, "Open Run Control", static () => DesktopInstallLinkingRuntime.TryOpenRelativePortal("/account/run-control")),
+            DesktopHorizonWindowScaffold.CreateAsyncButton(this, "Open signed-in return path", () => OpenOnlineRoute("/account/runsites/open"), isPrimary: HasTonightContext),
+            DesktopHorizonWindowScaffold.CreateAsyncButton(this, "Open Run Control", () => OpenOnlineRoute("/account/run-control")),
             DesktopHorizonWindowScaffold.CreateAsyncButton(this, "Open public route", static () => DesktopInstallLinkingRuntime.TryOpenRelativePortal("/ready")));
+    }
+
+    private bool OpenOnlineRoute(string route)
+    {
+        bool opened;
+        try
+        {
+            opened = _portalLauncher is null
+                ? DesktopInstallLinkingRuntime.TryOpenRelativePortal(route)
+                : DesktopInstallLinkingRuntime.TryOpenRelativePortal(route, _portalLauncher);
+        }
+        catch (Exception)
+        {
+            opened = false;
+        }
+
+        _portalFeedback.Text = opened
+            ? "Opened in your browser."
+            : !DesktopInstallLinkingRuntime.IsRelativePortalVisibleForCurrentPreferences(route)
+                ? "Online campaign and run features are off. Enable them in Settings to open this page. Local Play remains available offline."
+                : "Could not open the online page in your browser. Check your browser settings and try again. Local Play remains available offline.";
+        return opened;
     }
 
     private Control CreateRoleCard()

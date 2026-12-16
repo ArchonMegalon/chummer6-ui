@@ -538,15 +538,15 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "4ff41b9168aa00747f0e88ce043a9665f5cf619d",
-            "commit": "62bf261147a37df35138ad9fd35c807bd70960ea",
+            "blob": "b79755f75e61e5fe6bd9b8db66706b8e19325e4c",
+            "commit": "de0f879e855ea2f8b8ab09472f6ed8592a133091",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "76960d69d2432b5cd2acff614082cd582f306644175934718dd6f8763ab75352",
+            "rawSha256": "cf3a6b1f681c50f9eb3fbff4d7fda1c5af8f51f1b38510e319dc2d812894d6b5",
             "rawSizeBytes": 82338,
-            "semanticCanonicalSha256": "76960d69d2432b5cd2acff614082cd582f306644175934718dd6f8763ab75352",
+            "semanticCanonicalSha256": "cf3a6b1f681c50f9eb3fbff4d7fda1c5af8f51f1b38510e319dc2d812894d6b5",
             "semanticCanonicalSizeBytes": 82338,
-            "tree": "949955d3eba428ad90d81e5a5d7427e6ba2c2324",
+            "tree": "b529df322273c99839f2dddc286a3a05e15d7c60",
         },
         "producerLock": {
             "absentAtCommit": True,
@@ -555,7 +555,7 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     }
     assert len(package_plane.encoded_json(next_lock)) == 82338
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "76960d69d2432b5cd2acff614082cd582f306644175934718dd6f8763ab75352"
+        "cf3a6b1f681c50f9eb3fbff4d7fda1c5af8f51f1b38510e319dc2d812894d6b5"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE

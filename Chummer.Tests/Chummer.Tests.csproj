@@ -285,6 +285,7 @@
     <Compile Include="Presentation\DesktopShortcutCatalogTests.cs" />
     <Compile Include="Presentation\DesktopDialogFactoryTests.cs" />
     <Compile Include="Presentation\TestContextLocator.cs" />
+    <Compile Include="Presentation\DesktopReadyForTonightAdmissionTests.cs" />
     <Compile Include="Presentation\DesktopHorizonWorkbenchLauncherTests.cs" />
     <Compile Include="Presentation\DesktopHorizonsWindowTests.cs" />
     <Compile Include="Presentation\DesktopKarmaForgeWindowTests.cs" />

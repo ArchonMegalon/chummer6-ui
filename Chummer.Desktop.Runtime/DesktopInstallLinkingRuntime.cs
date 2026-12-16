@@ -1191,20 +1191,29 @@ public static partial class DesktopInstallLinkingRuntime
     }
 
     public static bool TryOpenRelativePortal(string relativePath)
+        => TryOpenRelativePortal(relativePath, DesktopCrashRuntime.TryOpenPathInShell);
+
+    public static bool TryOpenRelativePortal(string relativePath, Func<string, bool> launcher)
     {
+        ArgumentNullException.ThrowIfNull(launcher);
         if (string.IsNullOrWhiteSpace(relativePath))
         {
             return false;
         }
 
-        string headId = DesktopRuntimeReleaseMetadata.Load("avalonia").HeadId;
-        DesktopPreferenceRuntime.TryLoadState(headId, out var preferences);
-        if (!IsRelativePortalVisible(relativePath, preferences))
+        if (!IsRelativePortalVisibleForCurrentPreferences(relativePath))
         {
             return false;
         }
 
-        return TryOpenPublicPortal(relativePath.Trim());
+        return launcher(BuildPublicPortalAbsoluteUri(relativePath));
+    }
+
+    public static bool IsRelativePortalVisibleForCurrentPreferences(string relativePath)
+    {
+        string headId = DesktopRuntimeReleaseMetadata.Load("avalonia").HeadId;
+        DesktopPreferenceRuntime.TryLoadState(headId, out var preferences);
+        return IsRelativePortalVisible(relativePath, preferences);
     }
 
     public static bool IsRelativePortalVisible(string relativePath, Chummer.Presentation.Overview.DesktopPreferenceState preferences)
