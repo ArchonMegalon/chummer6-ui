@@ -1894,12 +1894,10 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string normalizedMotivation = NormalizeOriginToken(motivation, "survival");
         string normalizedTone = NormalizeOriginToken(tone, "grounded");
         string normalizedGmRequirementPreset = NormalizeOriginToken(gmRequirementPreset, "none");
-        string normalizedGmRequirements = string.IsNullOrWhiteSpace(gmRequirements) ? string.Empty : gmRequirements.Trim();
-        string[] gmPresets = normalizedGmRequirementPreset.Split(',');
-        bool requiresMagicalActivity = gmPresets.Contains("magically_active", StringComparer.Ordinal)
-            || normalizedGmRequirements.Contains("magically active", StringComparison.OrdinalIgnoreCase);
-        bool requiresIllegalAddiction = gmPresets.Contains("illegal_addiction", StringComparer.Ordinal)
-            || normalizedGmRequirements.Contains("illegal drug", StringComparison.OrdinalIgnoreCase);
+        var gmHints = normalizedGmRequirementPreset.Split(',').ToHashSet(StringComparer.Ordinal);
+        gmHints.UnionWith(DesktopAliceAssistant.ExplicitRequirementHints(gmRequirements ?? string.Empty));
+        bool requiresMagicalActivity = gmHints.Contains("magically_active");
+        bool requiresIllegalAddiction = gmHints.Contains("illegal_addiction");
 
         string inferredArchetype = normalizedUpgradeExposure switch
         {
@@ -1993,7 +1991,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         };
         string gmRequirementSummary = ResolveOriginGmRequirementSummary(
             normalizedGmRequirementPreset,
-            normalizedGmRequirements);
+            gmRequirements ?? string.Empty);
         string originSummary = UndetectableHumanizerCopyAdapter.Humanize(
             $"{FormatChoiceLabel(normalizedBackground)} upbringing, {FormatChoiceLabel(normalizedTurningPoint)} turning point, and a {FormatChoiceLabel(normalizedTrainingPath)} training path pushed this dossier path toward {FormatChoiceLabel(archetype)} work. " +
             $"{FormatChoiceLabel(normalizedPressureCost)} still shapes their decisions, while {FormatChoiceLabel(normalizedMotivation)} keeps the next run in view. " +
@@ -2009,7 +2007,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             metatype,
             qualityFocus,
             pathSummary,
-            UndetectableHumanizerCopyAdapter.Humanize(gmRequirementSummary),
+            gmRequirementSummary,
             originSummary,
             buildSummary,
             normalizedGmRequirementPreset,
@@ -2060,7 +2058,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
 
         if (string.IsNullOrWhiteSpace(presetSummary))
         {
-            return UndetectableHumanizerCopyAdapter.Humanize(customRequirements);
+            return customRequirements;
         }
 
         if (string.IsNullOrWhiteSpace(customRequirements))
@@ -2068,7 +2066,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             return UndetectableHumanizerCopyAdapter.Humanize(presetSummary);
         }
 
-        return UndetectableHumanizerCopyAdapter.Humanize($"{presetSummary} {customRequirements.Trim()}");
+        return $"{UndetectableHumanizerCopyAdapter.Humanize(presetSummary)} {customRequirements}";
     }
 
     private static DesktopDialogField BuildNewCharacterContextField(string id, string label, string value)
@@ -3308,14 +3306,19 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         if (string.Equals(field.LayoutSlot, DesktopDialogFieldLayoutSlots.Hidden, StringComparison.Ordinal))
             return field;
 
+        // The editable value and option keys are data. These review fields also
+        // contain authored text, even when the displayed copy is read-only.
+        bool includesUserText = field.Id is "autoAliceProposalChanges" or "autoAliceProposalWarnings"
+            or "newCharacterOriginGmRequirementSummary" or "newCharacterOriginGmRequirementsVerbatim";
         return field with
         {
             Label = UndetectableHumanizerCopyAdapter.Humanize(field.Label),
-            Value = UndetectableHumanizerCopyAdapter.Humanize(field.Value),
-            Placeholder = UndetectableHumanizerCopyAdapter.Humanize(field.Placeholder),
+            Value = field.IsReadOnly && !includesUserText
+                ? UndetectableHumanizerCopyAdapter.Humanize(field.Value) : field.Value,
+            Placeholder = includesUserText ? field.Placeholder : UndetectableHumanizerCopyAdapter.Humanize(field.Placeholder),
             Options = field.Options?
                 .Select(option => new DesktopDialogFieldOption(
-                    UndetectableHumanizerCopyAdapter.Humanize(option.Value),
+                    option.Value,
                     UndetectableHumanizerCopyAdapter.Humanize(option.Label)))
                 .ToArray()
         };
