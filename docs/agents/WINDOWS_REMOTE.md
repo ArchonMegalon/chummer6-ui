@@ -108,12 +108,16 @@ false and remove conflicting package-version overrides. Shared packages must
 come from the approved package authority, without sibling source fallback.
 
 For an assigned build, install the matching Windows SDK yourself, then use the
-portable setup with a private cache for that task. The download manifest accounts
-for all 14 byte-pinned Chummer packages. Downloads require the explicit switch:
+portable setup with a private cache for that task. The current Core .219 lock
+requires the Campaign package from the assigned onboarding bundle. Extract
+`Windows-worker-Chummer6-219.zip` outside Git and point `$inputDir` at its
+`ApprovedPackages` folder. See [the package instructions](WINDOWS_PACKAGE_INTAKE.md)
+for partial inputs and the lock check.
 
 ```powershell
 $cache = Join-Path $env:LOCALAPPDATA 'Chummer\friday\tasks\windows-desktop-001'
-.\scripts\start-windows-worker.ps1 -Mode setup -CacheRoot $cache -Download
+$inputDir = 'D:\Chummer\219\ApprovedPackages'
+.\scripts\start-windows-worker.ps1 -Mode setup -CacheRoot $cache -InputDir $inputDir
 if ($LASTEXITCODE -ne 0) { throw 'Package setup failed; inspect the readiness error.' }
 .\scripts\start-windows-worker.ps1 -Mode check -CacheRoot $cache
 .\scripts\build-windows-desktop.ps1 -CacheRoot $cache
