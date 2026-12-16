@@ -486,10 +486,13 @@ public static partial class CompletionRecommendationBuilder
             KarmaToReserve: reserves.Karma);
         if (fillRemainingResources)
             magic = AddMissingMagicAdvice(inputs, intent, magic);
+        // A saved build supersedes the earlier per-stage drafts, including explicit empty selections.
+        var saved = inputs.Skills.CompositeBaseline?.Selections;
         var request = new CharacterCreationCompletionPlanRequest(inputs.SnapshotDigest, attributes, skills, magic,
-            inputs.Lifestyles.Qualities.SelectedOptionIds, inputs.Contacts.Contacts,
-            inputs.Lifestyles.Gear.Resources.PendingDraft?.KarmaInvestment ?? 0, [],
-            intent.StartingLifestyleId, reserves.Karma, reserves.Nuyen,
+            saved?.QualityOptionIds ?? inputs.Lifestyles.Qualities.SelectedOptionIds,
+            saved?.Contacts ?? inputs.Contacts.Contacts,
+            saved?.TotalKarmaInvestment ?? inputs.Lifestyles.Gear.Resources.PendingDraft?.KarmaInvestment ?? 0, [],
+            intent.StartingLifestyleId ?? saved?.StartingLifestyleId, reserves.Karma, reserves.Nuyen,
             MaximumAdditionalPurchaseSpend: fillRemainingResources ? intent.MaximumAdditionalPurchaseSpend ?? 0m : 0m,
             PermitNegativeQualityAdditions: intent.PermitNegativeQualities);
         analysis?.Complete();
