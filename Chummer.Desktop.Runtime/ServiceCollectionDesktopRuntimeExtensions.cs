@@ -81,7 +81,9 @@ public static class ServiceCollectionDesktopRuntimeExtensions
         // their historical meaning because they normalize against the startup
         // directory, exactly like the previous plain store constructor did.
         string effectiveStateRoot = ResolveEffectiveStateRoot();
-        // Use the same registration-time state root as the other recovery stores.
+        // Keep Core's durable ledger and the client recovery journal under the
+        // same captured desktop state root, in separate owner-scoped stores.
+        services.AddDurableSessionPlay(Path.Combine(effectiveStateRoot, "session-play"));
         services.TryAddSingleton(_ => new Sr5LocalPlayJournal(Path.Combine(effectiveStateRoot, "sr5-local-play")));
 
         // Claimed linked route (ordinary local Windows DI): the roaming sync runs

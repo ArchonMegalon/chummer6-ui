@@ -22,6 +22,7 @@ internal sealed class DesktopSr5LocalPlayService
     private readonly Func<OwnerContextStamp, string, string?> _runtimeFingerprint;
     private readonly IOwnerContextLeaseAccessor _owners;
     private readonly CharacterOverviewViewModelAdapter _adapter;
+    private readonly IWorkspaceOperationCoordinator _workspaceOperations;
     private readonly ISessionClient _client;
     private readonly Sr5LocalPlayJournal _journal;
     private readonly SemaphoreSlim _mutations = new(1, 1);
@@ -34,6 +35,7 @@ internal sealed class DesktopSr5LocalPlayService
         IOwnerContextLeaseAccessor owners,
         IActiveRuntimeStatusService runtime,
         ISessionProfileSelectionStore profiles,
+        IWorkspaceOperationCoordinator workspaceOperations,
         ISessionClient client,
         Sr5LocalPlayJournal journal)
     {
@@ -51,6 +53,7 @@ internal sealed class DesktopSr5LocalPlayService
             if (selected is not null && (selected.RulesetId != "sr5" || selected.RuntimeFingerprint != active.RuntimeFingerprint)) return null;
             return _owners.Capture() == owner ? active.RuntimeFingerprint : null;
         };
+        _workspaceOperations = workspaceOperations ?? throw new ArgumentNullException(nameof(workspaceOperations));
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _journal = journal ?? throw new ArgumentNullException(nameof(journal));
         _adapter.Updated += OnOverviewUpdated;
@@ -99,7 +102,7 @@ internal sealed class DesktopSr5LocalPlayService
         return state.Session.FindWorkspace(new CharacterWorkspaceId(wanted));
     }
 
-    private static DesktopSr5LocalPlayAdmission Admit(OpenWorkspaceState? workspace)
+    internal static DesktopSr5LocalPlayAdmission Admit(OpenWorkspaceState? workspace)
     {
         if (workspace is null)
         {
@@ -190,7 +193,19 @@ internal sealed class DesktopSr5LocalPlayService
                 if (capture() is { } current) _ = _runtimeFingerprint(current.Owner, current.CharacterId);
                 return Task.CompletedTask;
             },
-            runtimeCurrent: current => _runtimeFingerprint(current.Owner, current.CharacterId) == current.RuntimeFingerprint);
+            runtimeCurrent: current => _runtimeFingerprint(current.Owner, current.CharacterId) == current.RuntimeFingerprint,
+            workspaceOperation: async (action, ct) =>
+            {
+                var original = capture();
+                if (original is null) return;
+                await _workspaceOperations.RunCurrentAsync(new CharacterWorkspaceId(original.CharacterId), async token =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (capture() != original) return false;
+                    await action().ConfigureAwait(false);
+                    return true;
+                }, ct).ConfigureAwait(false);
+            });
     }
 
     public Sr5LocalPlayJournal Journal => _journal;

@@ -270,6 +270,7 @@ public partial class App : global::Avalonia.Application
             CharacterCreationResourcesInteractionPresenter>();
         services.AddSingleton<ICharacterCreationLifestylesInteractionPresenter,
             CharacterCreationLifestylesInteractionPresenter>();
+        services.AddSingleton<IWorkspaceOperationCoordinator, WorkspaceOperationCoordinator>();
         services.AddSingleton<ICharacterOverviewPresenter, CharacterOverviewPresenter>();
         services.AddSingleton<IShellPresenter, ShellPresenter>();
         services.AddSingleton<ICommandAvailabilityEvaluator, DefaultCommandAvailabilityEvaluator>();
