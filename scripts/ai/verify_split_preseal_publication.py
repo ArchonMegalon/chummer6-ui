@@ -823,6 +823,12 @@ ROAMING_REVIEW_BLOBS = {
 }
 
 
+RULES_DISPLAY_BASE = "3a63f3bac1cebdb62b7a42f80b9b9a8281880e5b"
+RULES_DISPLAY_BLOBS = {
+    "Chummer.Avalonia/MainWindow.SelectionHandlers.cs": "331084050e6d7011a766b19a6f3856a0b9141603",
+    "Chummer.Tests/Compliance/Win012Gen25RulesSetupSelectedRunnerTests.cs": "a963b025cbad35fb848816c69f20e459e09bdc50",
+}
+
 RULES_SETUP_BASE = "dd4c2fc9c6b2a224e83f14aaa53dd9b9c1e3470d"
 RULES_SETUP_BLOBS = {
     "Chummer.Avalonia/MainWindow.SelectionHandlers.cs": "caa11749d55a4e74381d0ba702ef5bc0b3dd7318",
@@ -1069,6 +1075,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 WINDOWS_INTEGRATION_BASE: WINDOWS_INTEGRATION_BLOBS,
                 WINDOWS_EXPORT_BASE: WINDOWS_EXPORT_BLOBS,
                 RULES_SETUP_BASE: RULES_SETUP_BLOBS,
+                RULES_DISPLAY_BASE: RULES_DISPLAY_BLOBS,
                 ALICE_GM_CONSTRAINTS_BASE: ALICE_GM_CONSTRAINTS_BLOBS,
                 TECHNOMANCER_SPRITES_BASE: TECHNOMANCER_SPRITES_BLOBS,
                 ROAMING_REVIEW_BASE: ROAMING_REVIEW_BLOBS,

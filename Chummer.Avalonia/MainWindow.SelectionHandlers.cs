@@ -113,8 +113,10 @@ public partial class MainWindow
                     return;
                 }
 
-                await DesktopRuleEnvironmentStudioWindow.ShowAsync(this, DesktopHeadId, _adapter.State.LatestPortabilityActivity, ResolveActiveWorkspaceId()).ConfigureAwait(true);
-                MainWindowFeedbackCoordinator.ShowRuleEnvironmentStudioReviewed(_controls.ToolStrip);
+                if (await DesktopRuleEnvironmentStudioWindow.ShowAsync(this, DesktopHeadId, _adapter.State.LatestPortabilityActivity, ResolveActiveWorkspaceId()).ConfigureAwait(true))
+                {
+                    MainWindowFeedbackCoordinator.ShowRuleEnvironmentStudioReviewed(_controls.ToolStrip);
+                }
             },
             operationName);
         return true;

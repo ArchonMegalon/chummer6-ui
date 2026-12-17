@@ -69,9 +69,20 @@ For an explicitly assigned compatibility build only:
 ```
 
 That selects `Chummer.Blazor.Desktop` instead of the default `Chummer.Avalonia`.
-No solution-wide build runs. If script execution policy prevents an entrypoint,
-use the same Python helper: `python scripts/prepare-agent-workspace.py --mode
-setup --cache-root CACHE --download`, or `--mode build --cache-root CACHE`.
+No solution-wide build runs. If script execution policy prevents a PowerShell
+entrypoint, use the Python helper with the same extracted package folder and
+task cache. Stop if setup or the workspace check fails.
+
+```powershell
+python scripts/prepare-agent-workspace.py --mode setup --cache-root "$cache" --input-dir "$inputDir"
+if ($LASTEXITCODE -ne 0) { throw 'Package setup failed.' }
+python scripts/prepare-agent-workspace.py --mode check --cache-root "$cache"
+if ($LASTEXITCODE -ne 0) { throw 'Workspace check failed.' }
+python scripts/prepare-agent-workspace.py --mode build --cache-root "$cache"
+```
+
+When supplying only the Campaign package locally, add `--download` to setup
+and keep `--input-dir` pointing to the folder containing that package.
 
 ## Restore isolation and execution evidence
 

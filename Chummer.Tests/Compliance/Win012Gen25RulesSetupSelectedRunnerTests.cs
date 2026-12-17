@@ -26,6 +26,27 @@ namespace Chummer.Tests;
 [TestClass]
 public sealed class Win012Gen25RulesSetupSelectedRunnerTests
 {
+    [DataTestMethod]
+    [DataRow(false, false, 0, false)]
+    [DataRow(true, false, 1, false)]
+    [DataRow(true, true, 1, true)]
+    public async Task Only_a_display_completed_for_the_original_owner_reports_reviewed(
+        bool currentAtOpen, bool currentAtClose, int expectedDisplays, bool expectedReview)
+    {
+        bool current = currentAtOpen;
+        int displays = 0;
+        bool reviewed = await DesktopRuleEnvironmentStudioWindow.ShowForCurrentOwnerAsync(
+            () => current, async () =>
+            {
+                displays++;
+                await Task.Yield();
+                current = currentAtClose;
+            });
+
+        Assert.AreEqual(expectedDisplays, displays);
+        Assert.AreEqual(expectedReview, reviewed);
+    }
+
     private const string RunnerA = "runner-gen25-a";
     private const string RunnerB = "runner-gen25-b";
 
