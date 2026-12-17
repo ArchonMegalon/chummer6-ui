@@ -1,4 +1,6 @@
 using Chummer.Application.Owners;
+using Chummer.Application.Content;
+using Chummer.Application.Session;
 using Chummer.Desktop.Runtime;
 using Chummer.Contracts.Workspaces;
 using Chummer.Presentation;
@@ -17,23 +19,56 @@ namespace Chummer.Avalonia;
 internal sealed class DesktopSr5LocalPlayService
 {
     private readonly Func<CharacterOverviewState> _state;
-    private readonly Func<string> _runtimeFingerprint;
+    private readonly Func<OwnerContextStamp, string, string?> _runtimeFingerprint;
+    private readonly IOwnerContextLeaseAccessor _owners;
+    private readonly CharacterOverviewViewModelAdapter _adapter;
     private readonly ISessionClient _client;
     private readonly Sr5LocalPlayJournal _journal;
     private readonly SemaphoreSlim _mutations = new(1, 1);
     private readonly object _captureGate = new();
     private Sr5LocalPlayContext? _stickyCapture;
+    private long _selectionGeneration;
 
     public DesktopSr5LocalPlayService(
-        Func<CharacterOverviewState> state,
-        Func<string> runtimeFingerprint,
+        CharacterOverviewViewModelAdapter adapter,
+        IOwnerContextLeaseAccessor owners,
+        IActiveRuntimeStatusService runtime,
+        ISessionProfileSelectionStore profiles,
         ISessionClient client,
         Sr5LocalPlayJournal journal)
     {
-        _state = state ?? throw new ArgumentNullException(nameof(state));
-        _runtimeFingerprint = runtimeFingerprint ?? throw new ArgumentNullException(nameof(runtimeFingerprint));
+        _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
+        _state = () => adapter.State;
+        _owners = owners ?? throw new ArgumentNullException(nameof(owners));
+        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(profiles);
+        _runtimeFingerprint = (owner, characterId) =>
+        {
+            if (_owners.Capture() != owner) return null;
+            var active = runtime.GetActiveProfileStatus(owner.Owner, "sr5");
+            if (active is null || active.RulesetId != "sr5" || string.IsNullOrWhiteSpace(active.RuntimeFingerprint)) return null;
+            var selected = profiles.Get(owner.Owner, characterId);
+            if (selected is not null && (selected.RulesetId != "sr5" || selected.RuntimeFingerprint != active.RuntimeFingerprint)) return null;
+            return _owners.Capture() == owner ? active.RuntimeFingerprint : null;
+        };
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _journal = journal ?? throw new ArgumentNullException(nameof(journal));
+        _adapter.Updated += OnOverviewUpdated;
+    }
+
+    private void OnOverviewUpdated(object? sender, EventArgs args)
+    {
+        lock (_captureGate)
+        {
+            if (_stickyCapture is not { } captured) return;
+            var state = _state();
+            var workspace = state.ActiveWorkspace;
+            if (workspace is null || workspace.Id.Value != captured.CharacterId
+                || !Admit(workspace).IsAdmitted || workspace.SavedRevision != captured.Revision
+                || workspace.ContentRevision != captured.Appearance || state.DisplayOwnerContext != captured.Owner
+                || state.Profile?.Created != true)
+                _stickyCapture = null;
+        }
     }
 
 
@@ -94,14 +129,21 @@ internal sealed class DesktopSr5LocalPlayService
     {
         CharacterOverviewState state = _state();
         OpenWorkspaceState? workspace = ResolveWorkspace(state, workspaceIdValue);
-        if (workspace is null || !Admit(workspace).IsAdmitted)
+        if (workspace is null || state.ActiveWorkspace?.Id != workspace.Id
+            || state.Profile?.Created != true || !Admit(workspace).IsAdmitted)
         {
-            _stickyCapture = null;
+            lock (_captureGate) _stickyCapture = null;
             return null;
         }
-        if (state.DisplayOwnerContext is not { } owner || !owner.IsValid)
+        if (state.DisplayOwnerContext is not { } owner || !owner.IsValid || _owners.Capture() != owner)
         {
-            _stickyCapture = null;
+            lock (_captureGate) _stickyCapture = null;
+            return null;
+        }
+        string? fingerprint = _runtimeFingerprint(owner, workspace.Id.Value);
+        if (string.IsNullOrWhiteSpace(fingerprint))
+        {
+            lock (_captureGate) _stickyCapture = null;
             return null;
         }
         lock (_captureGate)
@@ -109,7 +151,9 @@ internal sealed class DesktopSr5LocalPlayService
             if (_stickyCapture is { } existing
                 && existing.Owner == owner
                 && existing.CharacterId == workspace.Id.Value
-                && existing.Revision == workspace.SavedRevision)
+                && existing.Revision == workspace.SavedRevision
+                && existing.Appearance == workspace.ContentRevision
+                && existing.RuntimeFingerprint == fingerprint)
             {
                 return existing;
             }
@@ -117,8 +161,8 @@ internal sealed class DesktopSr5LocalPlayService
                 Owner: owner,
                 CharacterId: workspace.Id.Value,
                 Revision: workspace.SavedRevision,
-                RuntimeFingerprint: _runtimeFingerprint(),
-                SelectionGeneration: Environment.TickCount64,
+                RuntimeFingerprint: fingerprint,
+                SelectionGeneration: checked(++_selectionGeneration),
                 Appearance: workspace.ContentRevision,
                 CleanSaved: true);
             _stickyCapture = captured;
@@ -135,8 +179,12 @@ internal sealed class DesktopSr5LocalPlayService
             _journal,
             capture,
             _mutations,
-            refreshRuntime: () => Task.CompletedTask,
-            runtimeCurrent: _ => true);
+            refreshRuntime: () =>
+            {
+                if (capture() is { } current) _ = _runtimeFingerprint(current.Owner, current.CharacterId);
+                return Task.CompletedTask;
+            },
+            runtimeCurrent: current => _runtimeFingerprint(current.Owner, current.CharacterId) == current.RuntimeFingerprint);
     }
 
     public Sr5LocalPlayJournal Journal => _journal;
