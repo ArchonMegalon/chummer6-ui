@@ -35,10 +35,12 @@ public sealed class DesktopSr5LocalPlayWindow : Window
     private readonly string _runtimeFingerprint;
     private readonly TextBlock _titleText;
     private readonly TextBlock _statusText;
+    private readonly TextBlock _conditionText;
+    private readonly TextBlock _actionReason;
+    private readonly Button _resumeButton;
     private readonly ScrollViewer _logScroll;
     private readonly StackPanel _logPanel;
     private readonly TextBox _noteBox;
-    private readonly TextBox _edgeBox;
     private readonly Button _noteAddButton;
     private readonly Button _edgeReviewButton;
     private readonly Button _edgeConfirmButton;
@@ -77,6 +79,13 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         _titleText.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-title");
         _statusText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
         _statusText.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-status");
+        _statusText.Text = "Preparing local play…";
+        _conditionText = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Loading saved condition and Edge…" };
+        _conditionText.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-condition");
+        _actionReason = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        _actionReason.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-action-reason");
+        _resumeButton = new Button { Content = "Resume saved request", IsVisible = false };
+        _resumeButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-resume");
 
         _logPanel = new StackPanel();
         _logPanel.Children.Add(new TextBlock
@@ -91,10 +100,6 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         _noteBox = new TextBox { Watermark = "Add a note to the play journal\u2026" };
         _noteBox.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-note-box");
         _noteBox.SetValue(AutomationProperties.NameProperty, "Play note");
-        _edgeBox = new TextBox { Watermark = "Edge spend amount" };
-        _edgeBox.Text = "1";
-        _edgeBox.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-edge-box");
-        _edgeBox.SetValue(AutomationProperties.NameProperty, "Edge spend amount");
         _noteAddButton = new Button { Content = "Add Note" };
         _noteAddButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-note-add");
         _noteAddButton.SetValue(AutomationProperties.NameProperty, "Add Note");
@@ -115,7 +120,6 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         noteRow.Children.Add(_noteBox);
         noteRow.Children.Add(_noteAddButton);
         var edgeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        edgeRow.Children.Add(_edgeBox);
         edgeRow.Children.Add(_edgeReviewButton);
         _edgeActionsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, IsVisible = false };
         _edgeActionsRow.Children.Add(_edgeConfirmButton);
@@ -124,20 +128,24 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         var root = new StackPanel { Margin = new Thickness(12), Spacing = 8 };
         root.Children.Add(_titleText);
         root.Children.Add(_statusText);
+        root.Children.Add(_conditionText);
+        root.Children.Add(_resumeButton);
         root.Children.Add(_logScroll);
         root.Children.Add(noteRow);
         root.Children.Add(edgeRow);
         root.Children.Add(_edgeActionsRow);
+        root.Children.Add(_actionReason);
         root.Children.Add(_closeButton);
         Content = root;
 
         _closeButton.Click += (_, _) => Close();
+        _resumeButton.Click += async (_, _) => await ResumeAsync();
         _noteAddButton.Click += async (_, _) => await AddNoteAsync();
         _edgeReviewButton.Click += async (_, _) => await ReviewEdgeAsync();
         _edgeConfirmButton.Click += async (_, _) => await ConfirmEdgeAsync();
         _edgeCancelButton.Click += async (_, _) => await CancelEdgeAsync();
 
-        _ = LoadAsync();
+        Opened += async (_, _) => await LoadAsync();
     }
 
     private async Task LoadAsync()
@@ -150,12 +158,22 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         catch (OperationCanceledException)
         {
         }
-        Render();
+        if (!token.IsCancellationRequested) Render();
+    }
+
+    internal void RefreshAdmission()
+    {
+        if (!_lifetime.IsCancellationRequested) Render();
     }
 
     private void SetStage(CancellationToken token, Sr5LocalPlayLoadStage stage)
     {
         if (token.IsCancellationRequested) return;
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => SetStage(token, stage));
+            return;
+        }
         string label = stage switch
         {
             Sr5LocalPlayLoadStage.PendingRequests => "Checking saved requests\u2026",
@@ -175,10 +193,18 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         _titleText.Text = "Local Play \u2014 " + _characterId;
         _statusText.Text = screen.Message;
         RenderLog(screen);
-        bool edgeReady = _frame is not null && screen.Pending is null && screen.ProjectionFailure is null;
+        bool current = _frame is not null && _presenter.IsCurrent(_frame);
+        bool canAct = current && screen.Pending is null && screen.ProjectionFailure is null && !_presenter.IsBusy;
+        bool edgeReady = canAct && _frame!.Actions.Any(a => a.Id == EdgeSpendActionId);
         _edgeReviewButton.IsEnabled = edgeReady;
-        _noteAddButton.IsEnabled = _frame is not null && screen.Pending is null;
-        _noteBox.IsEnabled = _frame is not null && screen.Pending is null;
+        _noteAddButton.IsEnabled = canAct;
+        _noteBox.IsEnabled = canAct;
+        _resumeButton.IsVisible = screen.Pending is not null;
+        _resumeButton.IsEnabled = screen.MayResumeOriginal && !_presenter.IsBusy;
+        _conditionText.Text = _frame is null ? "Saved condition and Edge unavailable." : DescribeTrackers(_frame.Snapshot);
+        _actionReason.Text = screen.Pending is not null ? "A saved request must be resolved before another action."
+            : !current ? "The saved runner or its runtime is no longer current. Reopen Play to continue."
+            : !edgeReady ? "Edge spend is not offered for this runner's current state." : string.Empty;
         bool edgeReview = _frame is not null
             && _edgeReviewFrame is not null
             && ReferenceEquals(_edgeReviewFrame, _frame)
@@ -242,6 +268,9 @@ public sealed class DesktopSr5LocalPlayWindow : Window
             _statusText.Text = "Enter a note before adding it.";
             return;
         }
+        int priorMatches = frame.Snapshot.Play?.History.Count(e =>
+            e.EventType == SessionEventTypes.NoteAppend && e.Payload.TryGetValue("text", out var value)
+            && value.StringValue == text) ?? 0;
         try
         {
             await _presenter.AddTextAsync(frame, text, annotation: false, _lifetime.Token).ConfigureAwait(true);
@@ -249,15 +278,23 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         catch (OperationCanceledException)
         {
         }
-        _noteBox.Text = string.Empty;
-        Render();
+        // Keep the text unless the resulting frame confirms it was appended.
+        if ((_presenter.Screen.Frame?.Snapshot.Play?.History.Count(e =>
+            e.EventType == SessionEventTypes.NoteAppend && e.Payload.TryGetValue("text", out var value)
+            && value.StringValue == text) ?? 0) > priorMatches)
+            _noteBox.Text = string.Empty;
+        if (!_lifetime.IsCancellationRequested) Render();
     }
 
     private async Task ReviewEdgeAsync()
     {
         if (_frame is not { } frame || _presenter.IsBusy || !_presenter.IsCurrent(frame)) return;
         var capture = frame.Context;
-        var review = await _presenter.ReviewEarlyEdgeAsync(capture, _lifetime.Token).ConfigureAwait(true);
+        if (!frame.Actions.Any(a => a.Id == EdgeSpendActionId)) return;
+        Sr5LocalPlayFrame? review;
+        try { review = await _presenter.ReviewEarlyEdgeAsync(capture, _lifetime.Token).ConfigureAwait(true); }
+        catch (OperationCanceledException) { return; }
+        if (_lifetime.IsCancellationRequested) return;
         if (review is null)
         {
             Render();
@@ -267,7 +304,10 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         if (_frame is { } current && _presenter.IsCurrent(current) && ReferenceEquals(current, review))
         {
             Render();
-            _statusText.Text = "Review the edge spend: spend 1 Edge now?";
+            var action = review.Actions.First(a => a.Id == EdgeSpendActionId);
+            var edge = review.Snapshot.Trackers.First(t => t.Definition.TrackerId == "edge");
+            long amount = action.Payload["amount"].IntegerValue ?? 0;
+            _statusText.Text = $"Review: Edge {edge.CurrentValue} → {edge.CurrentValue - amount}. Confirm to spend {amount}.";
         }
         else Render();
     }
@@ -297,7 +337,7 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         {
         }
         _edgeReviewFrame = null;
-        Render();
+        if (!_lifetime.IsCancellationRequested) Render();
     }
 
     private async Task CancelEdgeAsync()
@@ -305,6 +345,25 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         _edgeReviewFrame = null;
         await Task.CompletedTask.ConfigureAwait(true);
         Render();
+    }
+
+    private async Task ResumeAsync()
+    {
+        if (!_presenter.Screen.MayResumeOriginal || _presenter.IsBusy) return;
+        try { await _presenter.ResumeOriginalAsync(_lifetime.Token).ConfigureAwait(true); }
+        catch (OperationCanceledException) { }
+        if (!_lifetime.IsCancellationRequested) Render();
+    }
+
+    private static string DescribeTrackers(SessionOverlaySnapshot snapshot)
+    {
+        string Display(string id, string label)
+        {
+            var tracker = snapshot.Trackers.FirstOrDefault(t => t.Definition.TrackerId == id);
+            return tracker is null ? label + ": unavailable"
+                : label + ": " + tracker.CurrentValue + "/" + (tracker.Definition.MaximumValue?.ToString(CultureInfo.InvariantCulture) ?? "?");
+        }
+        return "Saved runner condition · " + Display("physical", "Physical") + " · " + Display("stun", "Stun") + " · " + Display("edge", "Edge");
     }
 
     private static string DescribeEnvelope(SessionEventEnvelope envelope)

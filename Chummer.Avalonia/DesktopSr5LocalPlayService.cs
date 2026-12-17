@@ -82,7 +82,13 @@ internal sealed class DesktopSr5LocalPlayService
 
     /// <summary>Structured admission the strip button binds to (enabled/disabled with reason).</summary>
     public DesktopSr5LocalPlayAdmission EvaluateActive()
-        => Admit(ResolveWorkspace(_state(), null));
+    {
+        var state = _state();
+        var admission = Admit(state.ActiveWorkspace);
+        if (admission.IsAdmitted && state.Profile?.Created != true)
+            return new(false, "Finish character creation before opening local play.", admission.WorkspaceIdValue);
+        return admission;
+    }
 
     private static OpenWorkspaceState? ResolveWorkspace(CharacterOverviewState state, string? workspaceIdValue)
     {
