@@ -94,7 +94,7 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         await ShowAsync(owner, headId, portabilityActivity, activeWorkspaceId: null).ConfigureAwait(true);
     }
 
-    public static async Task ShowAsync(
+    public static async Task<bool> ShowAsync(
         Window owner,
         string headId,
         WorkspacePortabilityActivity? portabilityActivity,
@@ -123,12 +123,20 @@ internal sealed class DesktopRuleEnvironmentStudioWindow : Window
         if (shell is not null) shell.StateChanged += CloseOnOwnerChange;
         try
         {
-            if (dialog.IsDisplayedOwnerCurrent()) await dialog.ShowDialog(owner);
+            return await ShowForCurrentOwnerAsync(dialog.IsDisplayedOwnerCurrent, () => dialog.ShowDialog(owner));
         }
         finally
         {
             if (shell is not null) shell.StateChanged -= CloseOnOwnerChange;
         }
+    }
+
+    internal static async Task<bool> ShowForCurrentOwnerAsync(Func<bool> isCurrent, Func<Task> show)
+    {
+        if (!isCurrent()) return false;
+        await show();
+        // An account change can also close the dialog while it is open.
+        return isCurrent();
     }
 
     private static async Task<DesktopRuleEnvironmentStudioWindow> CreateAsync(
