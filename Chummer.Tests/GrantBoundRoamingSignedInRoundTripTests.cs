@@ -567,14 +567,21 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
         private int _requestCount;
         private readonly List<string> _faults = new();
 
-        private void RecordStubFault(Exception fault, string method, string? path, string body)
+        private void RecordStubFault(Exception fault, string method, string? path)
         {
             string entry = string.Format(
                 CultureInfo.InvariantCulture,
                 "{0} {1} :: {2}",
-                method,
-                path ?? "?",
-                fault.ToString());
+                method is "GET" or "POST" ? method : "OTHER",
+                SafeRoute(path),
+                fault switch
+                {
+                    JsonException => "JsonException",
+                    IOException => "IOException",
+                    HttpListenerException => "HttpListenerException",
+                    InvalidOperationException => "InvalidOperationException",
+                    _ => "OtherException"
+                });
             lock (_gate)
             {
                 _faults.Add(entry);
@@ -591,7 +598,14 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
             Console.Error.Flush();
         }
 
-        /// <summary>Fail the owning test with the stub's REAL inner exception text.</summary>
+        private static string SafeRoute(string? path) => path switch
+        {
+            "/api/v1/install-linking/continuation/workspaces/upsert" => "workspaces/upsert",
+            "/api/v1/install-linking/continuation/workspaces/list" => "workspaces/list",
+            _ => "other"
+        };
+
+        /// <summary>Fail the owning test with a sanitized stub exception category.</summary>
         public void AssertNoStubFaults()
         {
             string[] faults;
@@ -714,12 +728,12 @@ public sealed class GrantBoundRoamingSignedInRoundTripTests
                 response.Dispose();
                 Console.WriteLine(
                     "[FakeContinuationHub] "
-                    + stubMethod + " " + stubPath + " -> " + (int)response.StatusCode
+                    + (stubMethod is "GET" or "POST" ? stubMethod : "OTHER") + " " + SafeRoute(stubPath) + " -> " + (int)response.StatusCode
                     + " (" + bytes.Length.ToString(CultureInfo.InvariantCulture) + "B)");
             }
             catch (Exception stubFault)
             {
-                RecordStubFault(stubFault, stubMethod, stubPath, body);
+                RecordStubFault(stubFault, stubMethod, stubPath);
                 try
                 {
                     ctx.Response.StatusCode = 500;

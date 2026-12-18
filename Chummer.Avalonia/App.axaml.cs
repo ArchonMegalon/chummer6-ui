@@ -270,11 +270,13 @@ public partial class App : global::Avalonia.Application
             CharacterCreationResourcesInteractionPresenter>();
         services.AddSingleton<ICharacterCreationLifestylesInteractionPresenter,
             CharacterCreationLifestylesInteractionPresenter>();
+        services.AddSingleton<IWorkspaceOperationCoordinator, WorkspaceOperationCoordinator>();
         services.AddSingleton<ICharacterOverviewPresenter, CharacterOverviewPresenter>();
         services.AddSingleton<IShellPresenter, ShellPresenter>();
         services.AddSingleton<ICommandAvailabilityEvaluator, DefaultCommandAvailabilityEvaluator>();
         services.AddSingleton<IShellSurfaceResolver, ShellSurfaceResolver>();
         services.AddSingleton<CharacterOverviewViewModelAdapter>();
+        services.AddSingleton<DesktopSr5LocalPlayService>();
         services.AddSingleton<DesktopAnalyticsClient>();
         services.AddSingleton<Chummer.Avalonia.Creation.CreationAiFinishService>();
         services.AddSingleton<Chummer.Application.Owners.IOwnerContextLeaseAccessor>(static sp =>

@@ -9,7 +9,8 @@ namespace Chummer.Presentation.Overview;
 /// <summary>Local typed overlay controller. The host supplies live owner/selection/runtime/appearance admission.</summary>
 public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5LocalPlayJournal journal,
     Func<Sr5LocalPlayContext?> capture, SemaphoreSlim mutations,
-    Func<Task> refreshRuntime, Func<Sr5LocalPlayContext, bool> runtimeCurrent)
+    Func<Task> refreshRuntime, Func<Sr5LocalPlayContext, bool> runtimeCurrent,
+    Func<Func<Task>, CancellationToken, Task>? workspaceOperation = null)
 {
     private Sr5LocalPlayScreen _screen = new(null, null, "Load local play.");
     private Sr5LocalPlayContext? _screenContext;
@@ -466,7 +467,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             await Task.Run(() => journal.Complete(pending, outcome)).ConfigureAwait(false);
             if (SameView(context)) PublishScreen(context, new(null, null, outcome.Failure is null
                 ? "Original local action recovered. Reload current play to continue."
-                : Failure(outcome.Failure))
+                : VerifiedOriginalFailure(pending, outcome))
             {
                 // Complete above verifies and durably retains the original result.
                 // Show its accepted values now; a fresh Load still owns new actions.
@@ -486,7 +487,11 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
         if (!await mutations.WaitAsync(0, ct).ConfigureAwait(false)) return;
         IsBusy = true;
         var original = capture();
-        try { await action().ConfigureAwait(false); }
+        try
+        {
+            if (workspaceOperation is null) await action().ConfigureAwait(false);
+            else await workspaceOperation(action, ct).ConfigureAwait(false);
+        }
         catch (OperationCanceledException) { /* A journaled request stays available for recovery. */ }
         catch (Exception e) when (Expected(e))
         {

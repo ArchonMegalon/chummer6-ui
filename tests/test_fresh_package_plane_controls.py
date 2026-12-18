@@ -538,15 +538,15 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "6d62db411cbd47abdb0d97c06797b2a09a7bb9ec",
-            "commit": "9630f54459489dcd5058138b445d6cb9716612b6",
+            "blob": "0f3cf22ea20a63d74400aff8b2ab1b89538f018a",
+            "commit": "dc1a810fcbc204a9b353c7a46480d08323405b95",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a",
+            "rawSha256": "78d8aa5f57f59b41c4a08017c4edd007b3691f11bb4b097f23555fb337825190",
             "rawSizeBytes": 82338,
-            "semanticCanonicalSha256": "1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a",
+            "semanticCanonicalSha256": "78d8aa5f57f59b41c4a08017c4edd007b3691f11bb4b097f23555fb337825190",
             "semanticCanonicalSizeBytes": 82338,
-            "tree": "e8d2bea9bf9b8efe291fba7acc028117d405ec45",
+            "tree": "dfed23653a196ec6d3ec51de275d3991a7207f86",
         },
         "producerLock": {
             "absentAtCommit": True,
@@ -555,7 +555,7 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     }
     assert len(package_plane.encoded_json(next_lock)) == 82338
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a"
+        "78d8aa5f57f59b41c4a08017c4edd007b3691f11bb4b097f23555fb337825190"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -3330,7 +3330,7 @@ def test_career_quality_adapter_and_actual_store_tests_are_bound_consumer_inputs
     package_plane.validate_test_compile_items(REPO_ROOT)
 
 
-def test_sealed_next_transition_sr5_local_play_sources_and_seven_consumer_cases_are_bound() -> None:
+def test_sealed_next_transition_sr5_local_play_sources_and_nine_consumer_cases_are_bound() -> None:
     relative = "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs"
     expected = {
         "Chummer.Desktop.Runtime/InProcessSessionClient.cs",
@@ -3355,8 +3355,8 @@ def test_sealed_next_transition_sr5_local_play_sources_and_seven_consumer_cases_
     assert expected <= package_plane.EXPECTED_CONSUMER_SOURCE_FILES
     assert expected <= package_plane.load_split_preseal_verifier().ALLOWED_RECIPE_PATHS
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{relative}"] == "Presentation/Sr5LocalPlayConsumerTests.cs"
-    assert ("Sr5LocalPlayConsumerTests", relative, 7) in package_plane.FOCUSED_EXISTING_OWNER_REGRESSION_TESTS
-    assert static_mstest_case_count(relative) == 7
+    assert ("Sr5LocalPlayConsumerTests", relative, 9) in package_plane.FOCUSED_EXISTING_OWNER_REGRESSION_TESTS
+    assert static_mstest_case_count(relative) == 9
     # Bind the reviewed Play inputs and both project lists to actual source bytes
     # without claiming package or native execution.
     oracle = package_plane.fixed_next_authority_oracle_lock(REPO_ROOT)
@@ -3368,7 +3368,7 @@ def test_sealed_next_transition_sr5_local_play_sources_and_seven_consumer_cases_
     integrated = ET.parse(REPO_ROOT / "Chummer.Tests/Chummer.Tests.csproj")
     includes = [node.attrib["Include"].replace("\\", "/")
                 for node in integrated.findall(".//Compile") if "Include" in node.attrib]
-    for name, count in (("Sr5LocalPlayJournalCapacityTests", 4), ("Sr5LocalPlayPresenterIsolationTests", 17)):
+    for name, count in (("Sr5LocalPlayJournalCapacityTests", 4), ("Sr5LocalPlayPresenterIsolationTests", 20)):
         source = f"Chummer.Tests/Presentation/{name}.cs"
         assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{source}"] == f"Presentation/{name}.cs"
         assert includes.count(f"Presentation/{name}.cs") == 1
@@ -3479,7 +3479,7 @@ def test_existing_owner_regressions_have_exact_links_counts_and_no_new_dependenc
     )
     assert package_plane.FOCUSED_EXISTING_OWNER_REGRESSION_TESTS == expected + (
         ("WorkspaceOverviewFinalizationOwnerTests", "Chummer.CreationWizard.Presentation.Tests/WorkspaceOverviewFinalizationOwnerTests.cs", 65),
-        ("Sr5LocalPlayConsumerTests", "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs", 7),
+        ("Sr5LocalPlayConsumerTests", "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs", 9),
     ("InProcessLocalRosterTests", "Chummer.Tests/InProcessLocalRosterTests.cs", 6),
     ("WorkspaceRuleEnvironmentStartupTests", "Chummer.Tests/WorkspaceRuleEnvironmentStartupTests.cs", 2),
     ("WorkspaceTransferCompatibilityTests", "Chummer.Tests/WorkspaceTransferCompatibilityTests.cs", 13),
