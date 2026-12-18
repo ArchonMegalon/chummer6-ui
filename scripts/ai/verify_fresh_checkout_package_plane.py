@@ -46,15 +46,15 @@ SEALED_NEXT_AUTHORITY_ORACLE_PATH = "config/ui-next-authority-oracle-v10.json"
 SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
     "chummer6-ui.sealed-next-authority-cache-production/v1"
 )
-SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '6d62db411cbd47abdb0d97c06797b2a09a7bb9ec',
-                   'commit': '9630f54459489dcd5058138b445d6cb9716612b6',
+SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '0f3cf22ea20a63d74400aff8b2ab1b89538f018a',
+                   'commit': 'dc1a810fcbc204a9b353c7a46480d08323405b95',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': '1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a',
+                   'rawSha256': '78d8aa5f57f59b41c4a08017c4edd007b3691f11bb4b097f23555fb337825190',
                    'rawSizeBytes': 82338,
-                   'semanticCanonicalSha256': '1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a',
+                   'semanticCanonicalSha256': '78d8aa5f57f59b41c4a08017c4edd007b3691f11bb4b097f23555fb337825190',
                    'semanticCanonicalSizeBytes': 82338,
-                   'tree': 'e8d2bea9bf9b8efe291fba7acc028117d405ec45'},
+                   'tree': 'dfed23653a196ec6d3ec51de275d3991a7207f86'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 SPLIT_PRESEAL_VERIFIER_PATH = Path(__file__).with_name(
@@ -302,7 +302,7 @@ FOCUSED_EXISTING_OWNER_REGRESSION_TESTS = (
     ("WorkspaceViewStateStoreTests", "Chummer.Tests/Presentation/WorkspaceViewStateStoreTests.cs", 6),
     ("RestartSafeWorkspacePersistenceTests", "Chummer.Tests/RestartSafeWorkspacePersistenceTests.cs", 1),
     ("WorkspaceOverviewFinalizationOwnerTests", "Chummer.CreationWizard.Presentation.Tests/WorkspaceOverviewFinalizationOwnerTests.cs", 65),
-    ("Sr5LocalPlayConsumerTests", "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs", 7),
+    ("Sr5LocalPlayConsumerTests", "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs", 9),
     ("InProcessLocalRosterTests", "Chummer.Tests/InProcessLocalRosterTests.cs", 6),
     ("WorkspaceRuleEnvironmentStartupTests", "Chummer.Tests/WorkspaceRuleEnvironmentStartupTests.cs", 2),
     ("WorkspaceTransferCompatibilityTests", "Chummer.Tests/WorkspaceTransferCompatibilityTests.cs", 13),

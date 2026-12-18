@@ -32,6 +32,7 @@ public partial class MainWindow
             _commandAvailabilityEvaluator);
 
         ApplyShellFrame(shellFrame);
+        RefreshSr5LocalPlayEntry(state);
         ApplyCreationWizardState(state);
         BindRosterToWorkspaces(state);
         UpdateRunnerSummaryPane(state, shellSurface);

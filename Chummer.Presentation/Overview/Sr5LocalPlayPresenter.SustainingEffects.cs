@@ -103,7 +103,7 @@ public sealed partial class Sr5LocalPlayPresenter
                     _historicalCastingContext = context;
                 }
                 PublishScreen(context, new(null, null, outcome.Failure is null
-                    ? "Verified original local result recovered. Reload current play to continue." : VerifiedMechanicalFailure5262(pending, outcome)));
+                    ? "Verified original local result recovered. Reload current play to continue." : VerifiedOriginalFailure(pending, outcome)));
                 if (outcome.Failure is null && Current(context) && context.CleanSaved)
                 {
                     var eventType = pending.Request().Events.Single().EventType;
@@ -129,14 +129,32 @@ public sealed partial class Sr5LocalPlayPresenter
         return absent && Current(context);
     }
 
-    // Called only after inspection and journal.Complete verify the original receipt.
+    // Called only after recovery/inspection and journal.Complete verify the original receipt.
     // A code on an unverified response, prepared intent or different action is not proof of no effect.
-    private static string VerifiedMechanicalFailure5262(Sr5LocalPlayPending pending, SessionPlayOperationResult outcome)
+    private static string VerifiedOriginalFailure(Sr5LocalPlayPending pending, SessionPlayOperationResult outcome)
     {
         var failure = outcome.Failure!;
         if (outcome.Snapshot is null && failure.Kind == "unavailable" && failure.OperationId == pending.OperationId)
         {
-            return (pending.Request().Events.Single().EventType, failure.Code) switch
+            // Ordinary actions have no reviewed digest. Bind this stronger feedback to
+            // Core's canonical apply digest too, without changing their recovery or eligibility.
+            var request = pending.Request();
+            if (failure.Code == "local-operation-not-applied")
+            {
+                var digest = pending.PayloadDigest;
+                if (string.IsNullOrWhiteSpace(digest))
+                {
+                    var normalized = request.Events.Select(e => e with { Payload = e.Payload.OrderBy(p => p.Key, StringComparer.Ordinal)
+                        .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal) }).ToArray();
+                    digest = Chummer.Application.Session.SessionPlayEncoding.OperationDigest(
+                        "apply", request.OverlayId, request.BaseCharacterVersion, normalized, null);
+                }
+                if (outcome.PayloadDigest == digest)
+                    return request.Events.Single().EventType == SessionPlayEventTypes.IndirectSpellCast
+                        ? "The original indirect cast was not applied. It made no changes. Choose Reload current local play to continue."
+                        : "The original local action was not applied. It made no changes. Choose Reload current local play to continue.";
+            }
+            return (request.Events.Single().EventType, failure.Code) switch
             {
                 (SessionPlayEventTypes.SpellCast, "casting-operation-not-applied") =>
                     "The original direct cast was not applied. No damage or drain was applied. Choose Reload current local play to continue.",

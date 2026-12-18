@@ -83,7 +83,7 @@ public sealed class Sr5LocalPlayConsumerTests
         Assert.IsNotNull(screen.Frame);
         Assert.IsTrue(fixture.Presenter.IsCurrent(screen.Frame));
         Assert.AreSame(dashboard.Overlay, screen.Frame.Snapshot);
-        Assert.IsTrue(screen.Frame.Snapshot.Trackers.All(t => t.CurrentValue == 0));
+        Assert.IsTrue(screen.Frame.Snapshot.Trackers.Where(t => t.Definition.TrackerId is "physical" or "stun").All(t => t.CurrentValue == 0));
         Assert.IsTrue(screen.Frame.Actions.Any(a => a.Id == "physical-add"));
         Assert.IsTrue(screen.Frame.Actions.Any(a => a.Id == "stun-add"));
         Assert.IsFalse(screen.Frame.Actions.Any(a => a.Id == "physical-remove" || a.Id == "stun-remove"));
@@ -170,6 +170,39 @@ public sealed class Sr5LocalPlayConsumerTests
         Assert.AreEqual(original.RequestJson, journal.ReadPending("owner", "runner")!.RequestJson);
     }
 
+    [TestMethod]
+    public async Task Edge_review_and_cancel_never_dispatch_and_stale_confirmation_is_refused()
+    {
+        using var f = new Fixture();
+        f.Client.Result = SessionApiResult<SessionDashboardProjection>.Implemented(Dashboard(f.Context));
+        await f.Presenter.LoadAsync(default);
+        var review = await f.Presenter.ReviewEarlyEdgeAsync(f.Context, default);
+        Assert.IsNotNull(review);
+        Assert.IsTrue(review.Actions.Any(a => a.Id == "edge-spend"));
+        await f.Presenter.ApplyAsync(review, review.Actions.Single(a => a.Id == "edge-spend"), false, default);
+        Assert.AreEqual(0, f.Client.ApplyCalls);
+        f.Context = f.Context with { SelectionGeneration = f.Context.SelectionGeneration + 1 };
+        await f.Presenter.ApplyAsync(review, review.Actions.Single(a => a.Id == "edge-spend"), true, default);
+        Assert.AreEqual(0, f.Client.ApplyCalls);
+        Assert.IsNull(new Sr5LocalPlayJournal(f.Directory).ReadPending(review.Context.Owner.Owner.NormalizedValue, review.Context.CharacterId));
+    }
+
+    [TestMethod]
+    public async Task Note_dispatch_retains_original_identity_when_result_is_unknown()
+    {
+        using var f = new Fixture();
+        f.Client.Result = SessionApiResult<SessionDashboardProjection>.Implemented(Dashboard(f.Context));
+        await f.Presenter.LoadAsync(default);
+        var frame = f.Presenter.Screen.Frame!;
+        await f.Presenter.AddTextAsync(frame, "Fictional note", false, default);
+        Assert.AreEqual(1, f.Client.ApplyCalls);
+        var pending = new Sr5LocalPlayJournal(f.Directory).ReadPending(f.Context.Owner.Owner.NormalizedValue, f.Context.CharacterId);
+        Assert.IsNotNull(pending);
+        Assert.AreEqual(f.Client.AppliedRequest!.OperationId, pending.OperationId);
+        Assert.AreEqual(SessionEventTypes.NoteAppend, pending.Request().Events.Single().EventType);
+        Assert.AreEqual("Fictional note", pending.Request().Events.Single().Payload["text"].StringValue);
+    }
+
     private static void Unavailable<T>(SessionApiResult<T> result, string code)
     {
         Assert.IsNull(result.Payload);
@@ -200,7 +233,8 @@ public sealed class Sr5LocalPlayConsumerTests
     {
         var version = new CharacterVersionReference(context.CharacterId, context.Revision.ToString(), "sr5", context.RuntimeFingerprint);
         var trackers = new[] { "physical", "stun" }.Select(id => new TrackerSnapshot(new TrackerDefinition(id,
-            TrackerCategories.Condition, id, 0, 0, 10, []), 0)).ToArray();
+            TrackerCategories.Condition, id, 0, 0, 10, []), 0))
+            .Append(new TrackerSnapshot(new TrackerDefinition("edge", TrackerCategories.Resource, "Edge", 0, 0, 3, []), 2)).ToArray();
         var overlay = new SessionOverlaySnapshot("overlay", version, trackers, [], [], [], new("local", 0, null))
         { Play = new("", "", new([], [], null, null, null, null, null, null, null), null, [], [],
             [new("initiative-authority-unavailable", "initiative", "Unavailable in this focused fixture")]) };
@@ -229,6 +263,15 @@ public sealed class Sr5LocalPlayConsumerTests
     {
         public bool SupportsDurableLocalPlay => true;
         public int ProjectionCalls { get; private set; }
+        public int ApplyCalls { get; private set; }
+        public SessionPatchRequest? AppliedRequest { get; private set; }
+        public Task<SessionApiResult<SessionOverlaySnapshot>> ApplyLocalCharacterPatchesAsync(OwnerContextStamp owner, string id, SessionPatchRequest request, Func<bool> admission, CancellationToken ct)
+        {
+            Assert.IsTrue(admission());
+            ApplyCalls++;
+            AppliedRequest = request;
+            return Task.FromResult(SessionApiResult<SessionOverlaySnapshot>.Failed(SessionPlayFailures.Unavailable("fixture-unknown")));
+        }
         public Action? BeforeReturn { get; set; }
         public SessionApiResult<SessionDashboardProjection> Result { get; set; }
             = SessionApiResult<SessionDashboardProjection>.Failed(SessionPlayFailures.Invalid(Missing));

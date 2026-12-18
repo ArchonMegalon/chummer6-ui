@@ -823,6 +823,15 @@ ROAMING_REVIEW_BLOBS = {
 }
 
 
+DESKTOP_LOCAL_PLAY_BASE = "7e51c6dc7681277ee3ba71d60547ce091b8f6f3c"
+DESKTOP_LOCAL_PLAY_BLOBS = {
+    "Chummer.Avalonia/DesktopSr5LocalPlayService.cs": "f2825efea5833e1ee3f7bffd2bfda1e26dd65c9a",
+    "Chummer.Avalonia/DesktopSr5LocalPlayWindow.cs": "70c18ae9c898988f6374a17830b2376391664824",
+    "Chummer.Avalonia/MainWindow.Sr5LocalPlay.cs": "d958644e17b7905c197deb8d858606b89280fd65",
+    "Chummer.Tests/GrantBoundRoamingSignedInRoundTripTests.cs": "e2e991f15eefdde209d9c9fdda998bd2ab422ed2",
+    "Chummer.Tests/Presentation/DesktopSr5LocalPlayTests.cs": "319d0e68a3d6427180e4ba4bf7407a057397da49",
+}
+
 RULES_DISPLAY_BASE = "3a63f3bac1cebdb62b7a42f80b9b9a8281880e5b"
 RULES_DISPLAY_BLOBS = {
     "Chummer.Avalonia/MainWindow.SelectionHandlers.cs": "331084050e6d7011a766b19a6f3856a0b9141603",
@@ -866,15 +875,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '6d62db411cbd47abdb0d97c06797b2a09a7bb9ec',
-                   'commit': '9630f54459489dcd5058138b445d6cb9716612b6',
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '0f3cf22ea20a63d74400aff8b2ab1b89538f018a',
+                   'commit': 'dc1a810fcbc204a9b353c7a46480d08323405b95',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': '1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a',
+                   'rawSha256': '78d8aa5f57f59b41c4a08017c4edd007b3691f11bb4b097f23555fb337825190',
                    'rawSizeBytes': 82338,
-                   'semanticCanonicalSha256': '1ef99aedd601242f77ab3f2470e2e0c061310f9de7766a1714fbdf74425a837a',
+                   'semanticCanonicalSha256': '78d8aa5f57f59b41c4a08017c4edd007b3691f11bb4b097f23555fb337825190',
                    'semanticCanonicalSizeBytes': 82338,
-                   'tree': 'e8d2bea9bf9b8efe291fba7acc028117d405ec45'},
+                   'tree': 'dfed23653a196ec6d3ec51de275d3991a7207f86'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 
@@ -1076,6 +1085,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 WINDOWS_EXPORT_BASE: WINDOWS_EXPORT_BLOBS,
                 RULES_SETUP_BASE: RULES_SETUP_BLOBS,
                 RULES_DISPLAY_BASE: RULES_DISPLAY_BLOBS,
+                DESKTOP_LOCAL_PLAY_BASE: DESKTOP_LOCAL_PLAY_BLOBS,
                 ALICE_GM_CONSTRAINTS_BASE: ALICE_GM_CONSTRAINTS_BLOBS,
                 TECHNOMANCER_SPRITES_BASE: TECHNOMANCER_SPRITES_BLOBS,
                 ROAMING_REVIEW_BASE: ROAMING_REVIEW_BLOBS,
