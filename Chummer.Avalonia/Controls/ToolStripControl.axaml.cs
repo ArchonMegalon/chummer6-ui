@@ -310,6 +310,10 @@ public sealed record ToolStripState(
 {
     internal void ApplyOriginAvailability(Button button)
     {
+        if (button is null)
+        {
+            return;
+        }
         if (ShowAiFeatures is null)
             return; // A status-only update preserves the last full toolbar projection.
 

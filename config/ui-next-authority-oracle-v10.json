@@ -260,7 +260,7 @@
       "Chummer.Product.UnitTests/Chummer.Product.UnitTests.csproj": "d48089d272bc6f66134a6e313c46f6f200d42af9ad5edc856e631bf0c78e58b4",
       "Chummer.Product.UnitTests/CreationWizardCoreProjectionTests.cs": "ea3b652f6f206e4c263807e091ae5ba77591889daa3c396bb4302bf67fe57c69",
       "Chummer.Product.UnitTests/DesktopUpdateArtifactTests.cs": "f4bb5312f979860e5f146b58ac01f273b5726c4c69ef913fb2121b8aa3d5daaf",
-      "Chummer.Tests/Chummer.Tests.csproj": "86af9343ddadfbfa076e8b6635c6f5e92036c0528b4df5e62070521c79cd1eb3",
+      "Chummer.Tests/Chummer.Tests.csproj": "80f25b109a919cf4f9ac9f8bbcb2c46131b032f7c2b4c7676bfc47c7b9b99601",
       "Chummer.Tests/DesktopCrashRuntimeTests.cs": "465265c02dbcb9d6ee1b7530eb42a8919a411911913ad76f3deaf489f76a40f0",
       "Chummer.Tests/DesktopInstallLinkingRuntimeTests.cs": "ac35639105e9b8388ce869fd57a36d82be6746166c9e766e34722c70dd47f366",
       "Chummer.Tests/DesktopPreferenceRuntimeTests.cs": "58e5a6fadca20bbc8d6b5af6d8365900f87d1f047203d900d53986477b9627d4",

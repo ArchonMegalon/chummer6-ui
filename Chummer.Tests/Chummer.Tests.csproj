@@ -195,6 +195,7 @@
     <Compile Include="InProcessLocalRosterTests.cs" />
     <Compile Include="WorkspaceRuleEnvironmentStartupTests.cs" />
     <Compile Include="WorkspaceTransferCompatibilityTests.cs" />
+    <Compile Include="Presentation\ClassicToolStripOriginAvailabilityTests.cs" />
     <Compile Include="Presentation\Sr5LocalPlayConsumerTests.cs" />
     <Compile Include="Presentation\Sr5LocalPlayJournalCapacityTests.cs" />
     <Compile Include="Presentation\Sr5LocalPlayPresenterIsolationTests.cs" />
