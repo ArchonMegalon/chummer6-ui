@@ -37,12 +37,12 @@ public sealed class DesktopSr5LocalPlayWindow : Window
     private readonly TextBlock _statusText;
     private readonly TextBlock _conditionText;
     private readonly TextBlock _actionReason;
-    private readonly Button _resumeButton;
+    private readonly ComboBox _actionCombo;
     private readonly ScrollViewer _logScroll;
     private readonly StackPanel _logPanel;
     private readonly TextBox _noteBox;
     private readonly Button _noteAddButton;
-    private readonly Button _edgeReviewButton;
+    private readonly Button _runButton;
     private readonly Button _edgeConfirmButton;
     private readonly Button _edgeCancelButton;
     private readonly StackPanel _edgeActionsRow;
@@ -50,6 +50,7 @@ public sealed class DesktopSr5LocalPlayWindow : Window
     private Sr5LocalPlayFrame? _frame;
     private Sr5LocalPlayScreen? _screen;
     private Sr5LocalPlayFrame? _edgeReviewFrame;
+    private string _lastActionSignature = "\u0001initial";
     private readonly CancellationTokenSource _lifetime = new();
 
     private const string PlayWindowAutomationId = "desktop-sr5-local-play-window";
@@ -68,24 +69,28 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         _runtimeFingerprint = runtimeFingerprint;
 
         Title = "Local Play \u2014 " + _characterId;
-        Width = 560;
-        Height = 640;
+        Width = 470;
+        Height = 440;
         CanResize = true;
         ShowInTaskbar = true;
         SetValue(AutomationProperties.AutomationIdProperty, PlayWindowAutomationId);
         SetValue(AutomationProperties.NameProperty, "Local Play");
 
-        _titleText = new TextBlock { FontWeight = FontWeight.Bold, FontSize = 16 };
+        _titleText = new TextBlock { FontWeight = FontWeight.SemiBold, FontSize = 14 };
         _titleText.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-title");
-        _statusText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
+        _statusText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85, FontSize = 12 };
         _statusText.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-status");
-        _statusText.Text = "Preparing local play…";
-        _conditionText = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Loading saved condition and Edge…" };
+        _statusText.Text = "Preparing local play\u2026";
+        _conditionText = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Text = "Loading saved condition and Edge\u2026",
+            FontSize = 11.5,
+            Opacity = 0.8
+        };
         _conditionText.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-condition");
-        _actionReason = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        _actionReason = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Opacity = 0.8 };
         _actionReason.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-action-reason");
-        _resumeButton = new Button { Content = "Resume saved request", IsVisible = false };
-        _resumeButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-resume");
 
         _logPanel = new StackPanel();
         _logPanel.Children.Add(new TextBlock
@@ -94,57 +99,90 @@ public sealed class DesktopSr5LocalPlayWindow : Window
             Opacity = 0.7,
             Margin = new Thickness(0, 4, 0, 4)
         });
-        _logScroll = new ScrollViewer { Content = _logPanel, MaxHeight = 320 };
+        _logScroll = new ScrollViewer { Content = _logPanel, FontSize = 11.5 };
         _logScroll.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-log");
 
         _noteBox = new TextBox { Watermark = "Add a note to the play journal\u2026" };
         _noteBox.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-note-box");
         _noteBox.SetValue(AutomationProperties.NameProperty, "Play note");
-        _noteAddButton = new Button { Content = "Add Note" };
+        _noteAddButton = new Button { Content = "Add", MinWidth = 56, Padding = new Thickness(8, 2, 8, 2) };
         _noteAddButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-note-add");
         _noteAddButton.SetValue(AutomationProperties.NameProperty, "Add Note");
-        _edgeReviewButton = new Button { Content = "Review Edge Spend" };
-        _edgeReviewButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-edge-review");
-        _edgeReviewButton.SetValue(AutomationProperties.NameProperty, "Review Edge Spend");
-        _edgeConfirmButton = new Button { Content = "Confirm" };
+
+        _edgeConfirmButton = new Button { Content = "Confirm", MinWidth = 64, Padding = new Thickness(8, 2, 8, 2) };
         _edgeConfirmButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-edge-confirm");
         _edgeConfirmButton.SetValue(AutomationProperties.NameProperty, "Confirm Edge Spend");
-        _edgeCancelButton = new Button { Content = "Cancel" };
+        _edgeCancelButton = new Button { Content = "Cancel", MinWidth = 64, Padding = new Thickness(8, 2, 8, 2) };
         _edgeCancelButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-edge-cancel");
         _edgeCancelButton.SetValue(AutomationProperties.NameProperty, "Cancel Edge Spend");
-        _closeButton = new Button { Content = "Close" };
+        _closeButton = new Button { Content = "\u2715", MinWidth = 30, MinHeight = 24, Padding = new Thickness(4, 0, 4, 0) };
         _closeButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-close");
         _closeButton.SetValue(AutomationProperties.NameProperty, "Close Local Play");
 
-        var noteRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        noteRow.Children.Add(_noteBox);
-        noteRow.Children.Add(_noteAddButton);
-        var edgeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        edgeRow.Children.Add(_edgeReviewButton);
-        _edgeActionsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, IsVisible = false };
+        _actionCombo = new ComboBox { MinHeight = 28, HorizontalAlignment = HorizontalAlignment.Stretch };
+        _actionCombo.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-action");
+        _actionCombo.SetValue(AutomationProperties.NameProperty, "Play action");
+        _runButton = new Button { Content = "Run", MinWidth = 64, Padding = new Thickness(8, 2, 8, 2) };
+        _runButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-run");
+        _runButton.SetValue(AutomationProperties.NameProperty, "Run selected play action");
+
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var headerText = new StackPanel { Spacing = 2 };
+        headerText.Children.Add(_titleText);
+        headerText.Children.Add(_statusText);
+        Grid.SetColumn(headerText, 0);
+        Grid.SetColumn(_closeButton, 1);
+        header.Children.Add(headerText);
+        header.Children.Add(_closeButton);
+
+        _edgeActionsRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            IsVisible = false
+        };
         _edgeActionsRow.Children.Add(_edgeConfirmButton);
         _edgeActionsRow.Children.Add(_edgeCancelButton);
 
-        var root = new StackPanel { Margin = new Thickness(12), Spacing = 8 };
-        root.Children.Add(_titleText);
-        root.Children.Add(_statusText);
-        root.Children.Add(_conditionText);
-        root.Children.Add(_resumeButton);
-        root.Children.Add(_logScroll);
-        root.Children.Add(noteRow);
-        root.Children.Add(edgeRow);
-        root.Children.Add(_edgeActionsRow);
-        root.Children.Add(_actionReason);
-        root.Children.Add(_closeButton);
+        var noteRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        Grid.SetColumn(_noteBox, 0);
+        Grid.SetColumn(_noteAddButton, 1);
+        noteRow.Children.Add(_noteBox);
+        noteRow.Children.Add(_noteAddButton);
+
+        var actionRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        Grid.SetColumn(_actionCombo, 0);
+        Grid.SetColumn(_runButton, 1);
+        actionRow.Children.Add(_actionCombo);
+        actionRow.Children.Add(_runButton);
+
+        var root = new Grid
+        {
+            Margin = new Thickness(10),
+            RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto")
+        };
+        void AddRow(Control child, int row, bool gap = true)
+        {
+            Grid.SetRow(child, row);
+            if (gap) child.Margin = new Thickness(0, 6, 0, 0);
+            root.Children.Add(child);
+        }
+        AddRow(header, 0, gap: false);
+        AddRow(_conditionText, 1);
+        AddRow(_logScroll, 2);
+        AddRow(_edgeActionsRow, 3);
+        AddRow(noteRow, 4);
+        AddRow(actionRow, 5);
+        AddRow(_actionReason, 6);
         Content = root;
 
         _closeButton.Click += (_, _) => Close();
-        _resumeButton.Click += async (_, _) => await ResumeAsync();
         _noteAddButton.Click += async (_, _) => await AddNoteAsync();
-        _edgeReviewButton.Click += async (_, _) => await ReviewEdgeAsync();
         _edgeConfirmButton.Click += async (_, _) => await ConfirmEdgeAsync();
         _edgeCancelButton.Click += async (_, _) => await CancelEdgeAsync();
-
+        _runButton.Click += async (_, _) => await DispatchSelectedAsync();
+        _runButton.IsEnabled = false;
         Opened += async (_, _) => await LoadAsync();
     }
 
@@ -196,11 +234,9 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         bool current = _frame is not null && _presenter.IsCurrent(_frame);
         bool canAct = current && screen.Pending is null && screen.ProjectionFailure is null && !_presenter.IsBusy;
         bool edgeReady = canAct && _frame!.Actions.Any(a => a.Id == EdgeSpendActionId);
-        _edgeReviewButton.IsEnabled = edgeReady;
         _noteAddButton.IsEnabled = canAct;
         _noteBox.IsEnabled = canAct;
-        _resumeButton.IsVisible = screen.Pending is not null;
-        _resumeButton.IsEnabled = screen.MayResumeOriginal && !_presenter.IsBusy;
+        RebuildActions(screen, canAct, edgeReady);
         _conditionText.Text = _frame is null ? "Saved condition and Edge unavailable." : DescribeTrackers(_frame.Snapshot);
         _actionReason.Text = screen.Pending is not null ? "A saved request must be resolved before another action."
             : !current ? "The saved runner or its runtime is no longer current. Reopen Play to continue."
@@ -217,6 +253,48 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         _edgeConfirmButton.IsEnabled = edgeReview;
         _edgeCancelButton.IsEnabled = edgeReview;
         _edgeActionsRow.IsVisible = edgeReview;
+    }
+
+    private void RebuildActions(Sr5LocalPlayScreen screen, bool canAct, bool edgeReady)
+    {
+        var labels = new List<string>();
+        if (screen.Pending is not null && screen.MayResumeOriginal && !_presenter.IsBusy)
+            labels.Add("Resume saved request");
+        if (canAct)
+            labels.Add("Add note");
+        if (edgeReady)
+            labels.Add("Review Edge spend");
+        string signature = string.Join("|", labels);
+        if (signature == _lastActionSignature) return;
+        _lastActionSignature = signature;
+        string? selected = _actionCombo.SelectedItem as string;
+        _actionCombo.ItemsSource = labels;
+        if (labels.Count == 0)
+        {
+            _actionCombo.SelectedItem = null;
+            _runButton.IsEnabled = false;
+            return;
+        }
+        int index = selected is null ? -1 : labels.IndexOf(selected);
+        _actionCombo.SelectedIndex = index >= 0 ? index : 0;
+        _runButton.IsEnabled = true;
+    }
+
+    private async Task DispatchSelectedAsync()
+    {
+        if (_actionCombo.SelectedItem is not string label) return;
+        switch (label)
+        {
+            case "Add note":
+                await AddNoteAsync();
+                break;
+            case "Review Edge spend":
+                await ReviewEdgeAsync();
+                break;
+            case "Resume saved request":
+                await ResumeAsync();
+                break;
+        }
     }
 
     private void RenderLog(Sr5LocalPlayScreen screen)
