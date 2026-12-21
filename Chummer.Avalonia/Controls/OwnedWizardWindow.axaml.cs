@@ -21,7 +21,6 @@ public partial class OwnedWizardWindow : Window
     public OwnedWizardWindow()
     {
         InitializeComponent();
-        AttachCaptionBinding();
     }
 
     // Gen6 F08: the native Window.Title must reflect the wizard, not the
@@ -84,31 +83,8 @@ public partial class OwnedWizardWindow : Window
     }
 
     /// <summary>
-    /// Wave4 W1: footer hint strip (readable prerequisite/loading note).
-    /// Back/Next/Finish and Cancel live in the hosted wizard control's own
-    /// fixed footer.
-    /// </summary>
-    public void SetFooterHint(string? hint)
-    {
-        if (this.FindControl<TextBlock>("FooterHintText") is { } hintHost)
-        {
-            hintHost.Text = hint ?? string.Empty;
-        }
-    }
-
-    /// <summary>Updates the chrome strip caption without changing the title.</summary>
-    public void SetStepCaption(string caption)
-    {
-        if (ResolveContentHost() is { }
-            && this.FindControl<OwnedWizardChrome>("WizardChrome") is { } chrome)
-        {
-            chrome.Caption = caption;
-        }
-    }
-
-    /// <summary>
     /// Gen6 F08: publishes the readable selected-step context (label plus
-    /// "Step n of m") to the chrome caption AND the native window title, so
+    /// "Step n of m") to the native window title, so
     /// Back/Next navigation and step requests are reflected immediately.
     /// </summary>
     public void SetStepContext(string? stepLabel, int stepIndex, int stepCount)
@@ -117,22 +93,8 @@ public partial class OwnedWizardWindow : Window
             ? $"Step {stepIndex} of {stepCount}"
                 + (string.IsNullOrWhiteSpace(stepLabel) ? "" : $": {stepLabel}")
             : (stepLabel ?? "");
-        SetStepCaption(caption);
         string title = WizardTitle;
         Title = string.IsNullOrEmpty(caption) ? title : $"{title} \u2014 {caption}";
-    }
-
-    private void AttachCaptionBinding()
-    {
-        if (this.FindControl<OwnedWizardChrome>("WizardChrome") is { } chrome)
-        {
-            var binding = new global::Avalonia.Data.Binding(nameof(WizardTitle))
-            {
-                Source = this,
-                Mode = global::Avalonia.Data.BindingMode.OneWay,
-            };
-            chrome[!OwnedWizardChrome.CaptionProperty] = binding;
-        }
     }
 
     private void InitializeComponent()

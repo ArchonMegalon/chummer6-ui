@@ -103,6 +103,109 @@ public sealed class CharacterCreationWizardPriorityReflowTests
         });
     }
 
+    [TestMethod]
+    public void Next_from_basics_reaches_a_working_priority_table_with_a_fixed_footer()
+    {
+        WithUi((control, host) =>
+        {
+            var method = StateWithMethodStep();
+            var basics = method.Steps[0] with { StepId = "basics", Label = "Basics", LegalNextStepIds = ["method"] };
+            control.SetState(method with { ActiveStepId = "basics", Steps = [basics, method.Steps[0] with { IsSelected = false }], CanContinue = true });
+            control.SetPrerequisiteState(MakePrerequisiteState());
+            control.ContinueRequested += (_, _) => control.SetState(method);
+            PumpLayout(host, NarrowWidth, NarrowHeight);
+            var next = control.FindControl<Button>("ContinueButton")!;
+            next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpLayout(host, NarrowWidth, NarrowHeight);
+            Assert.IsNull(control.FindControl<StackPanel>("StepList"));
+            Assert.IsNull(control.FindControl<StackPanel>("BudgetList"));
+            var hint = control.FindControl<TextBlock>("StepHint")!;
+            var confirm = control.FindControl<Button>("PriorityConfirmButton")!;
+            var page = control.FindControl<ScrollViewer>("PageScroll")!;
+            Assert.IsFalse(next.IsVisible);
+            Assert.IsTrue(confirm.IsEffectivelyVisible && !confirm.IsEnabled);
+            Assert.IsTrue(page.Bounds.Width >= host.ClientSize.Width - 32);
+            Assert.IsTrue(hint.TranslatePoint(default, host)!.Value.Y >= page.Bounds.Bottom);
+            StringAssert.Contains(hint.Text!, "one rank");
+            void Pick(string row, string rank)
+            {
+                control.GetVisualDescendants().OfType<Button>().Single(b =>
+                    AutomationProperties.GetAutomationId(b) == $"creation-wizard-priority-{row}-{rank}")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            Pick("heritage", "A");
+            Pick("talent", "E");
+            Pick("attributes", "B");
+            Pick("skills", "C");
+            Pick("resources", "A");
+            Assert.IsFalse(confirm.IsEnabled);
+            StringAssert.Contains(hint.Text!, "repeated");
+            Pick("resources", "D");
+            Assert.IsTrue(confirm.IsEnabled);
+            int confirms = 0;
+            control.PriorityConfirmRequested += (_, _) => confirms++;
+            confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual(1, confirms);
+        });
+    }
+
+    [TestMethod]
+    public void A_missing_priority_read_can_be_reloaded_and_a_required_editor_opens_without_skipping()
+    {
+        WithUi((control, host) =>
+        {
+            var state = StateWithMethodStep();
+            int advances = 0, reloads = 0, edits = 0;
+            control.ContinueRequested += (_, _) => advances++;
+            control.ReloadChoicesRequested += (_, _) => reloads++;
+            control.SkillsEditRequested += (_, _) => edits++;
+            control.SetState(state);
+            control.SetPrerequisiteState(null);
+            PumpLayout(host, NarrowWidth, NarrowHeight);
+            var next = control.FindControl<Button>("ContinueButton")!;
+            Assert.AreEqual("Reload choices", next.Content);
+            next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual(1, reloads);
+            var skills = state with { ActiveStepId = "skills", Steps = [state.Steps[0] with { StepId = "skills" }] };
+            control.SetState(skills);
+            Assert.AreEqual("Allocate skills…", next.Content);
+            next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual(1, edits);
+            Assert.AreEqual(0, advances);
+            control.SetState(skills with { CanContinue = true });
+            next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual(1, advances);
+            Assert.AreEqual(1, edits);
+        });
+    }
+
+    [TestMethod]
+    public void Foundation_requires_a_metatype_before_nationality_and_resets_on_workspace_change()
+    {
+        WithUi((control, host) =>
+        {
+            var state = StateWithMethodStep();
+            var foundation = state with
+            {
+                ActiveStepId = "foundation",
+                Steps = [state.Steps[0] with { StepId = "foundation" }],
+                CanContinue = true,
+                LegalOptions = [new("human", null, "Human", true, null,
+                    new Dictionary<string, string>(), [], [], [], null, null)]
+            };
+            control.SetState(foundation);
+            PumpLayout(host, NarrowWidth, NarrowHeight);
+            var next = control.FindControl<Button>("ContinueButton")!;
+            Assert.IsFalse(next.IsEnabled);
+            control.SelectMetatype("unknown");
+            Assert.IsFalse(next.IsEnabled);
+            control.SelectMetatype("human");
+            Assert.IsTrue(next.IsEnabled);
+            control.SetState(foundation with { WorkspaceId = "other" });
+            Assert.IsFalse(next.IsEnabled);
+        });
+    }
+
     private static void WithUi(Action<CharacterCreationWizardControl, Window> action)
     {
         lock (AvaloniaHeadlessSessionGate.SyncRoot)
@@ -144,7 +247,7 @@ public sealed class CharacterCreationWizardPriorityReflowTests
             new(false, ""),
             new(
                 CharacterCreationWizardDesktopSchemas.BuildGhostContextV1,
-                "priority-reflow-workspace", 1, "snapshot", step, "sr5", "runtime-fingerprint", "priority",
+                "priority-reflow-workspace", 1, "snapshot", step, "sr5", "runtime-fingerprint", CharacterCreationBuildMethods.Priority,
                 [], [], [], []),
             null);
     }

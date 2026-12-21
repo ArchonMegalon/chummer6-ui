@@ -630,6 +630,26 @@ public static class CharacterCreationWizardProjector
                 ? []
                 : [IdentityAuthorityUnavailable]
         };
+        // Core confirms skill allocation before qualities. Navigation must use
+        // the same order and the actual completion flags, not editor availability.
+        if (methodAuthoritative && !usesLifeModules
+            && finalizationSteps.ContainsKey(CharacterCreationWizardStepIds.Attributes)
+            && finalizationSteps.ContainsKey(CharacterCreationWizardStepIds.Skills)
+            && finalizationSteps.ContainsKey(CharacterCreationWizardStepIds.Qualities))
+        {
+            int skills = Array.FindIndex(stages, s => s.StepId == CharacterCreationWizardStepIds.Skills);
+            int qualities = Array.FindIndex(stages, s => s.StepId == CharacterCreationWizardStepIds.Qualities);
+            (stages[skills], stages[qualities]) = (stages[qualities], stages[skills]);
+            string next = CharacterCreationWizardStepIds.Review;
+            for (int index = stages.Length - 2; index > basicsIndex; index--)
+            {
+                var stage = stages[index];
+                if (!stage.IsRequired && !stage.IsAvailable)
+                    continue;
+                stages[index] = stage with { LegalNextStepIds = stage.IsComplete ? [next] : [] };
+                next = stage.StepId;
+            }
+        }
         return stages;
     }
 

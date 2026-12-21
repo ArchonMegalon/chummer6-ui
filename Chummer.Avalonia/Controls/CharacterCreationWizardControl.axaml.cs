@@ -231,6 +231,14 @@ public partial class CharacterCreationWizardControl : UserControl
     /// </summary>
     public void SetPrerequisiteState(CharacterCreationPrerequisiteState? state)
     {
+        if (state is { PendingDraft: null } && _prerequisiteState is { PendingDraft: null } previous
+            && state.Binding == previous.Binding && state.BuildMethod == previous.BuildMethod)
+        {
+            _prerequisiteState = state;
+            RenderPrioritySurface();
+            RefreshNavigation();
+            return;
+        }
         _prerequisiteState = state;
         _prioritySelections.Clear();
         _priorityHeritageSelectionId = null;
@@ -247,6 +255,8 @@ public partial class CharacterCreationWizardControl : UserControl
         }
 
         RenderPrioritySurface();
+        if (_state is { ActiveStepId: CharacterCreationWizardStepIds.Method } current)
+            RenderLegalOptions(current.LegalOptions);
     }
 
     /// <summary>Current per-category rank selections (category id to rank letter).</summary>
@@ -335,8 +345,11 @@ public partial class CharacterCreationWizardControl : UserControl
         string? activeStepId = _lastWizardState?.Steps
             .FirstOrDefault(step => step.IsSelected)?.StepId;
         CharacterCreationPrerequisiteState? state = _prerequisiteState;
-        bool show = string.Equals(activeStepId, "method", StringComparison.Ordinal) && state is not null;
-        PriorityPanel.IsVisible = show;
+        bool show = activeStepId == CharacterCreationWizardStepIds.Method
+            && state?.BuildMethod is CharacterCreationBuildMethods.Priority or CharacterCreationBuildMethods.SumToTen;
+        PriorityHeritageChoicesSection.IsVisible = false;
+        PriorityTalentChoicesSection.IsVisible = false;
+        PriorityPanel.IsVisible = show && state?.Authority.IsAuthoritative == true;
         if (!show || state is null)
         {
             PriorityConfirmButton.IsEnabled = false;
@@ -347,7 +360,6 @@ public partial class CharacterCreationWizardControl : UserControl
         PriorityGridHost.Children.Clear();
         if (state.PendingDraft is { } draft)
         {
-            PriorityStatusText.Text = "Priority assignment confirmed for this workspace revision.";
             foreach (var assignment in draft.Assignments.OrderBy(a => a.Order))
             {
                 PriorityGridHost.Children.Add(new TextBlock
@@ -364,13 +376,10 @@ public partial class CharacterCreationWizardControl : UserControl
         PriorityConfirmButton.IsVisible = true;
         if (!state.Authority.IsAuthoritative)
         {
-            PriorityStatusText.Text = "Priority authority is unavailable: "
-                + string.Join(", ", state.Authority.Blockers);
             PriorityConfirmButton.IsEnabled = false;
             return;
         }
 
-        PriorityStatusText.Text = "Assign exactly one priority rank per category; each rank can be used only once.";
         foreach (string category in CharacterCreationPriorityCategoryIds.Ordered)
         {
             List<CharacterCreationPriorityOptionProjection> options = state.Authority.Options
@@ -459,7 +468,7 @@ public partial class CharacterCreationWizardControl : UserControl
                 cellPanel.Children.Add(new TextBlock
                 {
                     Text = option.Label,
-                    FontSize = 10.5,
+                    FontSize = 12,
                     TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
                     MinHeight = 28,
                     TextAlignment = global::Avalonia.Media.TextAlignment.Center,
@@ -550,13 +559,18 @@ public partial class CharacterCreationWizardControl : UserControl
             _prioritySelections[option.CategoryId] = option.Rank;
         }
 
+        // A rank only invalidates the dependent choice from that row.
+        if (option.CategoryId == CharacterCreationPriorityCategoryIds.Heritage)
+        {
+            _priorityHeritageSelectionId = null;
+            RenderPriorityHeritageChoices();
+        }
+        if (option.CategoryId == CharacterCreationPriorityCategoryIds.Talent)
+        {
+            _priorityTalentSelectionId = null;
+            RenderPriorityTalentChoices();
+        }
         RefreshPrioritySelectionVisuals();
-        // Any rank change invalidates a previously picked heritage/talent
-        // choice and must re-render the choice pickers for the new ranks.
-        _priorityHeritageSelectionId = null;
-        _priorityTalentSelectionId = null;
-        RenderPriorityHeritageChoices();
-        RenderPriorityTalentChoices();
         PrioritySelectionChanged?.Invoke(
             this,
             new CharacterCreationPrioritySelectionChanged(GetPrioritySelections()));
@@ -615,9 +629,12 @@ public partial class CharacterCreationWizardControl : UserControl
             }
         }
 
-        bool allAssigned = CharacterCreationPriorityCategoryIds.Ordered
-            .All(category => _prioritySelections.ContainsKey(category));
-        PriorityConfirmButton.IsEnabled = allAssigned && !_priorityMutationBusy;
+        if (PriorityConfirmButton.IsVisible && _prerequisiteState is { PendingDraft: null } prerequisites)
+        {
+            var missing = PriorityRequirement(prerequisites);
+            PriorityConfirmButton.IsEnabled = !_priorityMutationBusy && missing is null;
+            StepHint.Text = _priorityMutationBusy ? "Checking priorities…" : missing ?? "Ready to confirm.";
+        }
 
         foreach (Button heritageButton in _priorityHeritageChoiceButtons)
         {
@@ -648,8 +665,37 @@ public partial class CharacterCreationWizardControl : UserControl
         }
     }
 
+    private string? PriorityRequirement(CharacterCreationPrerequisiteState prerequisites)
+    {
+        bool sum = prerequisites.BuildMethod == CharacterCreationBuildMethods.SumToTen;
+        var chosen = prerequisites.Authority.Options.Where(o =>
+            _prioritySelections.GetValueOrDefault(o.CategoryId) == o.Rank).ToArray();
+        if (chosen.Length != CharacterCreationPriorityCategoryIds.Ordered.Count())
+            return sum ? "Choose a rank for each row. Ranks may repeat."
+                : "Choose one rank per row. Use each rank once.";
+        if (!sum && chosen.Select(o => o.Rank).Distinct(StringComparer.Ordinal).Count() != chosen.Length)
+            return "A rank is repeated. Use each rank once.";
+        if (sum && prerequisites.Authority.SumToTenTarget is { } target
+            && chosen.Sum(o => o.SumToTenValue) != target)
+            return $"Ranks total {chosen.Sum(o => o.SumToTenValue)}. Choose ranks worth {target} points.";
+        if (_priorityHeritageChoiceButtons.Count > 0 && _priorityHeritageSelectionId is null)
+            return "Choose a metatype below the ranks.";
+        if (_priorityTalentChoiceButtons.Count > 0 && _priorityTalentSelectionId is null)
+            return "Choose a talent below the ranks.";
+        return null;
+    }
+
     private void PriorityConfirmButton_OnClick(object? sender, RoutedEventArgs e)
-        => PriorityConfirmRequested?.Invoke(this, EventArgs.Empty);
+    {
+        if (PriorityConfirmButton.IsVisible && PriorityConfirmButton.IsEnabled && !_priorityMutationBusy)
+            PriorityConfirmRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ShowPriorityError(string message)
+    {
+        if (_state?.ActiveStepId == CharacterCreationWizardStepIds.Method)
+            StepHint.Text = message;
+    }
 
     /// <summary>Last diagnostic status reported by the Priority confirm flow;
     /// observable by automation to explain why an effect did not land.</summary>
@@ -830,12 +876,10 @@ public partial class CharacterCreationWizardControl : UserControl
         RefreshFinishWithAiAvailability();
         if (_finalizeStatus is null)
         {
-            // Gen9 finding 3: plain user-facing default copy, no revision ids.
-            FinalizeStatusText.Text = canReview
-                ? "Whole-build review is available. Finalizing completes creation and unlocks the advanced editor."
-                : _finalizeBlockers.Count > 0
-                    ? "Before finalizing, finish these steps: " + DescribeBlockerCodes(_finalizeBlockers) + "."
-                    : "Finalization is not available yet for this draft.";
+            FinalizeStatusText.Text = !canReview && _finalizeBlockers.Count > 0
+                && (_state is null || _state.ActiveStepId == CharacterCreationWizardStepIds.Review)
+                ? DescribeBlockerCode(_finalizeBlockers[0])
+                : "";
         }
     }
 
@@ -886,6 +930,7 @@ public partial class CharacterCreationWizardControl : UserControl
             ClearJourneyPreviews();
         else if (contextChanged)
         {
+            ResetFoundation();
             _journeyPreview = null;
             _journeyFinishPreview = null;
             _journeyMutationStatus = null;
@@ -943,38 +988,23 @@ public partial class CharacterCreationWizardControl : UserControl
         ContactsList.Children.Clear();
         _contactEditors.Clear();
         LifestylesList.Children.Clear();
+        if (_state?.ActiveStepId != state.ActiveStepId || ownerChanged)
+            PageScroll.Offset = default;
         _state = state;
-
-        CharacterCreationWizardDesktopStep active = state.Steps.Single(step => step.IsSelected);
-        ActiveStepTitle.Text = active.Label;
-        int stepIndex = state.Steps.ToList().FindIndex(step => object.ReferenceEquals(step, active));
-        WizardStepCounter.Text = stepIndex >= 0
-            ? $"Step {stepIndex + 1} of {state.Steps.Count}: {active.Label}"
-            : active.Label;
-        BackButton.IsEnabled = FindPreviousEnterableStep(state) is not null;
+        if (contextChanged)
+        {
+            _finalizeStatus = null;
+            FinalizeStatusText.Text = "";
+        }
         _lastWizardState = state;
+        var active = state.Steps.Single(step => step.IsSelected);
+        ActiveStepTitle.Text = active.Label;
+        var pages = state.Steps.Where(IsWizardPage).ToList();
+        WizardStepCounter.Text = $"Step {pages.IndexOf(active) + 1} of {pages.Count}";
+        BackButton.IsEnabled = FindPreviousEnterableStep(state) is not null;
         RefreshStartingCashVisibility();
         RenderPrioritySurface();
-        // Gen10 item 2: the checkpoint invalidation reason is a technical
-        // code; map it to plain language (and never lead with the raw code).
-        ResumeStatusText.Text = state.Resume.Restored
-            ? "You are back where you left off."
-            : state.Resume.InvalidationReason is { Length: > 0 } reason
-                ? DescribeResumeInvalidation(reason)
-                : "";
-        AuthorityStatusText.Text = BuildAuthorityStatus(active);
-        CompletionBlockerText.Text = DescribeCompletionBlockers(
-            state.CompletionBlockers,
-            isReviewStep: string.Equals(state.ActiveStepId, CharacterCreationWizardStepIds.Review, StringComparison.Ordinal));
-        ContinueButton.IsEnabled = state.CanContinue;
-        EditorLockText.IsVisible = !state.AdvancedEditorUnlocked;
-        // Gen9 finding 3: plain-language Build Ghost status.
-        BuildGhostAuthorityText.Text = state.BuildGhostAvailable
-            ? "Build Ghost is ready."
-            : "Build Ghost is not available yet.";
-
-        RenderSteps(state.Steps);
-        RenderBudgets(state.Budgets);
+        BuildGhostAuthorityText.Text = state.BuildGhostAvailable ? "" : "Help is unavailable for this step.";
         RenderLegalOptions(state.LegalOptions);
         RenderContacts(state.ContactsStep);
         RenderLifestyles(state.LifestylesStep);
@@ -1323,6 +1353,8 @@ public partial class CharacterCreationWizardControl : UserControl
             : null;
         _foundationStatus = BuildFoundationResultStatus(result.Outcome, result.Blockers);
         RenderLegalOptions(_state?.LegalOptions ?? []);
+        if (_foundationPreview is not null)
+            PageScroll.Offset = default;
     }
 
     public void SetFoundationConfirmResult(CharacterCreationFoundationInteractionConfirmResult result)
@@ -1344,6 +1376,7 @@ public partial class CharacterCreationWizardControl : UserControl
     {
         ArgumentNullException.ThrowIfNull(result);
         _journeyPreview = result.PreparedPreview;
+        PageScroll.Offset = default;
         _journeyMutationStatus = BuildJourneyResultStatus(result.Outcome, result.Blockers);
         RenderLegalOptions(_state?.LegalOptions ?? []);
     }
@@ -1364,6 +1397,7 @@ public partial class CharacterCreationWizardControl : UserControl
     {
         ArgumentNullException.ThrowIfNull(result);
         _journeyFinishPreview = result.FinishPreview;
+        PageScroll.Offset = default;
         _journeyMutationStatus = BuildJourneyResultStatus(result.Outcome, result.Blockers);
         RenderLegalOptions(_state?.LegalOptions ?? []);
     }
@@ -1400,6 +1434,30 @@ public partial class CharacterCreationWizardControl : UserControl
         _journeyFollowUpDrafts.Clear();
         _journeyFollowUpReaders.Clear();
         _journeyPreviewPanel = null;
+        ResetFoundation();
+    }
+
+    private string? _metatypeId;
+
+    private void ResetFoundation()
+    {
+        _metatypeId = null;
+        _foundationPreview = null;
+        _foundationPreparedNationality = null;
+        _foundationStatus = null;
+        _foundationFollowUpReaders.Clear();
+        _foundationFollowUpDrafts.Clear();
+    }
+
+    public void SelectMetatype(string optionId)
+    {
+        if (_state?.ActiveStepId != CharacterCreationWizardStepIds.Foundation
+            || !_state.LegalOptions.Any(option => option.IsEnabled && option.OptionId == optionId))
+            return;
+        if (_metatypeId != optionId)
+            ResetFoundation();
+        _metatypeId = optionId;
+        RenderLegalOptions(_state.LegalOptions);
     }
 
     private static string BuildJourneyResultStatus(string outcome, IReadOnlyList<string> blockers)
@@ -1412,6 +1470,7 @@ public partial class CharacterCreationWizardControl : UserControl
     {
         ArgumentNullException.ThrowIfNull(result);
         _resourcesPreview = result.PreparedPreview;
+        PageScroll.Offset = default;
         _resourcesMutationStatus = BuildResourcesResultStatus(result.Outcome, result.Blockers);
         RenderLegalOptions(_state?.LegalOptions ?? []);
     }
@@ -1675,83 +1734,108 @@ public partial class CharacterCreationWizardControl : UserControl
                            _state,
                            _buildGhostPreferenceEnabled)
                        && !_buildGhostBusy;
+        GhostHelp.IsVisible = _buildGhostPreferenceEnabled && _state?.BuildGhostAvailable == true;
         AskGhostButton.IsEnabled = canSend;
         GhostQuestionTextBox.IsEnabled = canSend;
     }
 
     public void FocusBuildGhostQuestion()
-        => GhostQuestionTextBox.Focus();
-
-    private void RenderSteps(IReadOnlyList<CharacterCreationWizardDesktopStep> steps)
     {
-        StepList.Children.Clear();
-        foreach (CharacterCreationWizardDesktopStep step in steps)
+        if (!GhostHelp.IsVisible)
+            return;
+        GhostHelp.IsExpanded = true;
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            Button button = new()
-            {
-                Content = $"{step.Label}\n{step.Status}",
-                Tag = step.StepId,
-                IsEnabled = step.CanEnter && !step.IsSelected,
-                HorizontalContentAlignment = global::Avalonia.Layout.HorizontalAlignment.Left,
-                HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Stretch
-            };
-            button.Classes.Add("shell-action");
-            if (!step.IsSelected)
-                button.Classes.Add("quiet");
-            AutomationProperties.SetAutomationId(button, $"creation-wizard-step-{step.StepId}");
-            ToolTip.SetTip(button, BuildAuthorityStatus(step));
-            button.Click += StepButton_OnClick;
-            StepList.Children.Add(button);
-        }
+            GhostQuestionTextBox.BringIntoView();
+            GhostQuestionTextBox.Focus();
+        });
     }
 
-    private void RenderBudgets(IReadOnlyList<CharacterCreationWizardDesktopBudget> budgets)
+    internal static bool IsWizardPage(CharacterCreationWizardDesktopStep step)
+        => step.IsSelected || step.IsRequired || step.CanEnter
+            && step.StepId != CharacterCreationWizardStepIds.MagicResonance
+            && step.StepId != CharacterCreationWizardStepIds.IdentityStory;
+
+    private Button? _stepEditor;
+    public event EventHandler? ReloadChoicesRequested;
+
+    private void RefreshNavigation()
     {
-        BudgetList.Children.Clear();
-        if (budgets.Count == 0)
+        if (_state is not { } state)
+            return;
+
+        var active = state.Steps.Single(step => step.IsSelected);
+        bool method = state.ActiveStepId == CharacterCreationWizardStepIds.Method;
+        bool table = method && (_prerequisiteState?.BuildMethod ?? state.BuildGhostContext.BuildMethod) is
+            CharacterCreationBuildMethods.Priority or CharacterCreationBuildMethods.SumToTen;
+        bool metatype = active.StepId == CharacterCreationWizardStepIds.Foundation && !active.IsComplete;
+        bool nationality = active.StepId == CharacterCreationWizardStepIds.LifeModules && state.JourneyStep is null;
+        if (nationality)
+            ActiveStepTitle.Text = "Nationality";
+        bool pending = table && _prerequisiteState is { PendingDraft: null, Authority.IsAuthoritative: true };
+        bool reload = table && !pending && !IsPriorityConfirmed && !state.CanContinue;
+        PriorityConfirmButton.IsVisible = pending;
+        ContinueButton.IsVisible = !pending && (state.CanContinue || reload || _stepEditor is not null);
+        ContinueButton.IsEnabled = state.CanContinue || reload || _stepEditor?.IsEnabled == true;
+        ContinueButton.Content = state.CanContinue ? "Next" : reload ? "Reload choices"
+            : _stepEditor is null ? "Next" : state.ActiveStepId switch
+            {
+                CharacterCreationWizardStepIds.Attributes => "Allocate attributes…",
+                CharacterCreationWizardStepIds.Skills => "Allocate skills…",
+                CharacterCreationWizardStepIds.Qualities => "Review qualities…",
+                _ => "Edit magic…"
+            };
+        if (metatype || nationality)
         {
-            BudgetList.Children.Add(Caption("No authoritative budget is projected for this step."));
+            if (metatype)
+                ContinueButton.IsEnabled = state.CanContinue && _metatypeId is not null;
+            StepHint.Text = _foundationMutationBusy ? "Checking choices…"
+                : metatype ? _metatypeId is null ? "Choose a metatype to continue." : "Next, choose a nationality."
+                : _metatypeId is null ? "Go back and choose a metatype first."
+                : FoundationPreviewConfirmable ? "Review and confirm your choices above."
+                : _foundationPreparedNationality is not null ? "Complete the required choices and select your nationality again."
+                : "Choose a nationality.";
+            return;
+        }
+        if (pending)
+        {
+            RefreshPrioritySelectionVisuals();
             return;
         }
 
-        // Gen10 item 2: compact, honest budget summary. Group every
-        // not-yet-projected budget into ONE loading line instead of repeating
-        // the "being calculated" sentence per domain, and never show 0/0 for
-        // a budget the engine cannot currently project (blockers) - say it is
-        // temporarily unavailable and what to do instead.
-        List<string> pendingLabels = [];
-        foreach (CharacterCreationWizardDesktopBudget budget in budgets)
+        if (method && !table && !state.CanContinue)
         {
-            if (budget.Blockers.Count > 0)
+            StepHint.Text = "This draft can’t advance in this build. Start a new Priority character to continue.";
+            return;
+        }
+        string amounts = string.Join("  ·  ", state.Budgets
+            .Where(b => b.IsExact && active.BudgetIds.Contains(b.BudgetId))
+            .Select(b => $"{b.Label} {b.Remaining:0.##}").Take(3));
+        StepHint.Text = reload ? "Couldn’t load priorities. Reload the choices to continue."
+            : state.CanContinue && !state.Resume.Restored && state.Resume.InvalidationReason is { Length: > 0 } reason
+                ? DescribeResumeInvalidation(reason)
+            : state.CanContinue ? amounts
+            : state.ActiveStepId switch
             {
-                BudgetList.Children.Add(Caption(
-                    $"{budget.Label}: temporarily unavailable - keep going and it will refresh."));
-                continue;
-            }
-            if (!budget.IsExact)
-            {
-                pendingLabels.Add(budget.Label);
-                continue;
-            }
-            string amount = $"{budget.Remaining:N0} / {budget.Total:N0} {budget.Unit} remaining";
-            BudgetList.Children.Add(Caption(
-                $"{budget.Label}: {amount}"));
-        }
-
-        if (pendingLabels.Count == 1)
-        {
-            BudgetList.Children.Add(Caption(
-                $"{pendingLabels[0]}: still counting - the amount appears when it is ready."));
-        }
-        else if (pendingLabels.Count > 1)
-        {
-            BudgetList.Children.Add(Caption(
-                "Still counting: " + string.Join(", ", pendingLabels)
-                + " - the amounts appear when they are ready."));
-        }
+                CharacterCreationWizardStepIds.Attributes => "Confirm your attributes to continue.",
+                CharacterCreationWizardStepIds.Skills => "Choose a native language and confirm your skills.",
+                CharacterCreationWizardStepIds.Qualities => "Confirm your choices, even if you take none.",
+                CharacterCreationWizardStepIds.MagicResonance => "Confirm your magic or resonance choices.",
+                CharacterCreationWizardStepIds.Resources => "Choose and confirm your resources.",
+                CharacterCreationWizardStepIds.Foundation => "Choose your metatype and confirm it.",
+                CharacterCreationWizardStepIds.LifeModules => "Complete your life modules to continue.",
+                CharacterCreationWizardStepIds.Review => "",
+                _ => active.Blockers.Count > 0 ? DescribeBlockerCode(active.Blockers[0]) : amounts
+            };
     }
 
     private void RenderLegalOptions(IReadOnlyList<CharacterCreationWizardDesktopOption> options)
+    {
+        RenderPageChoices(options);
+        RefreshNavigation();
+    }
+
+    private void RenderPageChoices(IReadOnlyList<CharacterCreationWizardDesktopOption> options)
     {
         HarvestJourneyFollowUpDrafts();
         HarvestFoundationFollowUpDrafts();
@@ -1760,9 +1844,7 @@ public partial class CharacterCreationWizardControl : UserControl
         _journeyPreviewPanel = null;
         LegalOptionList.Children.Clear();
         LegalOptionList.IsVisible = _state?.ContactsStep is null;
-        StepContentHeading.Text = _state?.ContactsStep is null
-            ? "Legal choices and prerequisites"
-            : "Contacts and field authority";
+        _stepEditor = null;
         if (!LegalOptionList.IsVisible)
             return;
         bool qualities = _state?.ActiveStepId == CharacterCreationWizardStepIds.Qualities;
@@ -1794,6 +1876,7 @@ public partial class CharacterCreationWizardControl : UserControl
                         SourceId: null,
                         SourcePage: null)));
             };
+            _stepEditor = magicEdit;
             LegalOptionList.Children.Add(magicEdit);
             if (_magicResonanceMutationBusy)
                 LegalOptionList.Children.Add(new ProgressBar { IsIndeterminate = true });
@@ -1817,6 +1900,7 @@ public partial class CharacterCreationWizardControl : UserControl
             var edit = new Button { Content = "Edit selected qualities / confirm no qualities", IsEnabled = !_qualitiesMutationBusy };
             AutomationProperties.SetAutomationId(edit, "creation-wizard-edit-qualities");
             edit.Click += (_, _) => { if (!_qualitiesMutationBusy) QualitiesEditRequested?.Invoke(this, EventArgs.Empty); };
+            _stepEditor = edit;
             LegalOptionList.Children.Add(edit);
             if (_qualitiesMutationBusy)
                 LegalOptionList.Children.Add(new ProgressBar { IsIndeterminate = true });
@@ -1832,6 +1916,7 @@ public partial class CharacterCreationWizardControl : UserControl
             var edit = new Button { Content = "Allocate attributes\u2026", IsEnabled = attributesReady && !_attributesMutationBusy };
             AutomationProperties.SetAutomationId(edit, "creation-wizard-allocate-attributes");
             edit.Click += (_, _) => { if (attributesReady && !_attributesMutationBusy) AttributesEditRequested?.Invoke(this, EventArgs.Empty); };
+            _stepEditor = edit;
             LegalOptionList.Children.Add(edit);
             if (_attributesMutationBusy)
                 LegalOptionList.Children.Add(new ProgressBar { IsIndeterminate = true });
@@ -1858,6 +1943,7 @@ public partial class CharacterCreationWizardControl : UserControl
             var edit = new Button { Content = "Allocate skills\u2026", IsEnabled = skillsReady && !_skillsMutationBusy };
             AutomationProperties.SetAutomationId(edit, "creation-wizard-allocate-skills");
             edit.Click += (_, _) => { if (skillsReady && !_skillsMutationBusy) SkillsEditRequested?.Invoke(this, EventArgs.Empty); };
+            _stepEditor = edit;
             LegalOptionList.Children.Add(edit);
             if (_skillsMutationBusy)
                 LegalOptionList.Children.Add(new ProgressBar { IsIndeterminate = true });
@@ -1877,15 +1963,19 @@ public partial class CharacterCreationWizardControl : UserControl
         }
         if (options.Count == 0)
         {
-            bool dedicatedEditorShown = _state?.ActiveStepId
-                is CharacterCreationWizardStepIds.Attributes
-                or CharacterCreationWizardStepIds.Skills
-                or CharacterCreationWizardStepIds.Qualities;
-            if (!dedicatedEditorShown)
-            {
-                LegalOptionList.Children.Add(Caption(
-                    "No authoritative choices are available for this step. Check the blockers rather than guessing."));
-            }
+            if (_state?.ActiveStepId == CharacterCreationWizardStepIds.Basics)
+                LegalOptionList.Children.Add(Caption("Select Next to start building your character."));
+            else if (_state?.ActiveStepId == CharacterCreationWizardStepIds.Method && !PriorityPanel.IsVisible)
+                LegalOptionList.Children.Add(Caption(_state.BuildGhostContext.BuildMethod switch
+                {
+                    CharacterCreationBuildMethods.LifeModules => "Life Modules · Start with your metatype, then choose your background.",
+                    CharacterCreationBuildMethods.Karma => "Karma · Spend Karma to build your character.",
+                    _ => "Assign ranks to the five categories, then choose your metatype and talent."
+                }));
+            else if (_state?.ActiveStepId == CharacterCreationWizardStepIds.Review)
+                LegalOptionList.Children.Add(Caption("Review your character before finishing creation."));
+            else if (_stepEditor is null && !journey && _state is { CanContinue: false } blocked)
+                LegalOptionList.Children.Add(Caption(DescribeBlockerCodes(blocked.CompletionBlockers)));
             return;
         }
 
@@ -1920,6 +2010,8 @@ public partial class CharacterCreationWizardControl : UserControl
             }
         };
             optionButton.Classes.Add("quiet");
+            if (_state?.ActiveStepId == CharacterCreationWizardStepIds.Foundation && _metatypeId == option.OptionId)
+                optionButton.Classes.Add("selected");
             AutomationProperties.SetAutomationId(optionButton, $"creation-wizard-option-{option.OptionId}");
             if (journey)
             {
@@ -2054,8 +2146,10 @@ public partial class CharacterCreationWizardControl : UserControl
             LegalOptionList.Children.Add(card);
         }
 
-        RenderFoundationPreview(options);
-        RenderResourcesPreview();
+        if (_state?.ActiveStepId == CharacterCreationWizardStepIds.LifeModules && !journey)
+            RenderFoundationPreview(options);
+        if (_state?.ActiveStepId == CharacterCreationWizardStepIds.Resources)
+            RenderResourcesPreview();
         if (journey)
             RenderJourneyPreviewPanel();
     }
@@ -3748,56 +3842,6 @@ public partial class CharacterCreationWizardControl : UserControl
         return block;
     }
 
-    private static string BuildAuthorityStatus(CharacterCreationWizardDesktopStep step)
-    {
-        // Wave4 W2: readable prerequisite sentence; the raw status id stays in
-        // the AutomationId/name for diagnostics, not as user-visible text.
-        string readable = step.Status switch
-        {
-            "complete" or "completed" => "This step is complete.",
-            "current" or "active" => "This is the current step.",
-            CharacterCreationWizardStepStatuses.InProgress when step.StepId == CharacterCreationWizardStepIds.Foundation
-                => "Choose a metatype, then select Next to choose a nationality.",
-            CharacterCreationWizardStepStatuses.InProgress => "This step is in progress.",
-            "blocked" => "This step needs attention before you can continue.",
-            "locked" => "This step unlocks after the earlier steps are confirmed.",
-            "available" or "enterable" => "This step is ready for your input.",
-            _ => "This step is not ready yet - finish the earlier steps first.",
-        };
-        List<string> status = [readable];
-        if (step.Blockers.Count > 0)
-            status.Add($"Needs attention: {DescribeBlockerCodes(step.Blockers)}");
-        if (step.Warnings.Count > 0)
-            status.Add($"Notes: {string.Join("; ", step.Warnings)}");
-        return string.Join(" · ", status);
-    }
-
-    /// <summary>
-    /// Wave4 W2: readable completion-blocker projection. Known Core refusal
-    /// codes become prerequisite sentences; unknown codes keep the raw code
-    /// after a readable prefix so diagnostics are preserved but never lead.
-    /// </summary>
-    private static string DescribeCompletionBlockers(IReadOnlyList<string> blockers, bool isReviewStep)
-    {
-        // Gen9 finding 3: global missing requirements belong on the final
-        // Review surface, not on every intermediate step. On ordinary steps
-        // the completion-blocker line stays empty.
-        if (!isReviewStep)
-        {
-            return "";
-        }
-        if (blockers.Count == 0)
-        {
-            // Gen7 fix: an empty authoritative blocker list is NOT a loading
-            // state - "Checking..." was shown unconditionally and read as a
-            // false pending promise. State the truth: nothing known is missing;
-            // finalization availability is governed separately.
-            return "No known prerequisites are missing for this step.";
-        }
-        return "Before finalizing, finish these steps: "
-            + DescribeBlockerCodes(blockers) + ".";
-    }
-
     /// <summary>Gen10 item 2: plain-language outcome naming for failure copy.</summary>
     private static string DescribeOutcome(string outcome)
     {
@@ -3823,14 +3867,14 @@ public partial class CharacterCreationWizardControl : UserControl
         return reason switch
         {
             "creation-wizard-checkpoint-step-unavailable"
-                => "This step is not available in the current run - you were moved to the first open step.",
+                => "This step is not available in the current run. Showing the first open step.",
             "creation-wizard-checkpoint-revision-mismatch"
-                => "The saved run changed elsewhere - you were moved to the first open step.",
+                => "The saved run changed elsewhere. Showing the first open step.",
             "creation-wizard-checkpoint-digest-mismatch"
-                => "The saved run no longer matches the character - you were moved to the first open step.",
+                => "The saved run no longer matches the character. Showing the first open step.",
             "creation-wizard-checkpoint-expired"
-                => "The saved run expired - you were moved to the first open step.",
-            _ => "The saved navigation no longer matches this character - you were moved to the first open step.",
+                => "The saved run expired. Showing the first open step.",
+            _ => "The saved navigation no longer matches this character. Showing the first open step.",
         };
     }
 
@@ -3930,14 +3974,17 @@ public partial class CharacterCreationWizardControl : UserControl
         _ => "an unmet requirement for this build - reopen the review step for details",
     };
 
-    private void StepButton_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string stepId })
-            StepRequested?.Invoke(this, new CharacterCreationWizardStepRequest(stepId));
-    }
-
     private void ContinueButton_OnClick(object? sender, RoutedEventArgs e)
-        => ContinueRequested?.Invoke(this, EventArgs.Empty);
+    {
+        if (!ContinueButton.IsVisible || !ContinueButton.IsEnabled)
+            return;
+        if (_state?.CanContinue == true)
+            ContinueRequested?.Invoke(this, EventArgs.Empty);
+        else if (_stepEditor is { IsEnabled: true } editor)
+            editor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        else if (_state?.ActiveStepId == CharacterCreationWizardStepIds.Method)
+            ReloadChoicesRequested?.Invoke(this, EventArgs.Empty);
+    }
 
     private void CancelButton_OnClick(object? sender, RoutedEventArgs e)
         => CancelRequested?.Invoke(this, EventArgs.Empty);
@@ -3993,7 +4040,7 @@ public partial class CharacterCreationWizardControl : UserControl
         int selected = state.Steps.ToList().FindIndex(static step => step.IsSelected);
         for (int candidate = selected - 1; candidate >= 0; candidate--)
         {
-            if (state.Steps[candidate].CanEnter)
+            if (state.Steps[candidate].CanEnter && IsWizardPage(state.Steps[candidate]))
             {
                 return state.Steps[candidate];
             }
@@ -4032,23 +4079,12 @@ public partial class CharacterCreationWizardControl : UserControl
         if (!e.KeyModifiers.HasFlag(KeyModifiers.Alt) || _state is null)
             return;
 
-        int selected = _state.Steps.ToList().FindIndex(static step => step.IsSelected);
-        int delta = e.Key == Key.Left ? -1 : e.Key == Key.Right ? 1 : 0;
-        if (delta == 0)
+        if (e.Key == Key.Left)
+            BackButton_OnClick(sender, e);
+        else if (e.Key == Key.Right)
+            ContinueButton_OnClick(sender, e);
+        else
             return;
-
-        int candidate = selected + delta;
-        while (candidate >= 0 && candidate < _state.Steps.Count)
-        {
-            CharacterCreationWizardDesktopStep target = _state.Steps[candidate];
-            if (target.CanEnter)
-            {
-                StepRequested?.Invoke(this, new CharacterCreationWizardStepRequest(target.StepId));
-                e.Handled = true;
-                return;
-            }
-
-            candidate += delta;
-        }
+        e.Handled = true;
     }
 }

@@ -5,87 +5,44 @@
              Focusable="True"
              KeyDown="WizardRoot_OnKeyDown"
              AutomationProperties.AutomationId="character-creation-wizard">
-  <!-- Classic Windows-desktop wizard chrome (Chummer5a feel):
-       header strip, left step pane, center content, right assistant,
-       and a footer with < Back / Next > / Finish. -->
-  <Grid ColumnDefinitions="230,*,280" ColumnSpacing="10" RowDefinitions="Auto,*,Auto,Auto">
-    <Border Grid.Row="0" Grid.ColumnSpan="3"
-            Classes="shell-card subtle" Padding="14,10" Margin="0,0,0,2">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock Classes="shell-section-title" Text="Character Creation Wizard" />
-          <TextBlock x:Name="WizardStepCounter"
-                     Classes="shell-caption"
-                     VerticalAlignment="Center"
-                     AutomationProperties.AutomationId="creation-wizard-step-counter" />
-        </StackPanel>
-        <TextBlock x:Name="ResumeStatusText"
-                   Grid.Column="1"
-                   Classes="shell-caption"
-                   VerticalAlignment="Center"
-                   TextWrapping="Wrap"
-                   MaxWidth="520"
-                   TextAlignment="Right" />
-      </Grid>
-    </Border>
-
-    <Border Grid.Row="1" Grid.Column="0" Classes="shell-card subtle" Padding="12">
-      <Grid RowDefinitions="Auto,*" RowSpacing="10">
-        <StackPanel Spacing="4">
-          <TextBlock Classes="shell-section-title" Text="Steps" />
-        </StackPanel>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-          <StackPanel x:Name="StepList" Spacing="6" />
-        </ScrollViewer>
-      </Grid>
-    </Border>
-
-    <Border Grid.Row="1" Grid.Column="1" Classes="shell-card" Padding="14">
-      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
-        <StackPanel Spacing="4">
-          <TextBlock x:Name="ActiveStepTitle" Classes="shell-section-title" />
-          <TextBlock x:Name="AuthorityStatusText" Classes="shell-caption" TextWrapping="Wrap" />
-        </StackPanel>
-        <TextBlock x:Name="StepContentHeading"
-                   Grid.Row="1"
-                   Classes="shell-section-title"
-                   TextWrapping="Wrap" />
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MinHeight="140">
-          <StackPanel Spacing="8">
-            <StackPanel x:Name="PriorityPanel" Spacing="8" IsVisible="False">
-              <TextBlock Classes="shell-section-title" Text="Creation method - Priority table" />
-              <TextBlock x:Name="PriorityStatusText"
-                         Classes="shell-caption"
-                         TextWrapping="Wrap"
-                         AutomationProperties.AutomationId="creation-wizard-priority-status" />
-              <StackPanel x:Name="PriorityGridHost" Spacing="6" />
-              <StackPanel x:Name="PriorityHeritageChoicesSection" Spacing="6" IsVisible="False">
-                <TextBlock x:Name="PriorityHeritageChoicesStatus"
-                           Classes="shell-caption"
-                           TextWrapping="Wrap"
-                           AutomationProperties.AutomationId="creation-wizard-priority-heritage-choice-status" />
-                <StackPanel x:Name="PriorityHeritageChoicesHost" Spacing="6" />
-              </StackPanel>
-              <StackPanel x:Name="PriorityTalentChoicesSection" Spacing="6" IsVisible="False">
-                <TextBlock x:Name="PriorityTalentChoicesStatus"
-                           Classes="shell-caption"
-                           TextWrapping="Wrap"
-                           AutomationProperties.AutomationId="creation-wizard-priority-talent-choice-status" />
-                <StackPanel x:Name="PriorityTalentChoicesHost" Spacing="6" />
-              </StackPanel>
-              <Button x:Name="PriorityConfirmButton"
-                      Classes="shell-action"
-                      Content="Confirm priority assignment"
-                      Click="PriorityConfirmButton_OnClick"
-                      IsEnabled="False"
-                      AutomationProperties.AutomationId="creation-wizard-priority-confirm" />
-            </StackPanel>
-            <StackPanel x:Name="LegalOptionList" Spacing="8" />
-            <StackPanel x:Name="ContactsList" Spacing="8" IsVisible="False" />
-            <StackPanel x:Name="LifestylesList" Spacing="8" IsVisible="False" />
+  <UserControl.Styles>
+    <Style Selector="Button.selected">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Background" Value="{DynamicResource ChummerShellAccentButtonBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ChummerShellAccentButtonForegroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ChummerShellChromeAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+    <Grid ColumnDefinitions="*,Auto" Margin="4,0">
+      <TextBlock x:Name="ActiveStepTitle" Classes="shell-section-title" TextWrapping="Wrap" />
+      <TextBlock x:Name="WizardStepCounter" Grid.Column="1" Classes="shell-caption"
+                 VerticalAlignment="Center" AutomationProperties.AutomationId="creation-wizard-step-counter" />
+    </Grid>
+    <ScrollViewer Grid.Row="1" x:Name="PageScroll" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="12" Margin="4,0,12,8">
+        <StackPanel x:Name="PriorityPanel" Spacing="8" IsVisible="False">
+          <StackPanel x:Name="PriorityGridHost" Spacing="6" />
+          <StackPanel x:Name="PriorityHeritageChoicesSection" Spacing="6" IsVisible="False">
+            <TextBlock x:Name="PriorityHeritageChoicesStatus"
+                       Classes="shell-caption"
+                       TextWrapping="Wrap"
+                       AutomationProperties.AutomationId="creation-wizard-priority-heritage-choice-status" />
+            <StackPanel x:Name="PriorityHeritageChoicesHost" Spacing="6" />
           </StackPanel>
-        </ScrollViewer>
-        <StackPanel x:Name="StartingCashPanel" Grid.Row="3" Spacing="4" IsVisible="False">
+          <StackPanel x:Name="PriorityTalentChoicesSection" Spacing="6" IsVisible="False">
+            <TextBlock x:Name="PriorityTalentChoicesStatus"
+                       Classes="shell-caption"
+                       TextWrapping="Wrap"
+                       AutomationProperties.AutomationId="creation-wizard-priority-talent-choice-status" />
+            <StackPanel x:Name="PriorityTalentChoicesHost" Spacing="6" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="LegalOptionList" Spacing="8" />
+        <StackPanel x:Name="ContactsList" Spacing="8" IsVisible="False" />
+        <StackPanel x:Name="LifestylesList" Spacing="8" IsVisible="False" />
+        <StackPanel x:Name="StartingCashPanel" Spacing="4" IsVisible="False">
           <TextBlock x:Name="StartingCashHeading"
                      Classes="shell-section-title"
                      Text="Starting cash"
@@ -101,108 +58,76 @@
                   Click="StartingCashRerollButton_OnClick"
                   AutomationProperties.AutomationId="creation-wizard-starting-cash-reroll" />
         </StackPanel>
-        <TextBlock x:Name="FinalizeStatusText"
-                   Grid.Row="4"
-                   Classes="shell-caption"
-                   TextWrapping="Wrap"
-                   VerticalAlignment="Top"
-                   AutomationProperties.AutomationId="creation-wizard-finalize-status" />
-      </Grid>
-    </Border>
-
-    <Grid Grid.Row="1" Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="10">
-      <Border Classes="shell-card subtle" Padding="12">
-        <StackPanel Spacing="6">
-          <TextBlock Classes="shell-section-title" Text="Budget &amp; status" />
-          <StackPanel x:Name="BudgetList" Spacing="5" />
-          <TextBlock x:Name="CompletionBlockerText"
-                     Classes="shell-caption"
-                     TextWrapping="Wrap" />
-        </StackPanel>
-      </Border>
-
-      <Border Grid.Row="1" Classes="shell-card subtle" Padding="12">
-        <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
-          <StackPanel Spacing="3">
-            <TextBlock Classes="shell-section-title" Text="Rook · Build Ghost" />
-            <TextBlock Classes="shell-caption"
-                       Text="When authoritative runtime context is available, ask at any step. Rook can advise but cannot apply or confirm changes."
-                       TextWrapping="Wrap" />
+        <Expander x:Name="GhostHelp" Header="Ask Rook" HorizontalAlignment="Stretch">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
             <TextBlock x:Name="BuildGhostAuthorityText"
                        Classes="shell-caption"
                        TextWrapping="Wrap" />
-          </StackPanel>
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="GhostConversation" Spacing="7" />
-          </ScrollViewer>
-          <TextBox x:Name="GhostQuestionTextBox"
-                   Grid.Row="2"
-                   Watermark="Ask about this step."
-                   AcceptsReturn="True"
-                   MinHeight="60"
-                   AutomationProperties.AutomationId="creation-wizard-build-ghost-question" />
-          <Button x:Name="AskGhostButton"
-                  Grid.Row="3"
-                  Content="Ask Rook"
+            <ScrollViewer MaxHeight="180" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="GhostConversation" Spacing="7" />
+            </ScrollViewer>
+            <TextBox x:Name="GhostQuestionTextBox"
+                     Grid.Row="2"
+                     Watermark="Ask about this step."
+                     AcceptsReturn="True"
+                     MinHeight="60"
+                     AutomationProperties.AutomationId="creation-wizard-build-ghost-question" />
+            <Button x:Name="AskGhostButton"
+                    Grid.Row="3"
+                    Content="Ask Rook"
+                    Classes="shell-action"
+                    Click="AskGhostButton_OnClick"
+                    AutomationProperties.AutomationId="creation-wizard-build-ghost-send" />
+          </Grid>
+        </Expander>
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ChummerShellBorderBrush}" Padding="4,8,4,0">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="StepHint" Classes="shell-caption" TextWrapping="Wrap"
+                     AutomationProperties.AutomationId="creation-wizard-status" />
+          <TextBlock x:Name="FinalizeStatusText" Classes="shell-caption" TextWrapping="Wrap"
+                     AutomationProperties.AutomationId="creation-wizard-finalize-status" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="CancelButton"
+                  Classes="shell-action quiet"
+                  Content="Cancel"
+                  Click="CancelButton_OnClick"
+                  IsVisible="False"
+                  AutomationProperties.AutomationId="creation-wizard-cancel" />
+          <Button x:Name="BackButton"
                   Classes="shell-action"
-                  Click="AskGhostButton_OnClick"
-                  AutomationProperties.AutomationId="creation-wizard-build-ghost-send" />
-        </Grid>
-      </Border>
-    </Grid>
-
-    <Border Grid.Row="2" Grid.ColumnSpan="3"
-            Classes="shell-card subtle" Padding="10,6" Margin="0,4,0,2">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-        <!-- Gen10 item 2: developer recovery/export buttons removed from the
-             ordinary footer; the events stay wired for secondary surfaces. -->
-        <TextBlock x:Name="EditorLockText"
-                   Grid.Column="1"
-                   Classes="shell-caption"
-                   VerticalAlignment="Center"
-                   Text="The full sheet editor unlocks after you finish."
-                   TextWrapping="Wrap" />
-        <Button x:Name="CancelButton"
-                Grid.Column="2"
-                Classes="shell-action quiet"
-                Content="Cancel"
-                Click="CancelButton_OnClick"
-                IsVisible="False"
-                AutomationProperties.AutomationId="creation-wizard-cancel" />
-        <Button x:Name="BackButton"
-                Grid.Column="3"
-                Classes="shell-action"
-                Content="&lt; Back"
-                Click="BackButton_OnClick"
-                IsEnabled="False"
-                AutomationProperties.AutomationId="creation-wizard-back" />
-        <Button x:Name="ContinueButton"
-                Grid.Column="4"
-                Classes="shell-action"
-                Content="Next &gt;"
-                Click="ContinueButton_OnClick"
-                AutomationProperties.AutomationId="creation-wizard-continue" />
-        <Button x:Name="FinishWithAiButton"
-                Grid.Column="5"
-                Classes="shell-action quiet"
-                Content="Finish with AI"
-                Click="FinishWithAiButton_OnClick"
-                IsVisible="False"
-                AutomationProperties.AutomationId="creation-wizard-finish-with-ai" />
-        <Button x:Name="FinalizeButton"
-                Grid.Column="5"
-                Classes="shell-action"
-                Content="Review &amp; finish"
-                Click="FinalizeButton_OnClick"
-                IsVisible="False"
-                AutomationProperties.AutomationId="creation-wizard-finalize" />
+                  Content="Back"
+                  Click="BackButton_OnClick"
+                  IsEnabled="False"
+                  AutomationProperties.AutomationId="creation-wizard-back" />
+          <Button x:Name="PriorityConfirmButton"
+                  Classes="shell-action"
+                  Content="Confirm priorities"
+                  Click="PriorityConfirmButton_OnClick"
+                  IsVisible="False"
+                  AutomationProperties.AutomationId="creation-wizard-priority-confirm" />
+          <Button x:Name="ContinueButton"
+                  Classes="shell-action"
+                  Content="Next"
+                  Click="ContinueButton_OnClick"
+                  AutomationProperties.AutomationId="creation-wizard-continue" />
+          <Button x:Name="FinishWithAiButton"
+                  Classes="shell-action quiet"
+                  Content="Finish with AI"
+                  Click="FinishWithAiButton_OnClick"
+                  IsVisible="False"
+                  AutomationProperties.AutomationId="creation-wizard-finish-with-ai" />
+          <Button x:Name="FinalizeButton"
+                  Classes="shell-action"
+                  Content="Review &amp; finish"
+                  Click="FinalizeButton_OnClick"
+                  IsVisible="False"
+                  AutomationProperties.AutomationId="creation-wizard-finalize" />
+        </StackPanel>
       </Grid>
     </Border>
-
-    <TextBlock Grid.Row="3"
-               Grid.ColumnSpan="3"
-               Classes="shell-caption"
-               Text="Keyboard: Alt+Left/Right moves through authoritative steps. Ctrl+Shift+G focuses Build Ghost."
-               Margin="4,2" />
   </Grid>
 </UserControl>
