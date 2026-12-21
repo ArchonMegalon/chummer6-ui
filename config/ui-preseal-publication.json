@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "e1755ca17d7c67724e9899607584dccf38747099",
-  "baseTree": "8978e0b07e27cb88f06a7fbcaf092b39a6b0ee5f",
+  "baseCommit": "9d6b939e9162f1acbf06926713ad6a572b71537d",
+  "baseTree": "d5208af631f8dfd562259cce0f9620b7d9df7c26",
   "canonicalSealedLocks": [
     {
       "blob": "ded7cd88a80fac7e1f0a8802c879003864ba528b",
@@ -44,27 +44,69 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "da105edd40c0501709df68de8b704a177ea7a4c2",
-      "path": "Chummer.Avalonia/App.axaml.cs",
-      "sha256": "ed9d8c9f10c5cfca77b986ff0a9b2d7adcc09b762d49c6057cbdfdf7020bc436",
-      "sizeBytes": 29178,
+      "blob": "9f618d0f52312bded2cb994f42b456db22a22a51",
+      "path": "Chummer.Avalonia/Controls/CharacterCreationWizardControl.axaml",
+      "sha256": "72aa055d36700c95d936e61ff27fac19ad0791bfb30a798c66e71b65443dab99",
+      "sizeBytes": 7280,
       "status": "M"
     },
     {
-      "blob": "23fc5ae9b56ffa267e6738098ba6380ef81d05de",
-      "path": "Chummer.Tests/Presentation/DesktopSr5LocalPlayTests.cs",
-      "sha256": "14871394f07254012e316981c3cadd23a22319e16020bb8e594dbec7a569e0db",
-      "sizeBytes": 4908,
+      "blob": "903c6fc368b175803486ae27f336908d6a320863",
+      "path": "Chummer.Avalonia/Controls/CharacterCreationWizardControl.axaml.cs",
+      "sha256": "47caf64e0a59a094be5350a5949fe62fa8d4a56ea0fc8b68f269d6ce4d3e8ee6",
+      "sizeBytes": 198296,
       "status": "M"
     },
     {
-      "blob": "ed0266ee914d14bf961c9628f07c8c52d5454afc",
+      "blob": "c15f6f06fc41a2474b37650164f455b29ef48b47",
+      "path": "Chummer.Avalonia/Controls/OwnedWizardWindow.axaml",
+      "sha256": "10783f0bf9141a1f7be1e5b352b4dc42862ac5aab78324af487a3baa5995640b",
+      "sizeBytes": 678,
+      "status": "M"
+    },
+    {
+      "blob": "53f2ff486d5014f42b93271084e9521108e735f9",
+      "path": "Chummer.Avalonia/Controls/OwnedWizardWindow.axaml.cs",
+      "sha256": "9992579c7b5b62197776a2cbf6a058c24f1b1c8321f78802567396f5aad7d1aa",
+      "sizeBytes": 3725,
+      "status": "M"
+    },
+    {
+      "blob": "6e612c75ff3fe6f18a81fb96a5c94445400bab13",
+      "path": "Chummer.Avalonia/DesktopMouseFirstJourneyRunner.cs",
+      "sha256": "066de29850c35a8eb38ee0b000348d7cf3f86d833d4548bb2803b79fda03fefd",
+      "sizeBytes": 1136986,
+      "status": "M"
+    },
+    {
+      "blob": "4f0c5f2b31a84239665cd8d98a254a36b1a9ddd7",
+      "path": "Chummer.Avalonia/MainWindow.CreationWizard.cs",
+      "sha256": "dcc75efc622c9fbc3b24fc7bc7e741eee52228f8dac7b4baad69653e1110cad6",
+      "sizeBytes": 115845,
+      "status": "M"
+    },
+    {
+      "blob": "6f401f1cc6cff0fdf8e1852cc1e063f8ab6616cc",
+      "path": "Chummer.Presentation/Overview/CharacterCreationWizardProjector.cs",
+      "sha256": "7f51cdf4a6cf54f045b7475a9844701266b1d8177734a437ae365c0da73ee0b9",
+      "sizeBytes": 132531,
+      "status": "M"
+    },
+    {
+      "blob": "8844b6d1f765b79fe0e49e098b10424d8f64db16",
+      "path": "Chummer.Tests/Presentation/CharacterCreationWizardPriorityReflowTests.cs",
+      "sha256": "31d25930c081e072828a913c5ec0092180391180e1ecefe4fce232b5182c17ff",
+      "sizeBytes": 17837,
+      "status": "M"
+    },
+    {
+      "blob": "14b296734626ea4758e13e9fdbf71d91468609ef",
       "path": "scripts/ai/verify_split_preseal_publication.py",
-      "sha256": "818ae091947b9e68149900ee7d204531b03d2e1dd1776cd5f4f9297f4a5bad51",
-      "sizeBytes": 99001,
+      "sha256": "e6a371ae52680e1a53cebb082291c0ef9b3dd86fc543c9fe7ae591177f2c0651",
+      "sizeBytes": 99361,
       "status": "M"
     }
   ],
-  "recipeTree": "105085a77cbdd301ca6df986b6454fa20b758b71",
+  "recipeTree": "d01804c8c76f276ec2dfa9ff7ba4de08c5b3015d",
   "releaseClaim": false
 }
