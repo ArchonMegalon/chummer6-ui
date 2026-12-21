@@ -2006,12 +2006,6 @@ internal static class DesktopMouseFirstJourneyRunner
                     recordPointerAction);
             }
 
-            await WaitForAsync(
-                steps,
-                "priority confirm affordance enabled with a complete assignment",
-                () => wizard.PriorityConfirmButton.IsEnabled,
-                journeyTimeout.Token);
-
             // A Priority draft additionally requires a heritage (metatype) choice
             // and a talent choice from the assigned ranks' option sets.
             await WaitForAsync(
@@ -2077,6 +2071,12 @@ internal static class DesktopMouseFirstJourneyRunner
                 journeyTimeout.Token,
                 recordPointerAction);
 
+            await WaitForAsync(
+                steps,
+                "priority confirm affordance enabled with a complete assignment",
+                () => wizard.PriorityConfirmButton.IsEnabled,
+                journeyTimeout.Token);
+
             await ClickWizardButtonUntilEffectAsync(
                 wizard,
                 "creation-wizard-priority-confirm",
@@ -2093,14 +2093,8 @@ internal static class DesktopMouseFirstJourneyRunner
             // (qualities) authority. Pre-check enablement so a legitimately
             // disabled step does not burn the journey budget on click retries.
             bool attributesEntered = false;
-            // After the authoritative priority draft the wizard auto-advances to
-            // the attributes step, which DISABLES its own nav button (a selected
-            // step cannot be re-entered). Entry therefore means "button enabled"
-            // OR "attributes already the selected step" - requiring a clickable
-            // button deadlocked every Priority journey at this gate (R94/w103).
             bool attributesEnabled = await WaitForConditionWithinAsync(
-                () => FindWizardAutomationButton(wizard, "creation-wizard-step-attributes")
-                        is { IsVisible: true, IsEffectivelyEnabled: true }
+                () => wizard.StateForAutomation() is { CanContinue: true, ActiveStepId: "method" }
                     || string.Equals(
                         wizard.StateForAutomation()?.Steps.FirstOrDefault(step => step.IsSelected)?.StepId,
                         "attributes",
@@ -2136,7 +2130,7 @@ internal static class DesktopMouseFirstJourneyRunner
                     {
                         await ClickWizardButtonUntilEffectAsync(
                             wizard,
-                            "creation-wizard-step-attributes",
+                            "creation-wizard-continue",
                             "wizard entered the attributes step",
                             () => string.Equals(
                                 wizard.StateForAutomation()?.Steps.FirstOrDefault(step => step.IsSelected)?.StepId,
@@ -2329,8 +2323,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // is authoritatively gated the leg records the state as evidence and
             // continues, mirroring the attributes gate above.
             bool resourcesEntered = await WaitForConditionWithinAsync(
-                () => FindWizardAutomationButton(wizard, "creation-wizard-step-resources")
-                    is { IsVisible: true, IsEffectivelyEnabled: true},
+                () => wizard.StateForAutomation()?.ActiveStepId == CharacterCreationWizardStepIds.Resources,
                 journeyTimeout.Token,
                 TimeSpan.FromSeconds(6));
             if (finalizationApplied)
@@ -2339,17 +2332,6 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             }
             else if (resourcesEntered)
             {
-                await ClickWizardButtonUntilEffectAsync(
-                    wizard,
-                    "creation-wizard-step-resources",
-                    "wizard entered the resources step",
-                    () => string.Equals(
-                        wizard.StateForAutomation()?.ActiveStepId,
-                        "resources",
-                        StringComparison.Ordinal),
-                    steps,
-                    journeyTimeout.Token,
-                    recordPointerAction);
                 await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03c-resources-entered");
 
                 string? resourcesOptionId = wizard.StateForAutomation()
@@ -8766,19 +8748,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 Button? continueButton = FindWizardAutomationButton(current, "creation-wizard-continue");
                 if (continueButton is not { IsEffectivelyEnabled: true })
                 {
-                    RecordStep(steps, "sr5 magic leg: continue disabled at step '" + (activeStep ?? "null") + "' (attempt " + attempt + "); trying step-nav jump to magic-resonance");
-                    Button? magicNav = FindWizardAutomationButton(current, "creation-wizard-step-" + magicStepId);
-                    if (magicNav is not null && magicNav.IsEffectivelyEnabled)
-                    {
-                        await ClickWizardButtonAsync(current, "creation-wizard-step-" + magicStepId, steps, ct, recordPointerAction);
-                        RecordStep(steps, "sr5 magic leg: step-nav jump to magic-resonance pressed (attempt " + attempt + ")");
-                    }
-                    else
-                    {
-                        RecordStep(steps, "sr5 magic leg: magic-resonance nav not enabled at step '" + (activeStep ?? "null") + "' (attempt " + attempt + ")");
-                    }
+                    RecordStep(steps, "sr5 magic leg: awaiting completion of " + activeStep);
                 }
-                if (continueButton is { IsEffectivelyEnabled: true })
+                else if (current.StateForAutomation()?.CanContinue == true)
                     await ClickWizardButtonAsync(current, "creation-wizard-continue", steps, ct, recordPointerAction);
                 await Task.Delay(PollInterval, ct);
             }
@@ -18992,7 +18964,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             }
 
             Button? continueButton = FindWizardAutomationButton(current, "creation-wizard-continue");
-            if (continueButton is { IsEffectivelyEnabled: true })
+            if (current.StateForAutomation()?.CanContinue == true && continueButton is { IsVisible: true, IsEffectivelyEnabled: true })
                 await ClickWizardButtonAsync(current, "creation-wizard-continue", steps, ct, () => { });
 
             await Task.Delay(PollInterval, ct);
@@ -19067,7 +19039,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         }
 
         if (initial.ActiveStepId != foundation)
-            await ClickOnceAsync("creation-wizard-step-" + foundation);
+            await ClickOnceAsync(next);
         await ChooseAsync(foundation, metatype);
         await ClickOnceAsync(next);
         // T1146 gen19 item 2 effect gate (leg A16 evidence): the metatype-side
@@ -19138,7 +19110,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         await WaitForAsync(steps, "Core advanced the saved foundation revision",
             () => Current() is { } state && state.WorkspaceRevision > revision, ct);
         if (Current()?.ActiveStepId != moduleStep)
-            await ClickOnceAsync("creation-wizard-step-" + moduleStep);
+            await ClickOnceAsync(next);
         await WaitForAsync(steps, "Formative Years visible after the nationality confirmation", () =>
             Current() is { JourneyStep.CurrentStageOrder: 2 } state && state.ActiveStepId == moduleStep
                 && state.WorkspaceRevision > revision, ct);
@@ -19322,11 +19294,9 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         // --- Attributes: extracted allocation drive (helper below). ---
         await RunDeepStageAttributesAsync(window, wizard, context, screenshotPaths, steps, ct, recordPointerAction);
 
-        // --- Qualities: extracted review drive. ---
-        await RunDeepStageQualitiesAsync(window, wizard, context, screenshotPaths, steps, ct, recordPointerAction);
-
-        // --- Skills: extracted allocation drive. ---
+        // Follow Core's required order through the same footer as a player.
         await RunDeepStageSkillsAsync(window, wizard, context, screenshotPaths, steps, ct, recordPointerAction);
+        await RunDeepStageQualitiesAsync(window, wizard, context, screenshotPaths, steps, ct, recordPointerAction);
 
         // --- Resources: extracted option/confirm drive. ---
         await RunDeepStageResourcesAsync(window, wizard, context, screenshotPaths, steps, ct, recordPointerAction);
@@ -19350,17 +19320,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         // Extracted verbatim from RunManualDeepStageLegAsync (WIN-009 gen18): attributes allocation drive.
         // --- Attributes step: open the Core-bound allocation modal and type a
         // real Priority distribution via the per-attribute up/down controls. ---
-        await ClickWizardButtonUntilEffectAsync(
-            wizard,
-            "creation-wizard-step-attributes",
-            "manual leg: wizard entered the attributes step",
-            () => string.Equals(
-                wizard.StateForAutomation()?.ActiveStepId,
-                "attributes",
-                StringComparison.Ordinal),
-            steps,
-            ct,
-            recordPointerAction);
+        await ContinueWizardUntilStepAsync(window, wizard, CharacterCreationWizardStepIds.Attributes, steps, ct);
         await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-manual-attributes-step");
 
         {
@@ -19607,101 +19567,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         CancellationToken ct,
         Action recordPointerAction)
     {
-        // Extracted verbatim from RunManualDeepStageLegAsync (WIN-009 gen18): qualities review drive.
-        // --- Qualities step: attributes' legal-next is qualities; confirm the
-        // default (no qualities) draft through the Core-bound editor. ---
-        // The post-confirm adapter reload runs asynchronously after the modal
-        // closes; wait for Core to reproject qualities as enterable (unblocked)
-        // before navigating, with the graph evidence above as the receipt.
-        await WaitForConditionWithinAsync(
-            () =>
-            {
-                var snap = wizard.StateForAutomation();
-                var q = snap?.Steps.FirstOrDefault(st =>
-                    string.Equals(st.StepId, "qualities", StringComparison.Ordinal));
-                // The qualities stage projects only complete/in-progress/blocked:
-                // in-progress means qualitiesAuthority.IsReady, which is exactly
-                // CanEnter, which is what canContinue requires.
-                return string.Equals(snap?.ActiveStepId, "qualities", StringComparison.Ordinal)
-                    || q is not null
-                       && (string.Equals(q.Status, "in-progress", StringComparison.Ordinal)
-                           || string.Equals(q.Status, "available", StringComparison.Ordinal)
-                           || string.Equals(q.Status, "complete", StringComparison.Ordinal));
-            },
-            ct,
-            TimeSpan.FromSeconds(30));
-        // After the attributes confirm the wizard re-binds to qualities (its
-        // legal next), so the nav button is disabled-by-selection; entry means
-        // "already the active step" OR one ordinary continue press (the same
-        // route a human uses; step-nav jumps from an in-progress step are
-        // refused by the wizard).
-        {
-            var postConfirmStep = wizard.StateForAutomation()?.ActiveStepId ?? "<none>";
-            RecordStep(steps, "manual leg post-confirm active step: " + postConfirmStep);
-            if (string.Equals(postConfirmStep, "qualities", StringComparison.Ordinal))
-            {
-                RecordStep(steps, "manual leg: qualities step already active after attributes confirm (no nav click needed)");
-            }
-            else if (string.Equals(postConfirmStep, "skills", StringComparison.Ordinal))
-            {
-                // The attributes confirm unblocked qualities AND skills and the
-                // adapter reload already auto-advanced past qualities; a human
-                // clicks the qualities step's nav button to go back.
-                await ClickWizardButtonUntilEffectAsync(
-                    wizard,
-                    "creation-wizard-step-qualities",
-                    "manual leg: wizard routed back to the qualities step",
-                    () => string.Equals(
-                        wizard.StateForAutomation()?.ActiveStepId,
-                        "qualities",
-                        StringComparison.Ordinal),
-                    steps,
-                    ct,
-                    recordPointerAction);
-            }
-            else
-            {
-                await ClickWizardButtonUntilEffectAsync(
-                    wizard,
-                    "creation-wizard-continue",
-                    "manual leg: wizard entered the qualities or skills step",
-                    () =>
-                    {
-                        var afterSnap = wizard.StateForAutomation()?.ActiveStepId;
-                        // The attributes confirm unblocks both qualities and skills;
-                        // a single continue can advance two steps when the intermediate
-                        // step is already satisfied. Accept either destination.
-                        return string.Equals(afterSnap, "qualities", StringComparison.Ordinal)
-                            || string.Equals(afterSnap, "skills", StringComparison.Ordinal);
-                    },
-                    steps,
-                    ct,
-                    recordPointerAction);
-            }
-        }
-        // The attributes confirm unblocks qualities AND skills; a continue press
-        // can skip straight past qualities to skills when the intermediate step
-        // is already satisfied. A human clicks the qualities step's nav button
-        // in that case - do the same (route back to qualities if needed).
-        {
-            var postNavSnap = wizard.StateForAutomation();
-            string postNavStep = postNavSnap?.ActiveStepId ?? "<none>";
-            RecordStep(steps, "manual leg post-nav active step: " + postNavStep);
-            if (!string.Equals(postNavStep, "qualities", StringComparison.Ordinal))
-            {
-                await ClickWizardButtonUntilEffectAsync(
-                    wizard,
-                    "creation-wizard-step-qualities",
-                    "manual leg: wizard routed back to the qualities step",
-                    () => string.Equals(
-                        wizard.StateForAutomation()?.ActiveStepId,
-                        "qualities",
-                        StringComparison.Ordinal),
-                    steps,
-                    ct,
-                    recordPointerAction);
-            }
-        }
+        await ContinueWizardUntilStepAsync(window, wizard, CharacterCreationWizardStepIds.Qualities, steps, ct);
         await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-manual-qualities-step");
         {
             var qSnap = wizard.StateForAutomation();

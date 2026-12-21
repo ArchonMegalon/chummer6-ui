@@ -55,6 +55,7 @@ public partial class MainWindow
     // CharacterCreationWizardControl instance is reparented between the inline
     // center-surface host and the owned window; journeys and UI automation keep
     // working because FindWizardControl scans desktop windows too.
+    private Window CreationDialogOwner => _creationWizardOwnedWindow is { IsVisible: true } host ? host : this;
     private Controls.OwnedWizardWindow? _creationWizardOwnedWindow;
     private bool _creationWizardOwnedWindowBound;
     // Gen8: true while the wizard is parked after a Cancel (footer Cancel or
@@ -114,6 +115,7 @@ public partial class MainWindow
         CharacterCreationWizardControl.MagicResonanceOptionClickRequested += CreationWizard_OnMagicResonanceOptionClickRequested;
         CharacterCreationWizardControl.FinalizeRequested += CreationWizard_OnFinalizeRequested;
         CharacterCreationWizardControl.PriorityConfirmRequested += CreationWizard_OnPriorityConfirmRequested;
+        CharacterCreationWizardControl.ReloadChoicesRequested += CreationWizard_OnReloadChoicesRequested;
         CharacterCreationWizardControl.FinishWithAiRequested += CreationWizard_OnFinishWithAiRequested;
     }
 
@@ -153,6 +155,7 @@ public partial class MainWindow
         CharacterCreationWizardControl.MagicResonanceOptionClickRequested -= CreationWizard_OnMagicResonanceOptionClickRequested;
         CharacterCreationWizardControl.FinalizeRequested -= CreationWizard_OnFinalizeRequested;
         CharacterCreationWizardControl.PriorityConfirmRequested -= CreationWizard_OnPriorityConfirmRequested;
+        CharacterCreationWizardControl.ReloadChoicesRequested -= CreationWizard_OnReloadChoicesRequested;
         CharacterCreationWizardControl.FinishWithAiRequested -= CreationWizard_OnFinishWithAiRequested;
     }
 
@@ -216,6 +219,9 @@ public partial class MainWindow
             _lastCreationWizardDesktopState = null;
             RetireCreationWizardBuildGhostTurn();
             CharacterCreationWizardControl.ResetBuildGhostConversation();
+            _creationFoundationPreparedPreview = null;
+            _creationFoundationSelectedMetatype = null;
+            _creationFoundationSelectedNationality = null;
             _creationContactPreparedPreview = null;
             _creationLifestylePreparedPreview = null;
             _lastBoundJourneyState = null;
@@ -242,6 +248,9 @@ public partial class MainWindow
                     StringComparison.Ordinal));
         if (wizardIdentityChanged || wizardContentChanged)
         {
+            _creationFoundationPreparedPreview = null;
+            _creationFoundationSelectedMetatype = null;
+            _creationFoundationSelectedNationality = null;
             _creationContactPreparedPreview = null;
             _creationLifestylePreparedPreview = null;
             _creationJourneyPreview = null;
@@ -495,16 +504,22 @@ public partial class MainWindow
             // nationality prepare, leaving the Life Modules journey parked with
             // no confirmable preview.
             _creationFoundationSelectedMetatype = metatypeOption.Label;
+            _creationFoundationSelectedNationality = null;
+            _creationFoundationPreparedPreview = null;
+            CharacterCreationWizardControl.SelectMetatype(metatypeOption.OptionId);
+            return;
         }
         if (nationality is not null)
+        {
+            _creationFoundationPreparedPreview = null;
             _creationFoundationSelectedNationality = (nationality.ModuleId, option.VersionId);
+        }
 
         // Auto-prepare once both halves of the foundation selection are present.
         if (_creationFoundationSelectedMetatype is null || _creationFoundationSelectedNationality is null)
         {
-            Console.Error.WriteLine("[t1146-foundation] waiting for the other half: metatype={0} nationality={1}",
-                _creationFoundationSelectedMetatype ?? "null",
-                _creationFoundationSelectedNationality?.ModuleId ?? "null");
+            if (_creationFoundationSelectedMetatype is null)
+                CreationWizard_OnStepRequested(this, new CharacterCreationWizardStepRequest(CharacterCreationWizardStepIds.Foundation));
             return;
         }
 
@@ -579,7 +594,7 @@ public partial class MainWindow
                 interaction.RequireDisplayContext(_adapter.State);
             var dialog = new CreationQualitiesReviewWindow(interaction, qualities, () => _adapter.State,
                 pending ? null : optionId, remove);
-            await dialog.ShowDialog<bool>(this);
+            await dialog.ShowDialog<bool>(CreationDialogOwner);
             if (interaction.OutcomeUncertain)
                 _pendingQualitySelections[workspaceId] = interaction;
             else
@@ -655,7 +670,7 @@ public partial class MainWindow
 
             var dialog = new CreationAttributesAllocationWindow(presenter, state, () => _adapter.State);
             _creationAttributesWindow = dialog;
-            await dialog.ShowDialog<bool>(this);
+            await dialog.ShowDialog<bool>(CreationDialogOwner);
             _creationAttributesWindow = null;
             CharacterCreationWizardControl.AttributesStatus(dialog.Status);
             if (dialog.Confirmed
@@ -734,7 +749,7 @@ public partial class MainWindow
 
             var dialog = new CreationSkillsAllocationWindow(presenter, state, () => _adapter.State);
             _creationSkillsWindow = dialog;
-            await dialog.ShowDialog<bool>(this);
+            await dialog.ShowDialog<bool>(CreationDialogOwner);
             _creationSkillsWindow = null;
             CharacterCreationWizardControl.SkillsStatus(dialog.Status);
             if (dialog.Confirmed
@@ -814,7 +829,7 @@ public partial class MainWindow
 
             var dialog = new CreationMagicResonanceWindow(presenter, state, () => _adapter.State);
             _creationMagicResonanceWindow = dialog;
-            await dialog.ShowDialog<object?>(this);
+            await dialog.ShowDialog<object?>(CreationDialogOwner);
             _creationMagicResonanceWindow = null;
             CharacterCreationWizardControl.MagicResonanceStatus(dialog.Status);
             if (dialog.Confirmed
@@ -1342,7 +1357,7 @@ public partial class MainWindow
                     && uncertainDomain is not null)
                 {
                     var explain = new CreationAiFinishResumeWindow(uncertainDomain);
-                    await explain.ShowDialog<bool>(this);
+                    await explain.ShowDialog<bool>(CreationDialogOwner);
                     if (!Current()) return;
                 }
                 return;
@@ -1360,7 +1375,7 @@ public partial class MainWindow
             void ContextChanged(object? sender, EventArgs args) { if (!Current()) dialog.Close(false); }
             _adapter.Updated += ContextChanged;
             bool approved;
-            try { approved = await dialog.ShowDialog<bool>(this); }
+            try { approved = await dialog.ShowDialog<bool>(CreationDialogOwner); }
             finally { _adapter.Updated -= ContextChanged; }
             if (!approved || !Current()) return;
             var results = await Task.Run(() => _aiFinishService.Apply(workspaceId.Value, proposal),
@@ -1638,7 +1653,9 @@ public partial class MainWindow
 
     private void RefreshCreationWizardControlAndCheckpoint()
     {
-        CharacterCreationWizardControl.SetState(_creationWizardSession.State);
+        _lastCreationWizardDesktopState = _creationWizardSession.State;
+        CharacterCreationWizardControl.SetState(_lastCreationWizardDesktopState);
+        UpdateCreationWizardOwnedStepContext();
         TryPersistWizardCheckpoint();
     }
 
@@ -1924,6 +1941,14 @@ public partial class MainWindow
         }
     }
 
+    private void CreationWizard_OnReloadChoicesRequested(object? sender, EventArgs e)
+    {
+        if (!_priorityMutationBusy && sender is CharacterCreationWizardControl wizard
+            && _boundCreationWizardSnapshot?.WorkspaceId == _adapter.State.WorkspaceId?.Value
+            && Equals(_boundCreationWizardOwner, _adapter.State.DisplayOwnerContext))
+            wizard.SetPrerequisiteState(CreationWizard_LoadPrerequisiteState());
+    }
+
     private bool _priorityMutationBusy;
 
     private async void CreationWizard_OnPriorityConfirmRequested(object? sender, EventArgs e)
@@ -1936,6 +1961,7 @@ public partial class MainWindow
             return;
         }
 
+        string? failure = null;
         IReadOnlyDictionary<string, string> selections = wizard.GetPrioritySelections();
         _priorityMutationBusy = true;
         wizard.ReportPriorityMutationStatus("guard passed; selections=" + string.Join(",", selections.Select(kv => kv.Key + "=" + kv.Value).OrderBy(kv => kv, StringComparer.Ordinal)));
@@ -1945,6 +1971,7 @@ public partial class MainWindow
             CharacterCreationPrerequisiteState? state = CreationWizard_LoadPrerequisiteState();
             if (state is null)
             {
+                failure = "Couldn’t load priorities. Reopen this draft to refresh the choices.";
                 wizard.ReportPriorityMutationStatus("exited: prerequisite load returned no state");
                 return;
             }
@@ -1959,6 +1986,7 @@ public partial class MainWindow
                     });
             if (preview.Value is not { CanConfirm: true } previewState)
             {
+                failure = "Check your ranks, metatype and talent. These choices couldn’t be confirmed.";
                 wizard.ReportPriorityMutationStatus(
                     "exited: preview cannot confirm; resultBlockers=["
                     + string.Join(", ", preview.Blockers) + "]");
@@ -1976,6 +2004,12 @@ public partial class MainWindow
                         HeritageSelectionId = wizard.GetPriorityHeritageSelectionId(),
                         TalentSelectionId = wizard.GetPriorityTalentSelectionId(),
                     });
+            if (confirm.Outcome != CharacterCreationFoundationOutcomes.Success || confirm.Value is null)
+            {
+                wizard.ReportPriorityMutationStatus("exited: confirmation rejected");
+                failure = "Priorities weren’t confirmed. Reopen this draft to check its current choices.";
+                return;
+            }
             // Rebind the authoritative prerequisite state (PendingDraft) into the
             // control: SetState alone does not refresh the Priority surface.
             wizard.ReportPriorityMutationStatus(
@@ -1989,12 +2023,15 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
+            failure = "Couldn’t verify the result. Reopen the draft to check your priorities.";
             wizard.ReportPriorityMutationStatus("exited: " + ex.GetType().Name + ": " + ex.Message);
         }
         finally
         {
             _priorityMutationBusy = false;
             CharacterCreationWizardControl.SetPriorityMutationBusy(false);
+            if (failure is not null && _adapter.State.WorkspaceId == workspaceId)
+                wizard.ShowPriorityError(failure);
         }
     }
 
@@ -2115,7 +2152,7 @@ public partial class MainWindow
     /// <summary>
     /// Gen6 F08: pushes the readable selected-step context (label and
     /// "Step n of m" from the bound desktop state) into the owned wizard
-    /// host's chrome caption and native title. Raw ActiveStepId identifiers
+    /// host's native title. Raw ActiveStepId identifiers
     /// are never user-visible.
     /// </summary>
     private void UpdateCreationWizardOwnedStepContext()
@@ -2127,12 +2164,13 @@ public partial class MainWindow
             open.SetStepContext(null, 0, 0);
             return;
         }
-        int count = state.Steps.Count;
+        var pages = state.Steps.Where(Controls.CharacterCreationWizardControl.IsWizardPage).ToList();
+        int count = pages.Count;
         for (int i = 0; i < count; i++)
         {
-            if (state.Steps[i].IsSelected)
+            if (pages[i].IsSelected)
             {
-                open.SetStepContext(state.Steps[i].Label, i + 1, count);
+                open.SetStepContext(pages[i].Label, i + 1, count);
                 return;
             }
         }
@@ -2215,7 +2253,6 @@ public partial class MainWindow
         // Wave4 W1: owned-hosted wizard offers footer Cancel; the inline host
         // keeps Cancel hidden (its affordances live in the shell toolbar).
         CharacterCreationWizardControl.ShowCancelInFooter();
-        hosted.SetFooterHint("Cancel keeps your draft; you can resume any time.");
         hosted.Show(this);
     }
 
