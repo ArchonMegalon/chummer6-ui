@@ -823,6 +823,11 @@ ROAMING_REVIEW_BLOBS = {
 }
 
 
+CREATION_FOOTER_BASE = "9d6b939e9162f1acbf06926713ad6a572b71537d"
+CREATION_FOOTER_BLOBS = {
+    "Chummer.Avalonia/Controls/OwnedWizardWindow.axaml": "c15f6f06fc41a2474b37650164f455b29ef48b47",
+    "Chummer.Avalonia/Controls/OwnedWizardWindow.axaml.cs": "53f2ff486d5014f42b93271084e9521108e735f9",
+}
 HTTP_PLAY_BASE = "e1755ca17d7c67724e9899607584dccf38747099"
 HTTP_PLAY_BLOBS = {
     "Chummer.Tests/Presentation/DesktopSr5LocalPlayTests.cs": "23fc5ae9b56ffa267e6738098ba6380ef81d05de",
@@ -1101,6 +1106,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 DESKTOP_LOCAL_PLAY_BASE: DESKTOP_LOCAL_PLAY_BLOBS,
                 COMPACT_PLAY_BASE: COMPACT_PLAY_BLOBS,
                 HTTP_PLAY_BASE: HTTP_PLAY_BLOBS,
+                CREATION_FOOTER_BASE: CREATION_FOOTER_BLOBS,
                 ALICE_GM_CONSTRAINTS_BASE: ALICE_GM_CONSTRAINTS_BLOBS,
                 TECHNOMANCER_SPRITES_BASE: TECHNOMANCER_SPRITES_BLOBS,
                 ROAMING_REVIEW_BASE: ROAMING_REVIEW_BLOBS,
