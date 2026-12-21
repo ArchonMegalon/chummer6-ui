@@ -30,6 +30,45 @@ public sealed class DesktopSr5LocalPlayTests
     }
 
     [TestMethod]
+    [DataRow(null, null, true)]
+    [DataRow("http", null, false)]
+    [DataRow("local", " HTTP ", false)]
+    public void Avalonia_resolves_local_play_only_for_the_local_runtime(
+        string? mode, string? legacyMode, bool local)
+    {
+        var root = Directory.CreateTempSubdirectory("chummer-play-");
+        var settings = new (string Name, string? Value)[]
+        {
+            ("CHUMMER_CLIENT_MODE", mode),
+            ("CHUMMER_DESKTOP_CLIENT_MODE", legacyMode),
+            ("CHUMMER_STATE_PATH", root.FullName),
+            ("CHUMMER_WORKSPACE_STORE_PATH", null),
+            ("CHUMMER_API_BASE_URL", "http://127.0.0.1:1/"),
+            ("CHUMMER_API_KEY", null)
+        };
+        var original = Array.ConvertAll(settings, setting => Environment.GetEnvironmentVariable(setting.Name));
+        try
+        {
+            foreach (var setting in settings)
+                Environment.SetEnvironmentVariable(setting.Name, setting.Value);
+
+            var build = typeof(global::Chummer.Avalonia.App).GetMethod("BuildServiceProvider",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Assert.IsNotNull(build);
+            using var provider = (ServiceProvider)build.Invoke(null, null)!;
+            Assert.AreEqual(local, provider.GetService<Sr5LocalPlayJournal>() is not null);
+            // Classic resolves the optional service even when no runner is open.
+            Assert.AreEqual(local, provider.GetService<DesktopSr5LocalPlayService>() is not null);
+        }
+        finally
+        {
+            for (int i = 0; i < settings.Length; i++)
+                Environment.SetEnvironmentVariable(settings[i].Name, original[i]);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Desktop_di_registers_both_durable_core_ledger_and_client_journal()
     {
         var services = new ServiceCollection();

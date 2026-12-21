@@ -276,7 +276,12 @@ public partial class App : global::Avalonia.Application
         services.AddSingleton<ICommandAvailabilityEvaluator, DefaultCommandAvailabilityEvaluator>();
         services.AddSingleton<IShellSurfaceResolver, ShellSurfaceResolver>();
         services.AddSingleton<CharacterOverviewViewModelAdapter>();
-        services.AddSingleton<DesktopSr5LocalPlayService>();
+        // The HTTP runtime has no private journal. Classic treats an absent service as unavailable.
+        if (services.Any(static descriptor => !descriptor.IsKeyedService
+            && descriptor.ServiceType == typeof(Sr5LocalPlayJournal)))
+        {
+            services.AddSingleton<DesktopSr5LocalPlayService>();
+        }
         services.AddSingleton<DesktopAnalyticsClient>();
         services.AddSingleton<Chummer.Avalonia.Creation.CreationAiFinishService>();
         services.AddSingleton<Chummer.Application.Owners.IOwnerContextLeaseAccessor>(static sp =>
