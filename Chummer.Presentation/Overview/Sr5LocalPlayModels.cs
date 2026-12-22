@@ -45,6 +45,8 @@ public sealed record Sr5LocalPlayScreen(Sr5LocalPlayFrame? Frame, Sr5LocalPlayPe
     // Display the validated durable receipt without another current-source projection.
     // This saved result never supplies actions or current condition authority.
     public SessionOverlaySnapshot? CommittedActionSnapshot { get; init; }
+    // The journal verified this result, including a refusal with no snapshot.
+    public bool HasVerifiedReceipt { get; init; }
     public Sr5LocalPlayLoadFailure? LoadFailure { get; init; }
     public Sr5LocalPlayProjectionFailure? ProjectionFailure { get; init; }
 }

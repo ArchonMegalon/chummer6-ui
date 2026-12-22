@@ -823,6 +823,12 @@ ROAMING_REVIEW_BLOBS = {
 }
 
 
+LOCAL_PLAY_RECOVERY_BASE = "48c24bf4cb5a61ece86724cda4ba3144f1b82db8"
+LOCAL_PLAY_RECOVERY_BLOBS = {
+    "Chummer.Avalonia/DesktopSr5LocalPlayWindow.cs": "4eead513dc5d3ab600c4be201cdfe5790ea4bdcd",
+    "Chummer.Tests/Presentation/Sr5LocalPlayRecoveryPickerTests.cs": "7ae9f75c210edf066fa487f55f5b16973d1a3150",
+    "Chummer.Tests/Presentation/Sr5LocalPlayRestartRecoveryIsolationTests.cs": "a4432961a1b02c91a48ededd5a1e18f45169eca9"
+}
 CREATION_FOOTER_BASE = "9d6b939e9162f1acbf06926713ad6a572b71537d"
 CREATION_FOOTER_BLOBS = {
     "Chummer.Avalonia/Controls/OwnedWizardWindow.axaml": "c15f6f06fc41a2474b37650164f455b29ef48b47",
@@ -893,15 +899,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '63ef0d71b8ef64bd42e300453e311417ae5c00b0',
-                   'commit': '6c0dfa5b0f87f484d1dd64f7d8a1618fad4a5009',
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'aef7497d2059e592570eb3c0929b0cd68e8ec5b2',
+                   'commit': 'b561410e2bafb36fbbeb406b03147a8afe20c118',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': 'a8f8b0764f65307000015a8ff3652ed0c5dd61d02ea90d1b58aa27a77631f20a',
+                   'rawSha256': 'be1e34fdf459dd480853c0be7d2d6e1d8f6de00253aaf59cf6ec9509cc2ba680',
                    'rawSizeBytes': 82338,
-                   'semanticCanonicalSha256': 'a8f8b0764f65307000015a8ff3652ed0c5dd61d02ea90d1b58aa27a77631f20a',
+                   'semanticCanonicalSha256': 'be1e34fdf459dd480853c0be7d2d6e1d8f6de00253aaf59cf6ec9509cc2ba680',
                    'semanticCanonicalSizeBytes': 82338,
-                   'tree': 'bddefb8931dde5a808fd70803b376a8a4204c52d'},
+                   'tree': '6163384cb1c1719fd28a93bc98ff14ffc5e4f452'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 
@@ -1107,6 +1113,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 COMPACT_PLAY_BASE: COMPACT_PLAY_BLOBS,
                 HTTP_PLAY_BASE: HTTP_PLAY_BLOBS,
                 CREATION_FOOTER_BASE: CREATION_FOOTER_BLOBS,
+                LOCAL_PLAY_RECOVERY_BASE: LOCAL_PLAY_RECOVERY_BLOBS,
                 ALICE_GM_CONSTRAINTS_BASE: ALICE_GM_CONSTRAINTS_BLOBS,
                 TECHNOMANCER_SPRITES_BASE: TECHNOMANCER_SPRITES_BLOBS,
                 ROAMING_REVIEW_BASE: ROAMING_REVIEW_BLOBS,

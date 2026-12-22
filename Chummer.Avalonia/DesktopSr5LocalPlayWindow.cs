@@ -125,7 +125,9 @@ public sealed class DesktopSr5LocalPlayWindow : Window
         _runButton = new Button { Content = "Run", MinWidth = 64, Padding = new Thickness(8, 2, 8, 2) };
         _runButton.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-run");
         _runButton.SetValue(AutomationProperties.NameProperty, "Run selected play action");
-
+        // The selection only mirrors into the run button label; the combo keeps
+        // its stable sr5-play-action AutomationId (T1397 kept-contract list).
+        _actionCombo.SelectionChanged += (_, _) => UpdateRunLabel();
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var headerText = new StackPanel { Spacing = 2 };
         headerText.Children.Add(_titleText);
@@ -257,42 +259,90 @@ public sealed class DesktopSr5LocalPlayWindow : Window
 
     private void RebuildActions(Sr5LocalPlayScreen screen, bool canAct, bool edgeReady)
     {
-        var labels = new List<string>();
+        var labels = new List<ComboBoxItem>();
+        // After a verified recovery (or a bounded load failure) the screen has
+        // no frame and no pending request; the status line says to reload.
+        // Offer that reload as a first-class action instead of a dead picker.
+        bool reloadReady = screen.Frame is null && screen.Pending is null
+            && screen.ProjectionFailure is null && !_presenter.IsBusy
+            && (screen.HasVerifiedReceipt || screen.CommittedActionSnapshot is not null || screen.LoadFailure is not null);
+        if (reloadReady)
+            AddAction(labels, "reload", "Reload current local play");
+        if (screen.Pending is not null && !_presenter.IsBusy)
+            AddAction(labels, "recover", "Recover saved request");
         if (screen.Pending is not null && screen.MayResumeOriginal && !_presenter.IsBusy)
-            labels.Add("Resume saved request");
+            AddAction(labels, "resume", "Resume saved request");
         if (canAct)
-            labels.Add("Add note");
+            AddAction(labels, "add-note", "Add note");
         if (edgeReady)
-            labels.Add("Review Edge spend");
-        string signature = string.Join("|", labels);
+            AddAction(labels, "edge-review", "Review Edge spend");
+        string signature = string.Join("|", labels.Select(i => i.Tag as string));
         if (signature == _lastActionSignature) return;
         _lastActionSignature = signature;
-        string? selected = _actionCombo.SelectedItem as string;
+        string? selected = SelectedActionKey();
         _actionCombo.ItemsSource = labels;
         if (labels.Count == 0)
         {
             _actionCombo.SelectedItem = null;
             _runButton.IsEnabled = false;
+            _runButton.Content = "Run";
             return;
         }
-        int index = selected is null ? -1 : labels.IndexOf(selected);
+        int index = selected is null ? -1 : labels.FindIndex(i => i.Tag as string == selected);
         _actionCombo.SelectedIndex = index >= 0 ? index : 0;
         _runButton.IsEnabled = true;
+        UpdateRunLabel();
+    }
+
+    // T1397 contract: items are ComboBoxItems with Tag = action key and
+    // AutomationId sr5-play-action-item-<label>; the combo itself keeps the
+    // stable sr5-play-action id. The run button mirrors the selection verb.
+    private static void AddAction(List<ComboBoxItem> labels, string key, string label)
+    {
+        var item = new ComboBoxItem { Tag = key, Content = label };
+        item.SetValue(AutomationProperties.AutomationIdProperty, "sr5-play-action-item-" + label);
+        item.SetValue(AutomationProperties.NameProperty, label);
+        labels.Add(item);
+    }
+
+    private string? SelectedActionKey()
+    {
+        if (_actionCombo.SelectedItem is ComboBoxItem item && item.Tag is string key) return key;
+        return null;
+    }
+
+    private void UpdateRunLabel()
+    {
+        _runButton.Content = SelectedActionKey() switch
+        {
+            "add-note" => "Add",
+            "edge-review" => "Review",
+            "recover" => "Recover",
+            "resume" => "Resume",
+            "reload" => "Reload",
+            _ => "Run",
+        };
     }
 
     private async Task DispatchSelectedAsync()
     {
-        if (_actionCombo.SelectedItem is not string label) return;
-        switch (label)
+        if (_actionCombo.SelectedItem is not ComboBoxItem choice || choice.Tag is not string key) return;
+        switch (key)
         {
-            case "Add note":
+            case "add-note":
                 await AddNoteAsync();
                 break;
-            case "Review Edge spend":
+            case "edge-review":
                 await ReviewEdgeAsync();
                 break;
-            case "Resume saved request":
+            case "recover":
+                await RecoverPendingAsync();
+                break;
+            case "resume":
                 await ResumeAsync();
+                break;
+            case "reload":
+                await ReloadAsync();
                 break;
         }
     }
@@ -429,6 +479,24 @@ public sealed class DesktopSr5LocalPlayWindow : Window
     {
         if (!_presenter.Screen.MayResumeOriginal || _presenter.IsBusy) return;
         try { await _presenter.ResumeOriginalAsync(_lifetime.Token).ConfigureAwait(true); }
+        catch (OperationCanceledException) { }
+        if (!_lifetime.IsCancellationRequested) Render();
+    }
+
+    private async Task RecoverPendingAsync()
+    {
+        if (_presenter.Screen.Pending is null || _presenter.IsBusy) return;
+        try { await _presenter.RecoverAsync(_lifetime.Token).ConfigureAwait(true); }
+        catch (OperationCanceledException) { }
+        if (!_lifetime.IsCancellationRequested) Render();
+    }
+
+    // Same-view re-load only: reuses the presenter's own admission checks
+    // (capture + SameView + runtime re-validation), then re-renders.
+    private async Task ReloadAsync()
+    {
+        if (_presenter.IsBusy) return;
+        try { await LoadAsync().ConfigureAwait(true); }
         catch (OperationCanceledException) { }
         if (!_lifetime.IsCancellationRequested) Render();
     }

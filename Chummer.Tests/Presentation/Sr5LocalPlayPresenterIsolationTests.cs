@@ -1,4 +1,4 @@
-using System.Threading;
+﻿using System.Threading;
 using System.Threading.Tasks;
 using System.Reflection;
 using Chummer.Application.Owners;
@@ -104,7 +104,7 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
         using var f = new Fixture();
         var pending = f.PrepareNote();
         f.Client.RecoveryResult = SessionApiResult<SessionPlayOperationResult>.Implemented(
-            new(pending.OperationId, "note-receipt", Dashboard(f.Context).Overlay, null, null, DateTimeOffset.UnixEpoch));
+            new(pending.OperationId, f.NoteDigest, Dashboard(f.Context).Overlay, null, null, DateTimeOffset.UnixEpoch));
         await f.Presenter.RecoverAsync(default);
         Assert.IsNotNull(f.Presenter.Screen.CommittedActionSnapshot);
         string previousMessage = f.Presenter.Screen.Message;
@@ -317,7 +317,7 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
         yield return c => c with { Appearance = 2 };
     }
 
-    private static SessionDashboardProjection Dashboard(Sr5LocalPlayContext context)
+    internal static SessionDashboardProjection Dashboard(Sr5LocalPlayContext context)
     {
         var version = new CharacterVersionReference(context.CharacterId, context.Revision.ToString(), "sr5", context.RuntimeFingerprint);
         var tracker = new TrackerSnapshot(new TrackerDefinition("physical", TrackerCategories.Condition, "Physical", 0, 0, 10, []), 0);
@@ -612,15 +612,13 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
     {
         var failure = SessionPlayFailures.Unavailable(code) with { OperationId = attributed ? pending.OperationId : null };
         var request = pending.Request();
-        var normalized = request.Events.Select(e => e with { Payload = e.Payload.OrderBy(p => p.Key, StringComparer.Ordinal)
-            .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal) }).ToArray();
         var digest = pending.PayloadDigest ?? Chummer.Application.Session.SessionPlayEncoding.OperationDigest(
-            "apply", request.OverlayId, request.BaseCharacterVersion, normalized, null);
+            "apply", request.OverlayId, request.BaseCharacterVersion, request.Events, null);
         var result = new SessionPlayOperationResult(pending.OperationId, digest, null, null, failure, DateTimeOffset.UnixEpoch);
         return SessionApiResult<SessionPlayOperationLookup>.Implemented(new(SessionPlayLookupStatus.Completed, pending.OperationId, digest, result));
     }
 
-    private sealed class Fixture : IDisposable
+    internal sealed class Fixture : IDisposable
     {
         public string Directory { get; } = Path.Combine(Path.GetTempPath(), "sr5-presenter-isolation-" + Guid.NewGuid().ToString("N"));
         public Sr5LocalPlayContext Context { get; set; } = new(new(new OwnerScope("fictional-owner-a"), "fixture-authority", 1),
@@ -637,9 +635,24 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
             Presenter = new(Client, Journal, () => Context, mutations, () => Task.CompletedTask, _ => true);
         }
         public void Reopen() => Presenter = new(Client, Journal, () => Context, mutations, () => Task.CompletedTask, _ => true);
-        public async Task<Sr5LocalPlayFrame> LoadAsync(string? indirectKind = null)
+        private Sr5LocalPlayPending? savedNote;
+        public Sr5LocalPlayPending SavedNote
         {
-            Client.Projection = Dashboard(Context);
+            get
+            {
+                if (savedNote is null)
+                    savedNote = Journal.ReadPending(Context.Owner.Owner.NormalizedValue, Context.CharacterId)
+                        ?? throw new InvalidOperationException("No saved note was prepared.");
+                return savedNote;
+            }
+            private set => savedNote = value;
+        }
+        public string Digest => SavedNote.PayloadDigest ?? "";
+        public SessionDashboardProjection Dashboard() => Sr5LocalPlayPresenterIsolationTests.Dashboard(Context);
+        public async Task<Sr5LocalPlayFrame> LoadAsync(string? indirectKind = null,
+            Func<SessionDashboardProjection, SessionDashboardProjection>? mutate = null)
+        {
+            Client.Projection = mutate is null ? Dashboard() : mutate(Dashboard());
             if (indirectKind is not null)
             {
                 var overlay = Client.Projection.Overlay;
@@ -649,7 +662,7 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
                 { Casting = casting with { Choices = [option with { Choice = option.Choice with { IndirectKind = indirectKind } }] } } } };
             }
             await Presenter.LoadAsync(default);
-            Assert.IsNotNull(Presenter.Screen.Frame);
+            if (Presenter.Screen.Pending is null) Assert.IsNotNull(Presenter.Screen.Frame);
             return Presenter.Screen.Frame;
         }
         public Task PreviewAsync(Sr5LocalPlayFrame frame, CancellationToken ct = default)
@@ -664,7 +677,7 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
             => Journal.Prepare(Context.Owner.Owner.NormalizedValue, Context.CharacterId, review.Request, review.PayloadDigest);
         public Sr5LocalPlayPending PrepareNote(string eventType = SessionEventTypes.NoteAppend)
         {
-            var snapshot = Dashboard(Context).Overlay;
+            var snapshot = Dashboard().Overlay;
             var payload = new Dictionary<string, Chummer.Contracts.Rulesets.RulesetCapabilityValue>();
             if (eventType == SessionEventTypes.TrackerIncrement)
             {
@@ -676,8 +689,14 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
                 [new("fictional-original-event", snapshot.OverlayId, snapshot.BaseCharacterVersion, "fixture-device",
                     Context.Owner.Owner.NormalizedValue, 1, eventType, payload, DateTimeOffset.UnixEpoch)])
                 { OperationId = "1234567890abcdef1234567890abcdef" };
-            return Journal.Prepare(Context.Owner.Owner.NormalizedValue, Context.CharacterId, request);
+            SavedNote = Journal.Prepare(Context.Owner.Owner.NormalizedValue, Context.CharacterId, request);
+            return SavedNote;
         }
+
+        public string NoteDigest => SavedNote.PayloadDigest ?? Chummer.Application.Session.SessionPlayEncoding.OperationDigest(
+            "apply", SavedNote.Request().OverlayId, SavedNote.Request().BaseCharacterVersion, SavedNote.Request().Events, null);
+
+        public Chummer.Contracts.Session.SessionOverlaySnapshot SavedSnapshot() => Client.Projection.Overlay;
         public void AssertNoDispatch()
         {
             Assert.AreEqual(0, Client.ApplyCalls);
@@ -686,13 +705,15 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
         public void Dispose() { mutations.Dispose(); System.IO.Directory.Delete(Directory, true); }
     }
 
-    private sealed class Client : ISessionClient
+    internal sealed class Client : ISessionClient
     {
         public bool SupportsDurableLocalPlay => true;
         public SessionDashboardProjection Projection { get; set; } = null!;
         public SessionPlayFailure? ProjectionFailure { get; set; }
         public int ApplyCalls { get; private set; }
         public bool AllowApply { get; set; }
+        public SessionApiResult<SessionOverlaySnapshot> ApplyResult { get; set; }
+            = SessionApiResult<SessionOverlaySnapshot>.Failed(SessionPlayFailures.Unavailable("fixture-lost-acknowledgement"));
         public SessionPatchRequest? AppliedRequest { get; private set; }
         public int RecoveryCalls { get; private set; }
         public int InspectionCalls { get; private set; }
@@ -725,7 +746,7 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
             Assert.IsTrue(AllowApply, "This isolation test must not dispatch an action.");
             Assert.IsTrue(admission());
             AppliedRequest = request;
-            return Task.FromResult(SessionApiResult<SessionOverlaySnapshot>.Failed(SessionPlayFailures.Unavailable("fixture-lost-acknowledgement")));
+            return Task.FromResult(ApplyResult);
         }
         private static T Unexpected<T>() => throw new AssertFailedException("Generic session routes must not be used by local Play.");
         public Task<SessionApiResult<SessionCharacterCatalog>> ListCharactersAsync(CancellationToken ct) => Unexpected<Task<SessionApiResult<SessionCharacterCatalog>>>();

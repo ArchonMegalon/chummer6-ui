@@ -1,4 +1,4 @@
-using Chummer.Contracts.Rulesets;
+﻿using Chummer.Contracts.Rulesets;
 using Chummer.Contracts.Session;
 
 namespace Chummer.Presentation.Overview;
@@ -81,6 +81,7 @@ public sealed partial class Sr5LocalPlayPresenter
         if (verified && result.Payload is { Status: SessionPlayLookupStatus.Completed, Result: { } outcome })
         {
             await Task.Run(() => journal.Complete(pending, outcome)).ConfigureAwait(false);
+        _verifiedReceiptApplied = outcome.Failure is null;
             // Complete validates the exact original envelope/result. Recheck the
             // live account epoch and selected character AFTER the asynchronous read/write.
             if (SameView(context) && pending.OwnerId == context.Owner.Owner.NormalizedValue
@@ -103,7 +104,8 @@ public sealed partial class Sr5LocalPlayPresenter
                     _historicalCastingContext = context;
                 }
                 PublishScreen(context, new(null, null, outcome.Failure is null
-                    ? "Verified original local result recovered. Reload current play to continue." : VerifiedOriginalFailure(pending, outcome)));
+                    ? "Verified original local result recovered. Reload current play to continue." : VerifiedOriginalFailure(pending, outcome))
+                { HasVerifiedReceipt = true });
                 if (outcome.Failure is null && Current(context) && context.CleanSaved)
                 {
                     var eventType = pending.Request().Events.Single().EventType;
@@ -144,10 +146,10 @@ public sealed partial class Sr5LocalPlayPresenter
                 var digest = pending.PayloadDigest;
                 if (string.IsNullOrWhiteSpace(digest))
                 {
-                    var normalized = request.Events.Select(e => e with { Payload = e.Payload.OrderBy(p => p.Key, StringComparer.Ordinal)
-                        .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal) }).ToArray();
+                    // Same canonical basis as RecoveryOutcomeBinds: the raw request
+                    // events, unnormalized, exactly as the journal retained them.
                     digest = Chummer.Application.Session.SessionPlayEncoding.OperationDigest(
-                        "apply", request.OverlayId, request.BaseCharacterVersion, normalized, null);
+                        "apply", request.OverlayId, request.BaseCharacterVersion, request.Events, null);
                 }
                 if (outcome.PayloadDigest == digest)
                     return request.Events.Single().EventType == SessionPlayEventTypes.IndirectSpellCast

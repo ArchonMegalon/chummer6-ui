@@ -200,6 +200,8 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
                 : "Runner rules changed while loading. Reload current local play for a fresh review. No action was sent.");
         }
         stageChanged?.Invoke(Sr5LocalPlayLoadStage.Actions);
+        if (pending is not null)
+            return new(null, pending, "Recover the saved original request before another action.");
         return new(new(context, dashboard.Overlay, Sr5LocalPlayActions.Project(dashboard.Overlay)) {
                 AmmunitionUpgrade11207 = dashboard.AmmunitionUpgrade11207,
             InitiativeUpgrade = dashboard.InitiativeUpgrade, MagicUpgrade = dashboard.MagicUpgrade, IndirectUpgrade = dashboard.IndirectUpgrade, ElementalEffects = dashboard.ElementalEffects }, pending,
@@ -403,7 +405,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             var pending = await Task.Run(() => journal.ReadPending(context.Owner.Owner.NormalizedValue, context.CharacterId), ct).ConfigureAwait(false);
             if (!SameView(context) || pending is null) return;
             await RecoverOriginalAsync(context, pending).ConfigureAwait(false);
-            if (pending.HasReviewedAmmunition5706() && Current(context) && _screen.Pending is null)
+            if (pending.HasReviewedAmmunition5706() && _verifiedReceiptApplied && Current(context) && _screen.Pending is null)
                 reloadContext = context;
         }, ct).ConfigureAwait(false);
         if (reloadContext is { } admitted && Current(admitted)) await LoadAsync(ct).ConfigureAwait(false);
@@ -437,11 +439,11 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             if (IsMechanical5262(pending)
                 && !await InspectMechanicalOriginal5262Async(context, pending, ct).ConfigureAwait(false)) return;
             PublishScreen(context, new(null, pending, "Applying the saved original request…"));
-            await DispatchOriginalAsync(context, pending).ConfigureAwait(false);
+            await DispatchOriginalAsync(context, pending, resumeLeg: true).ConfigureAwait(false);
         }, ct);
     }
 
-    private async Task DispatchOriginalAsync(Sr5LocalPlayContext context, Sr5LocalPlayPending pending)
+    private async Task DispatchOriginalAsync(Sr5LocalPlayContext context, Sr5LocalPlayPending pending, bool resumeLeg = false)
     {
         try
         {
@@ -450,11 +452,30 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
                 () => Current(context) && runtimeCurrent(context) && Current(context), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception e) when (Expected(e)) { /* Lost acknowledgement: only the original identity is recoverable. */ }
-        await RecoverOriginalAsync(context, pending).ConfigureAwait(false);
+        await RecoverOriginalAsync(context, pending, authorizeResumeOnRefusal: !resumeLeg).ConfigureAwait(false);
     }
 
-    private async Task RecoverOriginalAsync(Sr5LocalPlayContext context, Sr5LocalPlayPending pending)
+    private bool _verifiedReceiptApplied;
+
+    private static bool RecoveryOutcomeBinds(Sr5LocalPlayPending pending, SessionPlayOperationResult outcome)
     {
+        if (outcome.OperationId != pending.OperationId)
+            return false;
+        var request = pending.Request();
+        var digest = pending.PayloadDigest ?? Chummer.Application.Session.SessionPlayEncoding.OperationDigest(
+            "apply", request.OverlayId, request.BaseCharacterVersion, request.Events, null);
+        if (outcome.PayloadDigest != digest)
+            return false;
+        if (outcome.Failure is { } failure)
+            return failure.OperationId == pending.OperationId && outcome.Snapshot is null;
+        return outcome.Snapshot is { } snapshot
+            && snapshot.OverlayId == request.OverlayId
+            && snapshot.BaseCharacterVersion == request.BaseCharacterVersion;
+    }
+
+    private async Task RecoverOriginalAsync(Sr5LocalPlayContext context, Sr5LocalPlayPending pending, bool authorizeResumeOnRefusal = true)
+    {
+        _verifiedReceiptApplied = false;
         if (IsMechanical5262(pending))
         {
             await InspectMechanicalOriginal5262Async(context, pending).ConfigureAwait(false);
@@ -462,13 +483,16 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
         }
         var result = await client.RecoverCharacterOperationAsync(context.Owner, context.CharacterId,
             pending.OperationId, CancellationToken.None).ConfigureAwait(false);
-        if (result.Payload is { } outcome && result.Failure is null && result.NotImplemented is null)
+        if (result.Payload is { } outcome && result.Failure is null && result.NotImplemented is null
+            && RecoveryOutcomeBinds(pending, outcome))
         {
             await Task.Run(() => journal.Complete(pending, outcome)).ConfigureAwait(false);
+            _verifiedReceiptApplied = outcome.Failure is null;
             if (SameView(context)) PublishScreen(context, new(null, null, outcome.Failure is null
                 ? "Original local action recovered. Reload current play to continue."
                 : VerifiedOriginalFailure(pending, outcome))
             {
+                HasVerifiedReceipt = true,
                 // Complete above verifies and durably retains the original result.
                 // Show its accepted values now; a fresh Load still owns new actions.
                 CommittedActionSnapshot = outcome.Failure is null && Current(context)
@@ -477,7 +501,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
         }
         else if (SameView(context)) PublishScreen(context, new(null, pending, result.Failure?.Code == "operation-not-prepared"
             ? "Core has no prepared operation for this ID. You may explicitly send the saved original request if its runner version is still current."
-            : Failure(result.Failure, hasPending: true), result.Failure?.Code == "operation-not-prepared"));
+            : Failure(result.Failure, hasPending: true), result.Failure?.Code == "operation-not-prepared" && authorizeResumeOnRefusal));
     }
 
     private async Task RunAsync(Func<Task> action, CancellationToken ct,
