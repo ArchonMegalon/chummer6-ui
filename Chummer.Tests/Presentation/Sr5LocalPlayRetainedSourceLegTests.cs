@@ -68,7 +68,7 @@ public sealed class Sr5LocalPlayRetainedSourceLegTests
         // fixture root) it must self-ignore instead of failing regular discovery.
         if (!Directory.Exists(FixtureRootSource))
         {
-            Assert.Ignore("Diagnostic fixture root not present (isolated leg): " + FixtureRootSource);
+            Assert.Inconclusive("Diagnostic fixture root not present (isolated leg): " + FixtureRootSource);
             return;
         }
         Assert.IsTrue(Directory.Exists(FixtureRootSource),
