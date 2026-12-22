@@ -37,6 +37,18 @@ internal static class CreationAllocationSlider
             InputElement.PointerPressedEvent,
             (_, e) =>
             {
+                // T34 (gen30): only primary (left) mouse presses and touch taps
+                // move the rating; secondary and middle presses never change
+                // it (a right-click must open no allocation and spend nothing)
+                // but are still swallowed so the template's repeat buttons
+                // cannot step on a right/middle click either.
+                var pressProps = e.GetCurrentPoint(slider).Properties;
+                if (e.Pointer.Type == global::Avalonia.Input.PointerType.Mouse
+                    && !pressProps.IsLeftButtonPressed)
+                {
+                    e.Handled = true;
+                    return;
+                }
                 // Thumb presses stay with the thumb: the drag route needs the
                 // thumb to capture the pointer, so the tap logic must not
                 // consume (or mark handled) a press that starts on it.

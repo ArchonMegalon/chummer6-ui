@@ -1,4 +1,4 @@
-﻿using Avalonia;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -19428,7 +19428,17 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                 {
                     var slider = attrDialog.GetVisualDescendants().OfType<Slider>()
                         .FirstOrDefault(s => AutomationProperties.GetAutomationId(s)
-                            == "creation-attributes-priority-slider-" + attr);
+                            == CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + attr);
+                    // Gen30: verify the intended funding pool by the automation id
+                    // prefix BEFORE adjusting - a two-slider row carries a separate
+                    // karma slider whose id must never be bumped by this leg.
+                    if (slider is not null
+                        && AutomationProperties.GetAutomationId(slider)?.StartsWith(
+                            CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix,
+                            StringComparison.Ordinal) is not true)
+                    {
+                        slider = null;
+                    }
                     if (slider is null || !slider.IsEnabled || slider.Value + 1 > slider.Maximum)
                         return false;
                     slider.Value = Math.Round(slider.Value) + 1;
@@ -19453,7 +19463,15 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                 {
                     var slider = attrDialog.GetVisualDescendants().OfType<Slider>
                         ().FirstOrDefault(s => AutomationProperties.GetAutomationId(s)
-                            == "creation-attributes-priority-slider-" + attr);
+                            == CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + attr);
+                    // Gen30: pool verification mirrors the bump leg (ask item 1).
+                    if (slider is not null
+                        && AutomationProperties.GetAutomationId(slider)?.StartsWith(
+                            CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix,
+                            StringComparison.Ordinal) is not true)
+                    {
+                        slider = null;
+                    }
                     if (slider is null)
                         return;
                     slider.Value = Math.Max(0, Math.Round(slider.Value) - 1);

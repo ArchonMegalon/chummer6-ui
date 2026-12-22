@@ -26,6 +26,10 @@ namespace Chummer.Avalonia.Creation
         public const string AllocateButtonAutomationId = "creation-attributes-allocate-confirm";
         public const string CancelButtonAutomationId = "creation-attributes-cancel";
         public const string RowAutomationIdPrefix = "creation-attributes-row-";
+        /// <summary>Automation-id prefix of the per-row PRIORITY-POINTS rating slider (two-slider window; gen30).</summary>
+        public const string PrioritySliderAutomationIdPrefix = "creation-attributes-priority-slider-";
+        /// <summary>Automation-id prefix of the per-row KARMA-LEVELS rating slider (two-slider window; gen30).</summary>
+        public const string KarmaSliderAutomationIdPrefix = "creation-attributes-karma-slider-";
         public const string PriorityValueAutomationIdPrefix = "creation-attributes-priority-value-";
         public const string KarmaValueAutomationIdPrefix = "creation-attributes-karma-value-";
         public const string ProjectionAutomationIdPrefix = "creation-attributes-projection-";
@@ -174,9 +178,9 @@ namespace Chummer.Avalonia.Creation
             Grid.SetColumn(name, 0);
 
             int maxLevels = Math.Max(0, row.Maximum - row.Minimum);
-            var prioritySlider = CreationAllocationSlider.Create("creation-attributes-priority-slider-" + row.AttributeId,
+            var prioritySlider = CreationAllocationSlider.Create(PrioritySliderAutomationIdPrefix + row.AttributeId,
                 row.AttributeId + " priority points", maxLevels, _priority[row.AttributeId], row.IsEnabled);
-            var karmaSlider = CreationAllocationSlider.Create("creation-attributes-karma-slider-" + row.AttributeId,
+            var karmaSlider = CreationAllocationSlider.Create(KarmaSliderAutomationIdPrefix + row.AttributeId,
                 row.AttributeId + " Karma levels", maxLevels, _karma[row.AttributeId], row.IsEnabled);
             prioritySlider.ValueChanged += (_, _) => Adjust(row, (int)prioritySlider.Value - _priority[row.AttributeId], 0);
             karmaSlider.ValueChanged += (_, _) => Adjust(row, 0, (int)karmaSlider.Value - _karma[row.AttributeId]);

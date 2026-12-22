@@ -496,6 +496,163 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
     }
 
 
+
+    [TestMethod]
+    public void Attribute_ui_right_click_and_middle_click_never_change_the_rating()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            Pump(window);
+            var priority = FindAttributeControl<Slider>(window, CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + "BOD");
+            var karma = FindAttributeControl<Slider>(window, CreationAttributesAllocationWindow.KarmaSliderAutomationIdPrefix + "BOD");
+            Assert.AreEqual(0d, priority.Value);
+            Assert.AreEqual(0d, karma.Value);
+            var track = priority.GetVisualDescendants().OfType<Track>().Single();
+            Assert.IsTrue(track.Bounds.Width > 0, "short track must still have real bounds");
+            // BOTH ends of the (short) track: neither end may move on a
+            // right/middle click.
+            foreach (double frac in new[] { 0.0, 1.0 })
+            {
+                var trackPoint = track.TranslatePoint(new Point(track.Bounds.Width * frac, track.Bounds.Height / 2), window)!.Value;
+                ulong stamp = unchecked((ulong)Environment.TickCount64) + (ulong)(frac * 100);
+                // Right press + release on the track end.
+                global::Avalonia.Input.Pointer rightPointer = new(21, PointerType.Mouse, isPrimary: true);
+                priority.RaiseEvent(new global::Avalonia.Input.PointerPressedEventArgs(
+                    track, rightPointer, window, trackPoint, stamp,
+                    new PointerPointProperties(RawInputModifiers.RightMouseButton, PointerUpdateKind.RightButtonPressed),
+                    KeyModifiers.None, clickCount: 1));
+                priority.RaiseEvent(new global::Avalonia.Input.PointerReleasedEventArgs(
+                    track, rightPointer, window, trackPoint, stamp + 1,
+                    new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.RightButtonReleased),
+                    KeyModifiers.None, MouseButton.Right));
+                // Middle press + release on the track end.
+                global::Avalonia.Input.Pointer middlePointer = new(22, PointerType.Mouse, isPrimary: true);
+                priority.RaiseEvent(new global::Avalonia.Input.PointerPressedEventArgs(
+                    track, middlePointer, window, trackPoint, stamp + 2,
+                    new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.MiddleButtonPressed),
+                    KeyModifiers.None, clickCount: 1));
+                priority.RaiseEvent(new global::Avalonia.Input.PointerReleasedEventArgs(
+                    track, middlePointer, window, trackPoint, stamp + 3,
+                    new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.MiddleButtonReleased),
+                    KeyModifiers.None, MouseButton.Middle));
+                Dispatcher.UIThread.RunJobs();
+                Assert.AreEqual(0d, priority.Value, "right/middle click at frac " + frac + " must never change the rating");
+                Assert.AreEqual(0d, karma.Value, "right/middle click at frac " + frac + " must not touch the karma slider");
+            }
+            // Primary tap at the RIGHT end still selects the top rating (the
+            // routed tap route must survive the new guard for left presses).
+            var rightEnd = track.TranslatePoint(new Point(track.Bounds.Width, track.Bounds.Height / 2), window)!.Value;
+            ulong rightStamp = unchecked((ulong)Environment.TickCount64) + 500;
+            global::Avalonia.Input.Pointer leftPointer = new(23, PointerType.Mouse, isPrimary: true);
+            priority.RaiseEvent(new global::Avalonia.Input.PointerPressedEventArgs(
+                track, leftPointer, window, rightEnd, rightStamp,
+                new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed),
+                KeyModifiers.None, clickCount: 1));
+            priority.RaiseEvent(new global::Avalonia.Input.PointerReleasedEventArgs(
+                track, leftPointer, window, rightEnd, rightStamp + 1,
+                new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased),
+                KeyModifiers.None, MouseButton.Left));
+            Dispatcher.UIThread.RunJobs();
+            Assert.AreEqual(track.Maximum, priority.Value, "a primary tap at the right end must select the top rating");
+            Assert.AreEqual(0, service.ConfirmCalls);
+        });
+    }
+
+    [TestMethod]
+    public void Attribute_ui_primary_track_tap_selects_at_both_ends_of_a_short_track()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            Pump(window);
+            var priority = FindAttributeControl<Slider>(window, CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + "BOD");
+            var track = priority.GetVisualDescendants().OfType<Track>().Single();
+            foreach ((double frac, double expected) in new[] { (0.0, 0d), (0.5, Math.Floor(track.Maximum / 2d)), (1.0, track.Maximum) })
+            {
+                var trackPoint = track.TranslatePoint(new Point(track.Bounds.Width * frac, track.Bounds.Height / 2), window)!.Value;
+                ulong stamp = unchecked((ulong)Environment.TickCount64) + (ulong)(frac * 40);
+                global::Avalonia.Input.Pointer leftPointer = new(31, PointerType.Mouse, isPrimary: true);
+                priority.RaiseEvent(new global::Avalonia.Input.PointerPressedEventArgs(
+                    track, leftPointer, window, trackPoint, stamp,
+                    new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed),
+                    KeyModifiers.None, clickCount: 1));
+                priority.RaiseEvent(new global::Avalonia.Input.PointerReleasedEventArgs(
+                    track, leftPointer, window, trackPoint, stamp + 1,
+                    new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased),
+                    KeyModifiers.None, MouseButton.Left));
+                Dispatcher.UIThread.RunJobs();
+                Assert.AreEqual(expected, priority.Value, "primary tap at frac " + frac + " must select " + expected);
+            }
+            Assert.AreEqual(0, service.ConfirmCalls);
+        });
+    }
+
+
+    [TestMethod]
+    public void Attribute_ui_journey_lookup_route_resolves_the_priority_slider()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            Pump(window);
+
+            // Mirror the journey runner's actual lookup route (gen30 ask item 1):
+            // the runner resolves the modal from the desktop window list and then
+            // walks GetVisualDescendants.OfType<Slider>() by AutomationId ==
+            // window constant + attr. The modal-resolution step is asserted by
+            // type (the window IS the dialog the runner resolves); the slider
+            // lookup + pool verification + bump leg are exercised verbatim.
+            var attrDialog = window as CreationAttributesAllocationWindow;
+            Assert.IsNotNull(attrDialog, "the journey lookup must resolve the attributes modal");
+            // The fixture drives the row set: iterate the projected rows so the
+            // journey-lookup mirror stays valid as the fixture evolves.
+            foreach (string attr in state.Attributes.Select(a => a.AttributeId))
+            {
+                var slider = attrDialog.GetVisualDescendants().OfType<Slider>()
+                    .FirstOrDefault(s => AutomationProperties.GetAutomationId(s)
+                        == CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + attr);
+                Assert.IsNotNull(slider, "journey lookup must resolve the priority slider for " + attr);
+                // Pool verification exactly as the runner does (gen30 ask item 1).
+                Assert.IsTrue(
+                    AutomationProperties.GetAutomationId(slider)!.StartsWith(
+                        CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix, StringComparison.Ordinal),
+                    "the resolved slider must carry the priority pool prefix for " + attr);
+                Assert.IsTrue(slider.IsEnabled || slider.Maximum == 0, "journey-resolvable rows must be adjustable or locked at max");
+                // The runner's bump leg: slider.Value = Math.Round(slider.Value) + 1.
+                double before = slider.Value;
+                slider.Value = Math.Round(slider.Value) + 1;
+                Dispatcher.UIThread.RunJobs();
+                Assert.AreEqual(Math.Min(before + 1, slider.Maximum), slider.Value, "journey bump must move " + attr);
+            }
+            // Karma lookups must NOT collide with priority ids (distinct prefixes).
+            var karmaSlider = attrDialog.GetVisualDescendants().OfType<Slider>()
+                .FirstOrDefault(s => AutomationProperties.GetAutomationId(s)
+                    == CreationAttributesAllocationWindow.KarmaSliderAutomationIdPrefix + "BOD");
+            Assert.IsNotNull(karmaSlider, "the karma lookup must resolve the karma slider");
+            Assert.AreNotEqual(
+                AutomationProperties.GetAutomationId(karmaSlider),
+                AutomationProperties.GetAutomationId(attrDialog.GetVisualDescendants().OfType<Slider>().First(s => AutomationProperties.GetAutomationId(s) == CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + "BOD")),
+                "karma and priority sliders must carry distinct automation ids");
+            Assert.AreEqual(0, service.ConfirmCalls, "journey-mirror lookups preview but never confirm");
+        });
+    }
+
     // Routed track tap on a slider's real track (two-slider window: used on
     // BOTH the priority and the karma sliders). Same idiom as the drag test.
     private static void RoutedTrackTap(Window window, Slider slider, ulong stamp)
