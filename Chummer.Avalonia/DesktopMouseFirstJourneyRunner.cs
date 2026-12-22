@@ -19385,15 +19385,12 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                 "manual-deep acceptance: the attributes allocation window did not open; a required manual leg failed");
         }
 
-        // Genuine typed allocation: click every still-enabled priority-up
-        // control round-robin until the Core presenter disables them all
-        // (budget exhausted) - a partial draft confirms legal but leaves the
-        // attributes step in-progress, which blocks the ordinary continue.
-        // Genuine typed allocation with human semantics: bump a row, observe
-        // Core's preview verdict through the confirm button, and undo a bump
-        // the budget rejects (a human clicks minus when the preview blocks).
-        // The modal never disables the up buttons at max (Adjust clamps), so
-        // value progress is read from each row's projection text.
+        // Genuine typed allocation with human semantics on the sliders-only
+        // modal: bump a row's priority slider by one level, observe Core's
+        // preview verdict through the confirm button, and undo a bump the
+        // budget rejects (a human drags back when the preview blocks).
+        // The slider clamps at max via Adjust, so value progress is read
+        // from each row's projection text.
         // Discover every allocatable row the modal actually projects, then
         // restrict to the eight mental/physical attributes. The
         // special-attributes budget (EDG/MAG/RES/DEP) is exact: any partial
@@ -19427,12 +19424,18 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                 if (current >= maximum)
                     continue;
 
-                string diag = await ClickControlAtomicallyAsync(attrDialog, "creation-attributes-priority-up-" + attr);
-                if (diag.Contains("resolved=False", StringComparison.Ordinal)
-                    || diag.Contains("enabled=False", StringComparison.Ordinal))
+                bool bumped = await Dispatcher.UIThread.InvokeAsync(() =>
                 {
+                    var slider = attrDialog.GetVisualDescendants().OfType<Slider>()
+                        .FirstOrDefault(s => AutomationProperties.GetAutomationId(s)
+                            == "creation-attributes-priority-slider-" + attr);
+                    if (slider is null || !slider.IsEnabled || slider.Value + 1 > slider.Maximum)
+                        return false;
+                    slider.Value = Math.Round(slider.Value) + 1;
+                    return true;
+                });
+                if (!bumped)
                     continue;
-                }
 
                 recordPointerAction();
                 bumps++;
@@ -19446,7 +19449,15 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                 }
 
                 // Core rejected the bumped draft: undo it and stop this row.
-                await ClickControlAtomicallyAsync(attrDialog, "creation-attributes-priority-down-" + attr);
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    var slider = attrDialog.GetVisualDescendants().OfType<Slider>
+                        ().FirstOrDefault(s => AutomationProperties.GetAutomationId(s)
+                            == "creation-attributes-priority-slider-" + attr);
+                    if (slider is null)
+                        return;
+                    slider.Value = Math.Max(0, Math.Round(slider.Value) - 1);
+                });
                 undos++;
                 Dispatcher.UIThread.RunJobs();
             }

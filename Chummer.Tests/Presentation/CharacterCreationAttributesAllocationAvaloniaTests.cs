@@ -31,12 +31,26 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
             var state = presenter.Load(overview).State!;
             var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
             window.Show();
-            FindAttributeControl<Button>(window, CreationAttributesAllocationWindow.PriorityUpAutomationIdPrefix + "BOD")
-                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var priority = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
             var karma = FindAttributeControl<Slider>(window, "creation-attributes-karma-slider-BOD");
+            Assert.AreEqual(0d, priority.Value, "slider starts at zero");
+            priority.Value = 1;
             Assert.AreEqual(1d, priority.Value,
-                "the Priority-up click seeds the priority slider to one level");
+                "setting the priority slider allocates one priority point");
+            Assert.IsFalse(window.GetVisualDescendants().OfType<Button>().Any(b =>
+                (AutomationProperties.GetAutomationId(b) ?? string.Empty).Contains("priority-up") ||
+                (AutomationProperties.GetAutomationId(b) ?? string.Empty).Contains("priority-down") ||
+                (AutomationProperties.GetAutomationId(b) ?? string.Empty).Contains("karma-up") ||
+                (AutomationProperties.GetAutomationId(b) ?? string.Empty).Contains("karma-down")),
+                "attribute rows must not contain plus or minus buttons");
+            var priorityDisplay = FindAttributeControl<TextBlock>(window, CreationAttributesAllocationWindow.PriorityValueAutomationIdPrefix + "BOD");
+            Assert.AreEqual("1", priorityDisplay.Text, "the priority value display tracks the slider");
+            var karmaDisplay = FindAttributeControl<TextBlock>(window, CreationAttributesAllocationWindow.KarmaValueAutomationIdPrefix + "BOD");
+            Assert.AreEqual("0", karmaDisplay.Text, "the karma value display starts at zero");
+            var priorityHeader = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Priority points");
+            Assert.AreEqual(1, Grid.GetColumn(priorityHeader), "the priority header labels the priority slider column");
+            var karmaHeader = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Karma levels");
+            Assert.AreEqual(3, Grid.GetColumn(karmaHeader), "the karma header labels the karma slider column");
             karma.Value = 1;
             Assert.AreEqual(1d, priority.Value,
                 "a Karma-level change must not move the priority slider");
@@ -130,8 +144,9 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
             window.Show();
 
             // Focus the BOD priority slider explicitly, then walk forward with
-            // Tab: the next focusable controls must be the same row's Karma
-            // slider and +/- steppers, i.e. Tab cannot jump past the row.
+            // Tab: the next focusable control must be the same row's Karma
+            // slider (no +/- steppers exist to tab through), i.e. Tab cannot
+            // jump past the row.
             var priority = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
             priority.Focus();
             Dispatcher.UIThread.RunJobs();
@@ -148,8 +163,8 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
             }
             Assert.IsTrue(visited.Any(v => v == "creation-attributes-karma-slider-BOD"),
                 "Tab order must reach the same row's Karma slider; visited: " + string.Join(",", visited));
-            Assert.IsTrue(visited.Any(v => v.Contains("creation-attributes-karma-")),
-                "Tab order must reach Karma steppers; visited: " + string.Join(",", visited));
+            Assert.IsTrue(visited.All(v => v.Contains("creation-attributes-karma-slider-") || v.Contains("creation-attributes-karma-value-") || !v.Contains("karma-")),
+                "Tab order must not reach any plus/minus stepper; visited: " + string.Join(",", visited));
         });
     }
 
