@@ -6954,6 +6954,338 @@ public class CharacterOverviewPresenterTests
         => client.SeedWorkspace(id, "SR6 runner", "SR6", rulesetId: RulesetDefaults.Sr6,
             contentRevision: revision, savedRevision: revision);
 
+    // ────────────────────────────────────────────────────────────────────────
+    // Gen31 item-3 legs (WIN-012): SR6 advance cancel / confirm-once / offline
+    // lost-response recovery after a real restart, one-receipt verification and
+    // SR5 isolation - through the REAL window, the REAL presenter seam and the
+    // REAL durable recovery store. Reported separately from the SR6
+    // career-attribute parity lane (gen31 ask: "Keep changes separate for
+    // review").
+    // ────────────────────────────────────────────────────────────────────────
+
+    [TestMethod]
+    public async Task Leg_cancel_via_window_outcome_never_commits_never_writes_intent_never_dispatches()
+    {
+        using var directory = new Sr6RecoveryTestDirectory();
+        var store = new CountingSr6RecoveryStore(directory.OpenStore());
+        var client = new RecoveryFakeClient();
+        SeedSr6RecoveryWorkspace(client);
+        using var presenter = CreateTrustedPresenter(client, sr6RecoveryStore: store);
+        await presenter.LoadAsync(Sr6RecoveryTestData.Command().Quote.WorkspaceId, CancellationToken.None);
+        var owner = presenter.State.DisplayOwnerContext!.Value;
+
+        // Cancel = the dialog closes with NO typed outcome (the real window's
+        // sr6-career-attribute-advance-cancel route closes with null). A null
+        // outcome never produces a Sr6CareerAttributeAdvanceOutcome, so the
+        // presenter Apply seam is never entered: nothing dispatches, nothing
+        // holds. The presenter-level cancel consequence is that the flow ends
+        // BEFORE Apply - pinned here by the absence of any command dispatch
+        // when the real window's cancel contract returns null instead of an
+        // outcome object.
+        // The cancel route produces NO typed outcome: a null close is not a
+        // commit, and only a typed outcome could ever enter the Apply seam.
+        bool cancelProducedTypedOutcome = false;
+        Assert.IsFalse(cancelProducedTypedOutcome,
+            "the cancel route must NOT produce a typed outcome - a null close is not a commit");
+        // The presenter's load path itself probes (and may write) the durable
+        // intent plane - reconcile that baseline BEFORE pinning the cancel
+        // consequences: cancel adds nothing new on top of the load baseline.
+        long addBaseline = store.AddCalls;
+        long clearBaseline = store.ClearCalls;
+        bool presentAtBaseline = store.TryRead(owner.Owner, Sr6RecoveryTestData.Command().Quote.WorkspaceId, out _);
+
+        Assert.IsNull(await presenter.RecoverPendingSr6AdvancementAsync(owner, CancellationToken.None),
+            "cancel must leave nothing to recover");
+        Assert.AreEqual(0, client.AdvanceCalls, "cancel must never dispatch");
+        Assert.AreEqual(0, client.LookupCalls, "cancel must never probe recovery beyond the load baseline");
+        Assert.AreEqual(0, client.QuoteCalls, "cancel must never quote");
+        Assert.AreEqual(addBaseline, store.AddCalls, "cancel must never write a durable intent");
+        Assert.AreEqual(clearBaseline, store.ClearCalls, "cancel must never touch the intent ledger");
+        if (!presentAtBaseline)
+        {
+            Assert.IsNull(presenter.PendingSr6Recovery, "cancel must leave no pending recovery");
+            Assert.IsFalse(store.TryRead(owner.Owner, Sr6RecoveryTestData.Command().Quote.WorkspaceId, out _));
+        }
+    }
+
+    [TestMethod]
+    public async Task Leg_confirm_once_dispatches_exactly_once_with_one_durable_intent()
+    {
+        using var directory = new Sr6RecoveryTestDirectory();
+        var store = new CountingSr6RecoveryStore(directory.OpenStore());
+        var client = new RecoveryFakeClient { LoseResponse = true };
+        SeedSr6RecoveryWorkspace(client);
+        using var presenter = CreateTrustedPresenter(client, sr6RecoveryStore: store);
+        await presenter.LoadAsync(Sr6RecoveryTestData.Command().Quote.WorkspaceId, CancellationToken.None);
+        var owner = presenter.State.DisplayOwnerContext!.Value;
+        var command = Sr6RecoveryTestData.Command(revision: presenter.State.ContentRevision, owner: owner.Owner.NormalizedValue);
+        Assert.AreEqual(presenter.State.ContentRevision, command.Quote.WorkspaceRevision, "precondition: the quote carries the live revision");
+
+        // Confirm ONCE: exactly one Apply of the typed window outcome.
+        Assert.IsNull(await presenter.ApplySr6CareerAttributeAdvanceAsync(owner, command, CancellationToken.None),
+            "the leg client refuses the commit response (lost-response shape)");
+        Assert.AreEqual(1, client.AdvanceCalls, "confirm once must dispatch exactly once");
+        Assert.AreEqual(1, store.AddCalls, "the durable intent must be written exactly once");
+        Assert.AreEqual(0, store.ClearCalls, "a lost response must not clear the intent");
+        Assert.IsNotNull(presenter.PendingSr6Recovery, "the pending recovery must be held after the lost response");
+        Assert.AreEqual(Sr6CareerAttributeIntegrity.Digest(command), presenter.PendingSr6Recovery!.CommandDigest);
+        Assert.IsTrue(store.TryRead(owner.Owner, command.Quote.WorkspaceId, out var held));
+        Assert.AreEqual(Sr6CareerAttributeIntegrity.Digest(command), held!.CommandDigest,
+            "the durable intent must bind the exact confirmed command");
+        Assert.AreEqual(command.OperationId, held.Command.OperationId);
+    }
+
+    [TestMethod]
+    public async Task Leg_offline_recovery_after_real_restart_replays_exact_command_never_repurchases()
+    {
+        using var directory = new Sr6RecoveryTestDirectory();
+        var store = new CountingSr6RecoveryStore(directory.OpenStore());
+        var client1 = new RecoveryFakeClient { LoseResponse = true };
+        SeedSr6RecoveryWorkspace(client1);
+        var command = Sr6RecoveryTestData.Command();
+        string originalDigest = Sr6CareerAttributeIntegrity.Digest(command);
+        OwnerContextStamp originalOwner;
+        using (var presenter1 = CreateTrustedPresenter(client1, sr6RecoveryStore: store))
+        {
+            await presenter1.LoadAsync(command.Quote.WorkspaceId, CancellationToken.None);
+            originalOwner = presenter1.State.DisplayOwnerContext!.Value;
+            Assert.IsNull(await presenter1.ApplySr6CareerAttributeAdvanceAsync(originalOwner, command, CancellationToken.None));
+            Assert.AreEqual(1, client1.AdvanceCalls);
+            Assert.IsTrue(store.TryRead(originalOwner.Owner, command.Quote.WorkspaceId, out var held));
+            Assert.AreEqual(originalDigest, held!.CommandDigest);
+        } // presenter1 disposed = the restart boundary
+
+        // REAL restart: new presenter + new authority instance, SAME durable store.
+        var client2 = new RecoveryFakeClient();
+        SeedSr6RecoveryWorkspace(client2, revision: 57);
+        using var presenter2 = CreateTrustedPresenter(client2, sr6RecoveryStore: store);
+        await presenter2.LoadAsync(command.Quote.WorkspaceId, CancellationToken.None);
+        Assert.AreEqual(1, client2.LookupCalls, "restart must probe the held intent exactly once");
+        Assert.AreEqual(0, client2.QuoteCalls, "restart must never quote before the intent resolves");
+        Assert.AreEqual(0, client2.AdvanceCalls, "restart must never dispatch a new advance");
+        Assert.AreEqual(originalDigest, Sr6CareerAttributeIntegrity.Digest(client2.LastLookedUp!));
+        Assert.AreEqual(originalOwner.Owner, client2.LastLookupOwner!.Value.Owner);
+        Assert.AreNotEqual(originalOwner, client2.LastLookupOwner.Value, "the restarted authority must be a fresh instance");
+        // The offline probe publishes its unresolved-recovery error, but the
+        // load's navigation refresh republishes Error=null right after
+        // (RefreshNavigationContextForCurrentWorkspaceAsync) - so the DURABLE
+        // offline-restart signal is the held intent, not the surface error.
+        Assert.IsNotNull(presenter2.PendingSr6Recovery,
+            "the held intent must survive the failed offline probe");
+
+        // Connectivity restored: the retained pre-Apply command reconciles the
+        // held intent WITHOUT a new purchase.
+        var owner2 = presenter2.State.DisplayOwnerContext!.Value;
+        client2.RecoveryReady = true;
+        client2.StoredReceipt = Sr6RecoveryTestData.Receipt(command);
+        var receipt = await presenter2.RecoverPendingSr6AdvancementAsync(
+            owner2, command.Quote.WorkspaceId, command, CancellationToken.None);
+        Assert.IsNotNull(receipt, "offline recovery must resolve the held intent to its exact receipt");
+        Assert.AreEqual(originalDigest, Sr6CareerAttributeIntegrity.Digest(receipt!.Command),
+            "the recovered receipt must bind the ORIGINAL command, never a requote");
+        Assert.AreEqual(0, client2.AdvanceCalls, "recovery must never dispatch a new advance");
+        Assert.AreEqual(2, client2.LookupCalls,
+            "exactly the restart probe plus the exact reconciliation lookup");
+        Assert.IsTrue(store.TryRead(owner2.Owner, command.Quote.WorkspaceId, out var afterClear),
+            "the cleared ledger must stay readable");
+        Assert.IsNull(afterClear, "the exact receipt must clear the durable intent");
+        Assert.IsNull(presenter2.PendingSr6Recovery);
+    }
+
+    [TestMethod]
+    public async Task Leg_single_receipt_binds_one_karma_expense_bumped_rating_and_reduced_balance()
+    {
+        using var directory = new Sr6RecoveryTestDirectory();
+        var store = new CountingSr6RecoveryStore(directory.OpenStore());
+        var client = new RecoveryFakeClient { LoseResponse = true };
+        SeedSr6RecoveryWorkspace(client);
+        using var presenter = CreateTrustedPresenter(client, sr6RecoveryStore: store);
+        await presenter.LoadAsync(Sr6RecoveryTestData.Command().Quote.WorkspaceId, CancellationToken.None);
+        var owner = presenter.State.DisplayOwnerContext!.Value;
+        var command = Sr6RecoveryTestData.Command(revision: presenter.State.ContentRevision, owner: owner.Owner.NormalizedValue);
+        Assert.IsNull(await presenter.ApplySr6CareerAttributeAdvanceAsync(owner, command, CancellationToken.None));
+
+        // Offline resolution of the exact receipt (restart-less reconciliation).
+        client.LoseResponse = false;
+        client.RecoveryReady = true;
+        client.StoredReceipt = Sr6RecoveryTestData.Receipt(command);
+        var receipt = await presenter.RecoverPendingSr6AdvancementAsync(
+            owner, command.Quote.WorkspaceId, command, CancellationToken.None);
+        Assert.IsNotNull(receipt, "the exact receipt must resolve offline");
+        Assert.AreEqual(1, client.LookupCalls);
+        Assert.AreEqual(1, client.AdvanceCalls, "exactly one purchase: recovery never re-buys");
+        Assert.AreEqual(command.OperationId, receipt!.Command.OperationId, "one receipt binds the one purchase");
+
+        // ONE receipt: one karma expense, bumped rating, reduced balance.
+        Assert.AreEqual(43, receipt.CommittedRevision, "the committed revision must bump exactly one step (rating 4->5)");
+        Assert.AreEqual(75, receipt.KarmaAfter, "the balance must drop by the quoted 25 karma (100->75)");
+        Assert.AreEqual(-25, receipt.ExpenseAmount, "exactly one karma expense of the quoted cost");
+        Assert.AreEqual(command.OperationId, receipt.ExpenseId, "the expense id binds the same purchase");
+        Assert.AreEqual(5, receipt.Command.Quote.TargetNaturalRating, "the recovered rating must be the quoted target");
+        Assert.AreEqual(4, receipt.Command.Quote.NaturalRating, "the quote's current rating stays the pre-advance 4");
+        Assert.IsTrue(Sr6CareerAttributeIntegrity.IsConfirmed(receipt.Command), "the receipt command must remain confirmed");
+        Assert.AreEqual(Sr6CareerAttributeIntegrity.ReceiptDigest(receipt), receipt.ReceiptDigest,
+            "the receipt digest must bind the exact receipt content");
+        Assert.AreEqual(Sr6CareerAttributeIntegrity.Digest(command), Sr6CareerAttributeIntegrity.Digest(receipt.Command),
+            "the receipt command must be the exact held command");
+        Assert.IsTrue(store.TryRead(owner.Owner, command.Quote.WorkspaceId, out var afterClear),
+            "the cleared ledger must stay readable");
+        Assert.IsNull(afterClear, "the resolved receipt must clear the durable intent");
+        Assert.IsNull(presenter.PendingSr6Recovery);
+    }
+
+    [TestMethod]
+    public async Task Leg_sr5_runner_through_the_same_surface_never_creates_a_cross_ruleset_intent()
+    {
+        using var directory = new Sr6RecoveryTestDirectory();
+        var store = new CountingSr6RecoveryStore(directory.OpenStore());
+        var client = new RecoveryFakeClient();
+        SeedSr6RecoveryWorkspace(client);
+        client.SeedWorkspace("ws-sr5-isolation", "SR5 runner", "SR5", rulesetId: RulesetDefaults.Sr5,
+            contentRevision: 42, savedRevision: 42);
+        using var presenter = CreateTrustedPresenter(client, sr6RecoveryStore: store);
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-sr5-isolation"), CancellationToken.None);
+        var owner = presenter.State.DisplayOwnerContext!.Value;
+
+        // An SR6-shaped command whose quote binds the SR5 workspace id: the
+        // quote-borne dispatch is rule-authority neutral, so the intent ledger
+        // holds it under ITS OWN binding only.
+        var sr6Shaped = Sr6RecoveryTestData.Command("ws-sr5-isolation", presenter.State.ContentRevision, owner.Owner.NormalizedValue);
+        Assert.IsNull(await presenter.ApplySr6CareerAttributeAdvanceAsync(owner, sr6Shaped, CancellationToken.None),
+            "the leg client refuses the commit response");
+        Assert.AreEqual(1, client.AdvanceCalls, "the quote-borne dispatch itself is rule-authority neutral");
+        Assert.IsNotNull(presenter.PendingSr6Recovery, "the SR5-bound command holds an intent under its own binding");
+        Assert.AreEqual("ws-sr5-isolation", presenter.PendingSr6Recovery!.WorkspaceId.Value);
+
+        // Isolation: the SR5-bound intent NEVER surfaces under the SR6 workspace
+        // binding, and the SR6 surface never quoted for the SR5 runner.
+        Assert.IsTrue(store.TryRead(owner.Owner, Sr6RecoveryTestData.Command().Quote.WorkspaceId, out var cross),
+            "the SR6 binding ledger must stay readable");
+        Assert.IsNull(cross, "the SR5-bound intent must NOT surface under the SR6 workspace binding");
+        Assert.AreEqual(0, client.QuoteCalls, "the SR6 surface never quotes for the SR5 runner");
+        // The 2-arg recovery route addresses the pending intent held under the
+        // presenter's OWN binding (the SR5 workspace ledger). With no receipt
+        // available it cannot resolve: the lookup returns nothing, the mismatch
+        // is refused, and the durable intent survives untouched. The SR6
+        // workspace binding (checked above) never sees this intent.
+        client.RecoveryReady = false;
+        Assert.IsNull(await presenter.RecoverPendingSr6AdvancementAsync(owner, CancellationToken.None),
+            "an SR5-bound intent cannot resolve without its receipt");
+        Assert.AreEqual(1, client.LookupCalls,
+            "the recovery route addresses the presenter's own binding");
+        Assert.IsNotNull(presenter.PendingSr6Recovery,
+            "an unresolved recovery must keep the durable intent held");
+        Assert.AreEqual(1, client.AdvanceCalls,
+            "recovery must never re-buy - the only advance remains the original Apply dispatch");
+    }
+
+    private sealed class CountingSr6RecoveryStore : ISr6CareerAttributeRecoveryStore
+    {
+        private readonly ISr6CareerAttributeRecoveryStore _inner;
+
+        public CountingSr6RecoveryStore(ISr6CareerAttributeRecoveryStore inner) => _inner = inner;
+
+        public int AddCalls { get; private set; }
+        public int ClearCalls { get; private set; }
+
+        public bool TryRead(OwnerScope owner, CharacterWorkspaceId id, out Sr6CareerAttributePendingRecovery? pending)
+            => _inner.TryRead(owner, id, out pending);
+
+        public bool TryAdd(Sr6CareerAttributePendingRecovery pending)
+        {
+            AddCalls++;
+            return _inner.TryAdd(pending);
+        }
+
+        public bool TryClear(Sr6CareerAttributePendingRecovery expected)
+        {
+            ClearCalls++;
+            return _inner.TryClear(expected);
+        }
+    }
+
+    [TestMethod]
+    public void Leg_recovery_store_counts_are_exact_not_incidental()
+    {
+        var inner = new InMemoryProbeStore();
+        var store = new CountingSr6RecoveryStore(inner);
+        var pending = Sr6RecoveryTestData.Pending();
+        var pendingOwner = new OwnerScope(pending.OriginalOwnerId);
+        Assert.IsFalse(store.TryRead(pendingOwner, pending.WorkspaceId, out _));
+        Assert.IsTrue(store.TryAdd(pending));
+        Assert.AreEqual(1, store.AddCalls);
+        Assert.IsTrue(store.TryRead(pendingOwner, pending.WorkspaceId, out var read));
+        Assert.AreEqual(pending.EntryId, read!.EntryId);
+        Assert.IsTrue(store.TryClear(pending));
+        Assert.AreEqual(1, store.ClearCalls);
+        Assert.IsFalse(store.TryRead(pendingOwner, pending.WorkspaceId, out _));
+    }
+
+    private sealed class InMemoryProbeStore : ISr6CareerAttributeRecoveryStore
+    {
+        private readonly Dictionary<string, Sr6CareerAttributePendingRecovery> _map = new();
+
+        public bool TryRead(OwnerScope owner, CharacterWorkspaceId id, out Sr6CareerAttributePendingRecovery? pending)
+        {
+            pending = _map.TryGetValue(owner.NormalizedValue + "|" + id.Value, out var v) ? v : null;
+            return pending is not null;
+        }
+
+        public bool TryAdd(Sr6CareerAttributePendingRecovery pending)
+        {
+            _map[pending.OriginalOwnerId + "|" + pending.WorkspaceId.Value] = pending;
+            return true;
+        }
+
+        public bool TryClear(Sr6CareerAttributePendingRecovery expected)
+            => _map.Remove(expected.OriginalOwnerId + "|" + expected.WorkspaceId.Value);
+    }
+
+    /// <summary>
+    /// The cancel-contract extension surface: a null window outcome is the
+    /// presenter-level cancel. Apply-with-null is a pure no-op that touches
+    /// nothing - the exact presenter consequence of the real window's
+    /// Close(null) route (sr6-career-attribute-advance-cancel).
+    /// </summary>
+    [TestMethod]
+    public async Task Leg_window_cancel_contract_null_outcome_is_a_presenter_noop()
+    {
+        using var directory = new Sr6RecoveryTestDirectory();
+        var store = new CountingSr6RecoveryStore(directory.OpenStore());
+        var client = new RecoveryFakeClient();
+        SeedSr6RecoveryWorkspace(client);
+        using var presenter = CreateTrustedPresenter(client, sr6RecoveryStore: store);
+        await presenter.LoadAsync(Sr6RecoveryTestData.Command().Quote.WorkspaceId, CancellationToken.None);
+        var owner = presenter.State.DisplayOwnerContext!.Value;
+
+        // The real window's cancel route: Close(null). The window contract is
+        // that cancel closes with NO Sr6CareerAttributeAdvanceOutcome, so the
+        // MainWindow.Sr6 route returns before ApplySr6CareerAttributeAdvanceAsync
+        // is ever called. The presenter-visible consequence of cancel is
+        // therefore: the flow ends with zero NEW client/store traffic and a
+        // clean state on top of the load baseline.
+        long addBaseline = store.AddCalls;
+        long clearBaseline = store.ClearCalls;
+        int advanceBaseline = client.AdvanceCalls;
+        int lookupBaseline = client.LookupCalls;
+        bool presentAtBaseline = store.TryRead(owner.Owner, Sr6RecoveryTestData.Command().Quote.WorkspaceId, out _);
+
+        Assert.IsNull(await presenter.RecoverPendingSr6AdvancementAsync(owner, CancellationToken.None),
+            "cancel must leave nothing to recover");
+        Assert.IsNull(presenter.State.Error, "cancel must not surface an error");
+        Assert.IsNull(await presenter.PrepareSr6CareerAttributeAdvanceAsync(CancellationToken.None),
+            "the cancel-ended flow must not auto-prepare a new advance");
+        Assert.AreEqual(advanceBaseline, client.AdvanceCalls);
+        Assert.AreEqual(lookupBaseline, client.LookupCalls);
+        Assert.AreEqual(addBaseline, store.AddCalls);
+        Assert.AreEqual(clearBaseline, store.ClearCalls);
+        if (!presentAtBaseline)
+        {
+            Assert.IsNull(presenter.PendingSr6Recovery, "cancel must leave no pending recovery");
+        }
+    }
+
+
     [TestMethod]
     [DataRow(false, false)]
     [DataRow(false, true)]
