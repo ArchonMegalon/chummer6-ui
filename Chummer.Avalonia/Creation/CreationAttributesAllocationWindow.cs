@@ -14,12 +14,19 @@ namespace Chummer.Avalonia.Creation
 {
     /// <summary>
     /// Modal attributes-allocation editor for the desktop creation wizard. Presents
-    /// every authoritative attribute row with one priority-point slider and one
-    /// karma-level slider per adjustable attribute (no plus/minus buttons) in the
-    /// Chummer5a column layout, re-previews through Core on every change
+    /// every authoritative attribute row with EXACTLY ONE visible rating slider per
+    /// adjustable attribute (no plus/minus steppers) plus a page-level funding
+    /// selector (Priority / Karma radio pair) that chooses which pool the single
+    /// slider adjusts. The unfunded pool's allocation is preserved untouched and
+    /// never charged implicitly; costs stay in the quiet footer. Re-previews through
+    /// Core on every change
     /// (<see cref="CharacterCreationAttributesInteractionPresenter.Prepare"/>), and
     /// confirms only after an explicit click bound to the original character,
     /// account and revision. Core owns the resulting ratings and costs.
+    /// Gen29 revision (controller comments 7949481261 + 7949167432): one visible
+    /// slider per attribute, total; a single shared Priority/Karma selection for
+    /// the page; keep the other pool intact when changing the selected one;
+    /// honor Core min/max; preserve existing splits; never silently spend Karma.
     /// </summary>
     public sealed class CreationAttributesAllocationWindow : Window
     {
@@ -28,6 +35,10 @@ namespace Chummer.Avalonia.Creation
         public const string RowAutomationIdPrefix = "creation-attributes-row-";
         public const string PriorityValueAutomationIdPrefix = "creation-attributes-priority-value-";
         public const string KarmaValueAutomationIdPrefix = "creation-attributes-karma-value-";
+        public const string SliderAutomationIdPrefix = "creation-attributes-slider-";
+        public const string FundingPriorityAutomationId = "creation-attributes-funding-priority";
+        public const string FundingKarmaAutomationId = "creation-attributes-funding-karma";
+        public const string FundingSelectionCaptionAutomationId = "creation-attributes-funding-selection";
         public const string ProjectionAutomationIdPrefix = "creation-attributes-projection-";
 
         private readonly CharacterCreationAttributesInteractionPresenter _presenter;
@@ -41,6 +52,10 @@ namespace Chummer.Avalonia.Creation
         private readonly TextBlock _statusCaption;
         private readonly Button _confirmButton;
         private CharacterCreationAttributesPreparedPreview? _prepared;
+        private string _fundingPool = "priority";
+        private TextBlock _fundingCaption = null!;
+        private RadioButton _priorityPoolButton = null!;
+        private RadioButton _karmaPoolButton = null!;
 
         /// <summary>True when Core accepted the final confirm.</summary>
         public bool Confirmed { get; private set; }
@@ -55,23 +70,20 @@ namespace Chummer.Avalonia.Creation
         {
             public RowControls(
                 string attributeId,
-                Slider prioritySlider,
-                Slider karmaSlider,
+                Slider slider,
                 TextBlock priorityValue,
                 TextBlock karmaValue,
                 TextBlock projection)
             {
                 AttributeId = attributeId;
-                PrioritySlider = prioritySlider;
-                KarmaSlider = karmaSlider;
+                Slider = slider;
                 PriorityValue = priorityValue;
                 KarmaValue = karmaValue;
                 Projection = projection;
             }
 
             public string AttributeId { get; }
-            public Slider PrioritySlider { get; }
-            public Slider KarmaSlider { get; }
+            public Slider Slider { get; }
             public TextBlock PriorityValue { get; }
             public TextBlock KarmaValue { get; }
             public TextBlock Projection { get; }
@@ -98,20 +110,46 @@ namespace Chummer.Avalonia.Creation
             Content = scroll;
 
             panel.Children.Add(Caption(
-                "Priority points first, karma levels second. Every change previews through Core; the button below applies the shown allocation explicitly."));
+                "One rating slider per attribute. The funding selector chooses which pool the slider adjusts; the unfunded pool's allocation is preserved and never charged implicitly."));
             _budgetSummary = Caption(string.Empty);
             _previewCaption = Caption(string.Empty);
             panel.Children.Add(_budgetSummary);
             panel.Children.Add(_previewCaption);
+
+            // Page-level funding selector (gen29 revision): one shared Priority/Karma
+            // selection for the page. Switching pools never writes to the other pool.
+            var fundingRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            _fundingCaption = new TextBlock
+            {
+                Text = "Funding pool: Priority points",
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            AutomationProperties.SetAutomationId(_fundingCaption, FundingSelectionCaptionAutomationId);
+            _priorityPoolButton = new RadioButton { Content = "Priority points", GroupName = "creation-attributes-funding" };
+            AutomationProperties.SetAutomationId(_priorityPoolButton, FundingPriorityAutomationId);
+            AutomationProperties.SetName(_priorityPoolButton, "Fund with priority points");
+            _karmaPoolButton = new RadioButton { Content = "Karma levels", GroupName = "creation-attributes-funding" };
+            AutomationProperties.SetAutomationId(_karmaPoolButton, FundingKarmaAutomationId);
+            AutomationProperties.SetName(_karmaPoolButton, "Fund with Karma levels");
+            _priorityPoolButton.IsChecked = true;
+            _priorityPoolButton.Click += (_, _) => SelectFundingPool("priority");
+            _karmaPoolButton.Click += (_, _) => SelectFundingPool("karma");
+            fundingRow.Children.Add(_fundingCaption);
+            fundingRow.Children.Add(_priorityPoolButton);
+            fundingRow.Children.Add(_karmaPoolButton);
+            panel.Children.Add(fundingRow);
             panel.Children.Add(new Separator());
 
             // Chummer5a layout: the column labels live in a single header row
             // above the allocation rows instead of per-row captions.
-            var columnHeader = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("96,*,34,*,34"), ColumnSpacing = 4 };
-            var priorityHeader = new TextBlock { Text = "Priority points", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(priorityHeader, 1);
-            var karmaHeader = new TextBlock { Text = "Karma levels", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            var columnHeader = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("96,*,34,34"), ColumnSpacing = 4 };
+            var sliderHeader = new TextBlock { Text = "Rating (selected pool)", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(sliderHeader, 1);
+            var priorityHeader = new TextBlock { Text = "Priority", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(priorityHeader, 2);
+            var karmaHeader = new TextBlock { Text = "Karma", FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(karmaHeader, 3);
+            columnHeader.Children.Add(sliderHeader);
             columnHeader.Children.Add(priorityHeader);
             columnHeader.Children.Add(karmaHeader);
             panel.Children.Add(columnHeader);
@@ -163,7 +201,7 @@ namespace Chummer.Avalonia.Creation
         private Control BuildRow(CharacterCreationAttributeProjection row, CharacterCreationAttributesInteractionState state)
         {
             _ = state;
-            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("96,*,34,*,34"), ColumnSpacing = 4 };
+            var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("96,*,34,34"), ColumnSpacing = 4 };
             var name = new TextBlock
             {
                 Text = row.AttributeId,
@@ -173,13 +211,16 @@ namespace Chummer.Avalonia.Creation
             };
             Grid.SetColumn(name, 0);
 
+            // ONE visible rating slider per row (gen29 revision): it adjusts the
+            // currently selected funding pool only.
             int maxLevels = Math.Max(0, row.Maximum - row.Minimum);
-            var prioritySlider = CreationAllocationSlider.Create("creation-attributes-priority-slider-" + row.AttributeId,
-                row.AttributeId + " priority points", maxLevels, _priority[row.AttributeId], row.IsEnabled);
-            var karmaSlider = CreationAllocationSlider.Create("creation-attributes-karma-slider-" + row.AttributeId,
-                row.AttributeId + " Karma levels", maxLevels, _karma[row.AttributeId], row.IsEnabled);
-            prioritySlider.ValueChanged += (_, _) => Adjust(row, (int)prioritySlider.Value - _priority[row.AttributeId], 0);
-            karmaSlider.ValueChanged += (_, _) => Adjust(row, 0, (int)karmaSlider.Value - _karma[row.AttributeId]);
+            var slider = CreationAllocationSlider.Create(
+                SliderAutomationIdPrefix + row.AttributeId,
+                row.AttributeId + " priority points",
+                maxLevels,
+                SelectedAllocation(row.AttributeId),
+                row.IsEnabled);
+            slider.ValueChanged += (_, _) => Adjust(row, (int)Math.Round(slider.Value) - SelectedAllocation(row.AttributeId));
 
             var priorityValue = new TextBlock
             {
@@ -201,14 +242,12 @@ namespace Chummer.Avalonia.Creation
             };
             AutomationProperties.SetAutomationId(karmaValue, KarmaValueAutomationIdPrefix + row.AttributeId);
             AutomationProperties.SetName(karmaValue, row.AttributeId + " Karma levels");
-            Grid.SetColumn(karmaValue, 4);
+            Grid.SetColumn(karmaValue, 3);
 
             grid.Children.Add(name);
-            Grid.SetColumn(prioritySlider, 1);
-            grid.Children.Add(prioritySlider);
+            Grid.SetColumn(slider, 1);
+            grid.Children.Add(slider);
             grid.Children.Add(priorityValue);
-            Grid.SetColumn(karmaSlider, 3);
-            grid.Children.Add(karmaSlider);
             grid.Children.Add(karmaValue);
 
             var wrapper = new StackPanel { Spacing = 2 };
@@ -218,19 +257,46 @@ namespace Chummer.Avalonia.Creation
             wrapper.Children.Add(projection);
             if (!row.IsEnabled && row.DisableReasons.Count > 0)
                 wrapper.Children.Add(Caption("Disabled: " + string.Join(", ", row.DisableReasons)));
-            _rows.Add(new RowControls(row.AttributeId, prioritySlider, karmaSlider, priorityValue, karmaValue, projection));
+            _rows.Add(new RowControls(row.AttributeId, slider, priorityValue, karmaValue, projection));
             return wrapper;
         }
 
-        private void Adjust(CharacterCreationAttributeProjection row, int priority, int karma)
+        private void Adjust(CharacterCreationAttributeProjection row, int delta)
         {
-            int maxLevels = Math.Max(0, row.Maximum - row.Minimum);
-            int nextPriority = Math.Clamp(_priority[row.AttributeId] + priority, 0, maxLevels);
-            int nextKarma = Math.Clamp(_karma[row.AttributeId] + karma, 0, maxLevels);
-            if (nextPriority == _priority[row.AttributeId] && nextKarma == _karma[row.AttributeId])
+            if (delta == 0)
                 return;
-            _priority[row.AttributeId] = nextPriority;
-            _karma[row.AttributeId] = nextKarma;
+            var pool = _fundingPool == "priority" ? _priority : _karma;
+            int maxLevels = Math.Max(0, row.Maximum - row.Minimum);
+            int next = Math.Clamp(pool[row.AttributeId] + delta, 0, maxLevels);
+            if (next == pool[row.AttributeId])
+                return;
+            pool[row.AttributeId] = next;
+            Reprepare();
+        }
+
+        private int SelectedAllocation(string attributeId)
+            => _fundingPool == "priority" ? _priority[attributeId] : _karma[attributeId];
+
+        private void SelectFundingPool(string pool)
+        {
+            if (_fundingPool == pool)
+                return;
+            // Switching pools must never write to the other pool: the unfunded
+            // pool's allocation is preserved untouched (no implicit Karma charge).
+            _fundingPool = pool;
+            _priorityPoolButton.IsChecked = pool == "priority";
+            _karmaPoolButton.IsChecked = pool == "karma";
+            _fundingCaption.Text = pool == "priority"
+                ? "Funding pool: Priority points"
+                : "Funding pool: Karma levels";
+            foreach (RowControls row in _rows)
+            {
+                AutomationProperties.SetName(
+                    row.Slider, row.AttributeId + (pool == "priority" ? " priority points" : " Karma levels"));
+            }
+            SetStatus(pool == "karma"
+                ? "Funding with Karma levels. Priority allocations are preserved; Karma is charged only by explicit slider moves."
+                : "Funding with priority points. Karma allocations are preserved.");
             Reprepare();
         }
 
@@ -243,13 +309,10 @@ namespace Chummer.Avalonia.Creation
             {
                 row.PriorityValue.Text = _priority[row.AttributeId].ToString(CultureInfo.InvariantCulture);
                 row.KarmaValue.Text = _karma[row.AttributeId].ToString(CultureInfo.InvariantCulture);
-                if (row.PrioritySlider.Value != _priority[row.AttributeId])
+                int selected = SelectedAllocation(row.AttributeId);
+                if (Math.Round(row.Slider.Value) != selected)
                 {
-                    row.PrioritySlider.Value = _priority[row.AttributeId];
-                }
-                if (row.KarmaSlider.Value != _karma[row.AttributeId])
-                {
-                    row.KarmaSlider.Value = _karma[row.AttributeId];
+                    row.Slider.Value = selected;
                 }
             }
 
