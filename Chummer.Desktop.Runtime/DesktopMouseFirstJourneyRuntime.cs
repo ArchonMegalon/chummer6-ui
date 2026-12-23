@@ -426,7 +426,101 @@ public static class DesktopMouseFirstJourneyRuntime
             CountingSr6CareerAttributeRecoveryStore.Snapshot().TryRead,
             CountingSr6CareerAttributeRecoveryStore.Snapshot().TryAdd,
             CountingSr6CareerAttributeRecoveryStore.Snapshot().TryClear,
-            _dispatchAttempts);
+            _dispatchAttempts);    /// <summary>Gen36 (T65): TRUE when every real-boundary counter is zero -
+    /// the proof a rejection happened BEFORE any load/store/dispatch.</summary>
+    public static bool Sr6ControlStoppedBeforeAnyBoundary(
+        (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
+        => observed.Loads == 0 && observed.Reads == 0 && observed.Adds == 0
+            && observed.Clears == 0 && observed.Dispatches == 0;
+
+    /// <summary>Gen36 (T65): TRUE when the equal-ID control stopped at the
+    /// EMPTY store: exactly the pre-open TryRead happened (reads==1) and no
+    /// load, no add, no clear, no dispatch followed.</summary>
+    public static bool Sr6ControlStoppedAtEmptyStore(
+        (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
+        => observed.Loads == 0 && observed.Reads == 1 && observed.Adds == 0
+            && observed.Clears == 0 && observed.Dispatches == 0;
+
+    public const string Sr6OfflineRecoverControlReceiptEnvironmentVariable =
+        "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_CONTROL_RECEIPT";
+
+    /// <summary>Gen36 (T65): per-scenario control receipts derive their own
+    /// path from one configured base so each scenario has ONE writer to its
+    /// OWN file (distinct receipts, provable).</summary>
+    public static string Sr6ControlReceiptPathFor(string basePath, string scenario)
+    {
+        string dir = Path.GetDirectoryName(Path.GetFullPath(basePath)) ?? ".";
+        string name = Path.GetFileNameWithoutExtension(basePath);
+        string ext = Path.GetExtension(basePath);
+        if (string.IsNullOrEmpty(ext))
+        {
+            ext = ".json";
+        }
+        return Path.Combine(dir, name + "-" + scenario + ext);
+    }
+
+    /// <summary>Gen36 (T65): writes the equal-ID / missing-hold CONTROL
+    /// scenario receipt to the scenario-suffixed path derived from the
+    /// configured control receipt base path. No-op when the base path is not
+    /// configured (production stays inert).</summary>
+    public static void WriteSr6RecoverControlReceipt(
+        string scenario,
+        string rejectionMessage,
+        (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
+    {
+        string basePath = RequireConfinedReceiptPath(Sr6OfflineRecoverControlReceiptEnvironmentVariable);
+        if (basePath.Length == 0)
+        {
+            return;
+        }
+
+        string path = Sr6ControlReceiptPathFor(basePath, scenario);
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            scenario,
+            rejectionMessage,
+            observedLoads = observed.Loads,
+            observedStoreReads = observed.Reads,
+            observedStoreAdds = observed.Adds,
+            observedStoreClears = observed.Clears,
+            observedDispatches = observed.Dispatches,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
+
+    /// <summary>Gen36 (T65): validates the ORIGINAL hold receipt before the
+    /// QA leg mutates anything — the QA leg must prove it inspected the real
+    /// hold artifact (parses; non-empty workspaceId + operationId; the
+    /// quoted cost/target fields the recover leg cross-checks are present).</summary>
+    public static (bool Valid, string Detail) ValidateSr6HoldReceiptForQa(string path)
+    {
+        try
+        {
+            string json = File.ReadAllText(path);
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            var root = document.RootElement;
+            string? ws = root.TryGetProperty("workspaceId", out var wsEl) ? wsEl.GetString() : null;
+            string? op = root.TryGetProperty("operationId", out var opEl) ? opEl.GetString() : null;
+            bool hasCost = root.TryGetProperty("quotedKarmaCost", out _);
+            bool hasTarget = root.TryGetProperty("quotedTargetNaturalRating", out _);
+            bool valid = !string.IsNullOrWhiteSpace(ws)
+                && !string.IsNullOrWhiteSpace(op)
+                && hasCost && hasTarget;
+            return (valid, "ws=" + (ws ?? "<null>") + ";op=" + (op ?? "<null>")
+                + ";hasCost=" + (hasCost ? "1" : "0") + ";hasTarget=" + (hasTarget ? "1" : "0"));
+        }
+        catch (Exception ex)
+        {
+            return (false, "parse-failed: " + ex.GetType().Name);
+        }
+    }
 
     public static void WriteSr6OfflineRecoverReceipt(
         string workspaceId,

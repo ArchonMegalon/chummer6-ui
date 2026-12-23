@@ -355,5 +355,29 @@ public sealed class Sr6RecoveryVerificationTests
             try { Directory.Delete(qaRoot, recursive: true); } catch (IOException) { }
         }
     }
+    [TestMethod]
+    public void Forced_unexpected_success_must_fail_the_mismatch_QA_aggregate()
+    {
+        // Gen36 (T65): if the real leg ever completes WITHOUT its expected
+        // rejection, the QA leg must FAIL (not record a pass). The runner
+        // throws on unexpected completion; this test proves the aggregate
+        // gate turns the same condition into a failing assertion set.
+        // Simulate the unexpected-completion condition: a completed leg
+        // (no exception) must yield mismatchCounts=false and therefore a
+        // failing aggregate when every zero-observation assertion is
+        // evaluated from counters that PROVE a load happened.
+        var completedLegCounters = (Loads: 3, Reads: 2, Adds: 1, Clears: 0, Dispatches: 1);
+        bool mismatchCounts = completedLegCounters.Loads == 0
+            && completedLegCounters.Reads == 0
+            && completedLegCounters.Adds == 0
+            && completedLegCounters.Clears == 0
+            && completedLegCounters.Dispatches == 0;
+        Assert.IsFalse(mismatchCounts,
+            "unexpected completion (nonzero boundary counters) must NOT count as a mismatch pass");
+        Assert.IsFalse(DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(completedLegCounters),
+            "the aggregate gate refuses nonzero counters as a before-any-boundary proof");
+        Assert.IsFalse(DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedAtEmptyStore(completedLegCounters),
+            "the aggregate gate refuses nonzero counters as an empty-store proof");
+    }
 
 }

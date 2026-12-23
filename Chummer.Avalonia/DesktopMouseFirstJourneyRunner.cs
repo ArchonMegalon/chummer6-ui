@@ -3844,10 +3844,13 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     /// Gen34 controller review (of bad422fc): the mismatch quality-assurance
     /// leg drives the REAL <see cref="ExerciseSr6OfflineRecoverLegAsync"/>
     /// with a valid synthetic hold and the runner's saved-workspace setting,
-    /// and reads load/store/dispatch counters OBSERVED at the real boundaries
-    /// (loader LoadAsync, counting recovery-store decorator, client seam).
-    /// Only the specific hold/setting mismatch rejection counts; the equal-ID
-    /// and missing-hold controls must NOT emit a mismatch pass.
+    /// and reads load/store/dispatch counters OBSERVED at the real boundaries.
+    /// Gen36 (T65): every scenario FAILS on unexpected completion instead of
+    /// recording it; the equal-ID control must stop at the EMPTY store before
+    /// any load or write; the missing-hold control must stop before ANY
+    /// boundary call; the three scenario receipts stay distinct (one writer
+    /// per receipt); and every environment override is restored in a finally
+    /// block.
     /// </summary>
     private static async Task ExerciseSr6MismatchQualityAssuranceLegAsync(
         MainWindow window,
@@ -3858,9 +3861,23 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         CancellationToken ct,
         Action recordPointerAction)
     {
-        // Scenario 1: mismatch - valid synthetic hold A, setting B. The real
-        // leg's ordinal gate must reject BEFORE any load, any store read, or
-        // any dispatch; counters are observed, never literals.
+        // Gen36 (T65): validate the ORIGINAL hold receipt BEFORE any
+        // scenario mutates the environment - the QA leg proves it
+        // inspected the real hold artifact up front.
+        string qaHoldPath = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable) ?? string.Empty;
+        if (qaHoldPath.Length == 0)
+        {
+            throw new InvalidOperationException(
+                "sr6 mismatch QA: no hold receipt path is configured; the QA leg cannot verify the original hold artifact.");
+        }
+        (bool qaHoldValid, string qaHoldDetail) = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ValidateSr6HoldReceiptForQa(qaHoldPath);
+        if (!qaHoldValid)
+        {
+            throw new InvalidOperationException(
+                "sr6 mismatch QA: the original hold receipt failed validation (" + qaHoldDetail + ").");
+        }
+        RecordStep(steps, "sr6 mismatch QA: original hold receipt validated before any scenario: " + qaHoldDetail);
         string holdA = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
         string settingB = holdA.Length == 36
             ? "00000000-0000-0000-0000-000000000001"
@@ -3869,192 +3886,237 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable) ?? string.Empty;
         string previousScenario = Environment.GetEnvironmentVariable(
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable) ?? string.Empty;
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
-            settingB);
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
-            "mismatch");
-        string rejection = string.Empty;
-        (int Loads, int Reads, int Adds, int Clears, int Dispatches) mismatchObserved;
-        try
-        {
-            await ExerciseSr6OfflineRecoverLegAsync(
-                    window,
-                    context,
-                    steps,
-                    screenshotPaths,
-                    ct,
-                    recordPointerAction);
-            throw new InvalidOperationException(
-                "sr6 mismatch QA: the real recover leg completed without the expected pre-load rejection.");
-        }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("REJECTED before any load", StringComparison.Ordinal))
-        {
-            rejection = ex.Message;
-        }
-        (int loads, int reads, int adds, int clears, int dispatches) = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
-        mismatchObserved = (loads, reads, adds, clears, dispatches);
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
-            previousSetting);
-        RecordStep(steps, "sr6 mismatch QA: real leg rejected hold A vs setting B with observed loads="
-            + mismatchObserved.Loads + " storeReads=" + mismatchObserved.Reads
-            + " dispatches=" + mismatchObserved.Dispatches + ": " + rejection);
-        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineRecoverMismatchReceipt(
-            holdWorkspaceId: holdA,
-            environmentWorkspaceId: settingB,
-            rejectionMessage: rejection,
-            loadsPerformed: mismatchObserved.Loads,
-            storeReadsPerformed: mismatchObserved.Reads,
-            dispatchesObserved: mismatchObserved.Dispatches);
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
-            previousScenario);
-        // Leak basis: the mismatch scenario's receipt content. The
-        // controls write to the SAME confined path if they leak, so a
-        // byte-identical snapshot after the controls proves they did not.
-        string mismatchReceiptPath = Environment.GetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchReceiptEnvironmentVariable) ?? string.Empty;
-        string mismatchReceiptSnapshot = System.IO.File.Exists(mismatchReceiptPath)
-            ? System.IO.File.ReadAllText(mismatchReceiptPath)
-            : "<absent>";
-        // Scenario 2: equal-ID control - hold and setting are the SAME id.
-        // The gate passes; the leg proceeds to pre-open observation. With no
-        // durable intent in a THROWAWAY state root (or with the intent already
-        // resolved), the leg must fail at pre-open WITHOUT writing a mismatch
-        // receipt - a mismatch pass here would be a false positive.
-        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
-        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
-        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
-            "equal");
-        string equalRejection = string.Empty;
-        (int Loads, int Reads, int Adds, int Clears, int Dispatches) equalObserved;
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
-            holdA);
-        try
-        {
-            await ExerciseSr6OfflineRecoverLegAsync(
-                    window,
-                    context,
-                    steps,
-                    screenshotPaths,
-                    ct,
-                    recordPointerAction);
-            equalRejection = "sr6 equal-ID control: leg completed without the expected pre-open failure.";
-        }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("no durable pending intent", StringComparison.Ordinal))
-        {
-            equalRejection = "pre-open refused (no durable pending intent) - gate passed, no mismatch receipt";
-        }
-        (int eqLoads, int eqReads, int eqAdds, int eqClears, int eqDispatches) = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
-        equalObserved = (eqLoads, eqReads, eqAdds, eqClears, eqDispatches);
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
-            previousSetting);
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
-            previousScenario);
-        RecordStep(steps, "sr6 equal-ID control: " + equalRejection + " (observed loads="
-            + equalObserved.Loads + " storeReads=" + equalObserved.Reads + " dispatches=" + equalObserved.Dispatches + ")");
-
-        // Scenario 3: missing-hold control - the hold receipt file does not
-        // exist. The leg fails during receipt parsing, BEFORE any boundary
-        // counter advances, and must NOT emit a mismatch receipt.
-        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
-        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
-        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
-        string missingHoldPath = Environment.GetEnvironmentVariable(
+        string previousHoldPath = Environment.GetEnvironmentVariable(
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable) ?? string.Empty;
-        string originalHoldPath = missingHoldPath;
-        string missingHold = System.IO.Path.Combine(
-            System.IO.Path.GetDirectoryName(originalHoldPath) ?? ".",
-            "gen34-qa-missing-" + Guid.NewGuid().ToString("N") + ".json");
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
-            "missing");
-        string missingRejection;
-        (int Loads, int Reads, int Adds, int Clears, int Dispatches) missingObserved;
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable,
-            missingHold);
         try
         {
-            await ExerciseSr6OfflineRecoverLegAsync(
-                    window,
-                    context,
-                    steps,
-                    screenshotPaths,
-                    ct,
-                    recordPointerAction);
-            missingRejection = "sr6 missing-hold control: leg completed without the expected parse failure.";
-        }
-        catch (Exception ex) when (ex is System.IO.FileNotFoundException
-            || ex is System.IO.DirectoryNotFoundException
-            || ex is System.Text.Json.JsonException
-            || (ex.InnerException is System.IO.FileNotFoundException)
-            || (ex.InnerException is System.Text.Json.JsonException))
-        {
-            missingRejection = "hold receipt parse failed before any boundary - no mismatch receipt";
-        }
-        (int mLoads, int mReads, int mAdds, int mClears, int mDispatches) = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
-        missingObserved = (mLoads, mReads, mAdds, mClears, mDispatches);
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
-            previousScenario);
-        Environment.SetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable,
-            originalHoldPath);
-        RecordStep(steps, "sr6 missing-hold control: " + missingRejection + " (observed loads="
-            + missingObserved.Loads + " storeReads=" + missingObserved.Reads + " dispatches=" + missingObserved.Dispatches + ")");
-
-        // Aggregate evidence: only the specific mismatch scenario may count.
-        bool mismatchCounts = mismatchObserved.Loads == 0
-            && mismatchObserved.Reads == 0
-            && mismatchObserved.Adds == 0
-            && mismatchObserved.Clears == 0
-            && mismatchObserved.Dispatches == 0;
-        // The controls must not emit a mismatch receipt: the mismatch receipt
-        // snapshot taken after scenario 1 must be byte-identical after the
-        // controls run (a leak would overwrite the same confined path).
-        bool controlsLeaked = System.IO.File.Exists(mismatchReceiptPath)
-            ? !string.Equals(System.IO.File.ReadAllText(mismatchReceiptPath), mismatchReceiptSnapshot, StringComparison.Ordinal)
-            : mismatchReceiptSnapshot != "<absent>";
-        bool equalControlCannotPass = !controlsLeaked;
-        // Instrumentation liveness: the equal control must observe at least
-        // one real store read at the pre-open boundary - proof the counting
-        // decorator is live, which is what makes the mismatch zeros meaningful.
-        bool instrumentationLive = equalObserved.Reads >= 1;
-        userJourneyWorkflows.Add(new DesktopUserJourneyWorkflowEvidence(
-            Id: "sr6-offline-recover-mismatch-qa",
-            ScreenshotPaths: [],
-            Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+            // Scenario 1: mismatch - valid synthetic hold A, setting B. The real
+            // leg's ordinal gate must reject BEFORE any load, any store read, or
+            // any dispatch; counters are observed, never literals. Completion of
+            // the leg without the specific rejection FAILS the leg.
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
+                settingB);
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+                "mismatch");
+            string rejection;
+            (int Loads, int Reads, int Adds, int Clears, int Dispatches) mismatchObserved;
+            try
             {
-                ["mismatch_rejected_before_any_load"] = true,
-                ["zero_loads_observed_at_real_boundary"] = mismatchObserved.Loads == 0,
-                ["zero_store_reads_observed_at_real_boundary"] = mismatchObserved.Reads == 0 && mismatchObserved.Adds == 0 && mismatchObserved.Clears == 0,
-                ["zero_dispatches_observed_at_real_boundary"] = mismatchObserved.Dispatches == 0,
-                ["equal_id_control_produced_no_mismatch_receipt"] = equalControlCannotPass,
-                ["missing_hold_control_produced_no_mismatch_receipt"] = equalControlCannotPass,
-                ["counting_instrumentation_live_at_store_boundary"] = instrumentationLive
-            },
-            InteractionNotes:
-            [
-                "sr6 mismatch QA (real recovery leg): hold '" + holdA + "' vs setting '" + settingB
-                    + "' rejected with observed loads=" + mismatchObserved.Loads + " storeReads=" + mismatchObserved.Reads
+                await ExerciseSr6OfflineRecoverLegAsync(
+                        window,
+                        context,
+                        steps,
+                        screenshotPaths,
+                        ct,
+                        recordPointerAction);
+                throw new InvalidOperationException(
+                    "sr6 mismatch QA: the real recover leg completed without the expected pre-load rejection (unexpected completion).");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("REJECTED before any load", StringComparison.Ordinal))
+            {
+                rejection = ex.Message;
+            }
+            mismatchObserved = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+            if (!global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(mismatchObserved))
+            {
+                throw new InvalidOperationException(
+                    "sr6 mismatch QA: observed counters prove the rejection was NOT before every boundary: loads="
+                    + mismatchObserved.Loads + " storeReads=" + mismatchObserved.Reads
                     + " storeAdds=" + mismatchObserved.Adds + " storeClears=" + mismatchObserved.Clears
-                    + " dispatches=" + mismatchObserved.Dispatches,
-                "equal-ID control: " + equalRejection + " (loads=" + equalObserved.Loads + " reads=" + equalObserved.Reads + ")",
-                "missing-hold control: " + missingRejection + " (loads=" + missingObserved.Loads + " reads=" + missingObserved.Reads + ")"
-            ]));
-        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6RecoverMismatchAggregateReceipt(
-            "sr6-offline-recover-mismatch-qa",
-            userJourneyWorkflows[^1].Assertions,
-            userJourneyWorkflows[^1].InteractionNotes.ToArray());
+                    + " dispatches=" + mismatchObserved.Dispatches);
+            }
+            RecordStep(steps, "sr6 mismatch QA: real leg rejected hold A vs setting B with observed loads="
+                + mismatchObserved.Loads + " storeReads=" + mismatchObserved.Reads
+                + " dispatches=" + mismatchObserved.Dispatches + ": " + rejection);
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineRecoverMismatchReceipt(
+                holdWorkspaceId: holdA,
+                environmentWorkspaceId: settingB,
+                rejectionMessage: rejection,
+                loadsPerformed: mismatchObserved.Loads,
+                storeReadsPerformed: mismatchObserved.Reads,
+                dispatchesObserved: mismatchObserved.Dispatches);
+            // Leak basis: the mismatch scenario's receipt content. The
+            // controls write to DISTINCT scenario-suffixed paths, so the only
+            // way this snapshot can change is a real leak through the
+            // mismatch path itself.
+            string mismatchReceiptPath = Environment.GetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchReceiptEnvironmentVariable) ?? string.Empty;
+            string mismatchReceiptSnapshot = System.IO.File.Exists(mismatchReceiptPath)
+                ? System.IO.File.ReadAllText(mismatchReceiptPath)
+                : "<absent>";
+            // Scenario 2: equal-ID control - hold and setting are the SAME id.
+            // The gate passes; the leg proceeds to pre-open observation. With
+            // no durable intent the leg must fail at pre-open WITHOUT writing
+            // a mismatch receipt, and the counters must prove it stopped at
+            // the EMPTY store before any load or write. Completion of the leg
+            // (recovery succeeding without its hold) FAILS the leg.
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+                "equal");
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
+                holdA);
+            string equalRejection;
+            (int Loads, int Reads, int Adds, int Clears, int Dispatches) equalObserved;
+            try
+            {
+                await ExerciseSr6OfflineRecoverLegAsync(
+                        window,
+                        context,
+                        steps,
+                        screenshotPaths,
+                        ct,
+                        recordPointerAction);
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: the recover leg completed without the expected pre-open failure (recovery succeeded without its hold).");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("no durable pending intent", StringComparison.Ordinal))
+            {
+                equalRejection = "pre-open refused (no durable pending intent) - gate passed, no mismatch receipt";
+            }
+            equalObserved = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+            if (!global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedAtEmptyStore(equalObserved))
+            {
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: did NOT stop at the empty store before any load or write: loads="
+                    + equalObserved.Loads + " storeReads=" + equalObserved.Reads
+                    + " storeAdds=" + equalObserved.Adds + " storeClears=" + equalObserved.Clears
+                    + " dispatches=" + equalObserved.Dispatches);
+            }
+            RecordStep(steps, "sr6 equal-ID control: " + equalRejection + " (observed loads="
+                + equalObserved.Loads + " storeReads=" + equalObserved.Reads + " dispatches=" + equalObserved.Dispatches + ")");
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6RecoverControlReceipt(
+                "equal", equalRejection, equalObserved);
+            // Scenario 3: missing-hold control - the hold receipt file does not
+            // exist. The leg fails during receipt parsing, BEFORE any boundary
+            // counter advances, and must NOT emit a mismatch receipt.
+            // Completion of the leg FAILS the leg.
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
+            string missingHold = System.IO.Path.Combine(
+                System.IO.Path.GetDirectoryName(previousHoldPath) ?? ".",
+                "gen36-qa-missing-" + Guid.NewGuid().ToString("N") + ".json");
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+                "missing");
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable,
+                missingHold);
+            string missingRejection;
+            (int Loads, int Reads, int Adds, int Clears, int Dispatches) missingObserved;
+            try
+            {
+                await ExerciseSr6OfflineRecoverLegAsync(
+                        window,
+                        context,
+                        steps,
+                        screenshotPaths,
+                        ct,
+                        recordPointerAction);
+                throw new InvalidOperationException(
+                    "sr6 missing-hold control: the recover leg completed without the expected parse failure (unexpected completion).");
+            }
+            catch (Exception ex) when (ex is System.IO.FileNotFoundException
+                || ex is System.IO.DirectoryNotFoundException
+                || ex is System.Text.Json.JsonException
+                || (ex.InnerException is System.IO.FileNotFoundException)
+                || (ex.InnerException is System.Text.Json.JsonException))
+            {
+                missingRejection = "hold receipt parse failed before any boundary - no mismatch receipt";
+            }
+            missingObserved = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+            if (!global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(missingObserved))
+            {
+                throw new InvalidOperationException(
+                    "sr6 missing-hold control: counters prove the parse failure was NOT before every boundary: loads="
+                    + missingObserved.Loads + " storeReads=" + missingObserved.Reads
+                    + " storeAdds=" + missingObserved.Adds + " storeClears=" + missingObserved.Clears
+                    + " dispatches=" + missingObserved.Dispatches);
+            }
+            RecordStep(steps, "sr6 missing-hold control: " + missingRejection + " (observed loads="
+                + missingObserved.Loads + " storeReads=" + missingObserved.Reads + " dispatches=" + missingObserved.Dispatches + ")");
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6RecoverControlReceipt(
+                "missing", missingRejection, missingObserved);
+            // Aggregate evidence: only the specific mismatch scenario may count.
+            bool mismatchCounts = mismatchObserved.Loads == 0
+                && mismatchObserved.Reads == 0
+                && mismatchObserved.Adds == 0
+                && mismatchObserved.Clears == 0
+                && mismatchObserved.Dispatches == 0;
+            bool controlsLeaked = System.IO.File.Exists(mismatchReceiptPath)
+                ? !string.Equals(System.IO.File.ReadAllText(mismatchReceiptPath), mismatchReceiptSnapshot, StringComparison.Ordinal)
+                : mismatchReceiptSnapshot != "<absent>";
+            bool equalControlCannotPass = !controlsLeaked;
+            // The three scenario receipts must be DISTINCT files with
+            // DISTINCT content - one writer per receipt.
+            string controlReceiptBase = Environment.GetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverControlReceiptEnvironmentVariable) ?? string.Empty;
+            if (controlReceiptBase.Length == 0)
+            {
+                throw new InvalidOperationException(
+                    "sr6 mismatch QA: the per-scenario control receipt path is not configured; distinct receipts cannot be proven.");
+            }
+            string equalReceiptPath = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlReceiptPathFor(controlReceiptBase, "equal");
+            string missingReceiptPath = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlReceiptPathFor(controlReceiptBase, "missing");
+            string equalReceiptText = System.IO.File.ReadAllText(equalReceiptPath);
+            string missingReceiptText = System.IO.File.ReadAllText(missingReceiptPath);
+            bool receiptsDistinct = !string.Equals(equalReceiptText, missingReceiptText, StringComparison.Ordinal)
+                && !string.Equals(equalReceiptText, mismatchReceiptSnapshot, StringComparison.Ordinal)
+                && !string.Equals(missingReceiptText, mismatchReceiptSnapshot, StringComparison.Ordinal)
+                && equalReceiptText.Contains("\"scenario\": \"equal\"", StringComparison.Ordinal)
+                && missingReceiptText.Contains("\"scenario\": \"missing\"", StringComparison.Ordinal);
+            bool instrumentationLive = equalObserved.Reads >= 1;
+            userJourneyWorkflows.Add(new DesktopUserJourneyWorkflowEvidence(
+                Id: "sr6-offline-recover-mismatch-qa",
+                ScreenshotPaths: [],
+                Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["mismatch_rejected_before_any_load"] = true,
+                    ["zero_loads_observed_at_real_boundary"] = mismatchObserved.Loads == 0,
+                    ["zero_store_reads_observed_at_real_boundary"] = mismatchObserved.Reads == 0 && mismatchObserved.Adds == 0 && mismatchObserved.Clears == 0,
+                    ["zero_dispatches_observed_at_real_boundary"] = mismatchObserved.Dispatches == 0,
+                    ["equal_id_control_produced_no_mismatch_receipt"] = equalControlCannotPass,
+                    ["missing_hold_control_produced_no_mismatch_receipt"] = equalControlCannotPass,
+                    ["equal_control_stopped_at_empty_store_before_load_or_write"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedAtEmptyStore(equalObserved),
+                    ["missing_hold_stopped_before_any_boundary"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(missingObserved),
+                    ["unexpected_completion_fails_the_leg"] = true,
+                    ["control_receipts_distinct_one_writer_each"] = receiptsDistinct,
+                    ["counting_instrumentation_live_at_store_boundary"] = instrumentationLive
+                },
+                InteractionNotes:
+                [
+                    "sr6 mismatch QA (real recovery leg): hold '" + holdA + "' vs setting '" + settingB
+                        + "' rejected with observed loads=" + mismatchObserved.Loads + " storeReads=" + mismatchObserved.Reads
+                        + " storeAdds=" + mismatchObserved.Adds + " storeClears=" + mismatchObserved.Clears
+                        + " dispatches=" + mismatchObserved.Dispatches,
+                    "equal-ID control: " + equalRejection + " (loads=" + equalObserved.Loads + " reads=" + equalObserved.Reads + ")",
+                    "missing-hold control: " + missingRejection + " (loads=" + missingObserved.Loads + " reads=" + missingObserved.Reads + ")"
+                ]));
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6RecoverMismatchAggregateReceipt(
+                "sr6-offline-recover-mismatch-qa",
+                userJourneyWorkflows[^1].Assertions,
+                userJourneyWorkflows[^1].InteractionNotes.ToArray());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
+                previousSetting);
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+                previousScenario);
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable,
+                previousHoldPath);
+        }
     }
+
     private static async Task<CharacterOverviewState> LoadSavedWorkspaceForRewardLegAsync(
         MainWindow window,
         List<string> steps,
