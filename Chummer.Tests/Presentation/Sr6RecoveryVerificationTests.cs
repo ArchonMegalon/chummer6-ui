@@ -125,4 +125,156 @@ public sealed class Sr6RecoveryVerificationTests
             "a forged receipt (expense delta and karmaAfter edited) fails the digest binding "
             + "even though the forged variant's own arithmetic stays consistent");
     }
+    [TestMethod]
+    public void Lost_response_seam_is_inert_without_the_operation_arm()
+    {
+        string previousBase = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseEnvironmentVariable);
+        string previousOp = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseEnvironmentVariable, "1");
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable, null);
+            Assert.IsFalse(DesktopMouseFirstJourneyRuntime.Sr6LostResponseSeamArmedFor(Guid.NewGuid()),
+                "the base switch alone must not arm the seam for any operation");
+            Assert.IsFalse(DesktopMouseFirstJourneyRuntime.Sr6LostResponseSeamArmedFor(Guid.Empty),
+                "the empty operation id is never armed");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseEnvironmentVariable, previousBase);
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable, previousOp);
+        }
+    }
+
+    [TestMethod]
+    public void Lost_response_seam_arms_exactly_one_operation()
+    {
+        string previousBase = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseEnvironmentVariable);
+        string previousOp = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable);
+        Guid armedOperation = Guid.NewGuid();
+        Guid otherOperation = Guid.NewGuid();
+        try
+        {
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseEnvironmentVariable, "1");
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable,
+                armedOperation.ToString("D"));
+            Assert.IsTrue(DesktopMouseFirstJourneyRuntime.Sr6LostResponseSeamArmedFor(armedOperation),
+                "the armed operation is the ONLY one the seam fires for");
+            Assert.IsFalse(DesktopMouseFirstJourneyRuntime.Sr6LostResponseSeamArmedFor(otherOperation),
+                "a different operation id is NOT armed");
+            Assert.IsFalse(DesktopMouseFirstJourneyRuntime.Sr6LostResponseSeamArmedFor(Guid.Empty),
+                "the empty operation id is never armed");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseEnvironmentVariable, previousBase);
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable, previousOp);
+        }
+    }
+
+    [TestMethod]
+    public void Offline_receipt_writers_are_confined_to_the_qa_evidence_root()
+    {
+        string previousHold = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable);
+        string previousRoot = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable);
+        string outsidePath = Path.Combine(Path.GetTempPath(), "sr6-qa-outside-" + Guid.NewGuid().ToString("N"), "hold.json");
+        try
+        {
+            // No QA root declared: a configured receipt path is fail-closed.
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable, outsidePath);
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable, null);
+            bool refused = false;
+            try
+            {
+                DesktopMouseFirstJourneyRuntime.WriteSr6OfflineHoldReceipt(
+                    workspaceId: "ws-q", operationId: Guid.NewGuid().ToString("D"),
+                    ownerStamp: "local", karmaBefore: 30, quotedKarmaCost: 10,
+                    quotedTargetNaturalRating: 2);
+            }
+            catch (InvalidOperationException)
+            {
+                refused = true;
+            }
+            Assert.IsTrue(refused, "a receipt path without a declared QA evidence root must be refused (fail-closed)");
+
+            // Declared root, path OUTSIDE it: refused.
+            string qaRoot = Path.Combine(Path.GetTempPath(), "sr6-qa-root-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable, qaRoot);
+            bool outsideRefused = false;
+            try
+            {
+                DesktopMouseFirstJourneyRuntime.WriteSr6OfflineHoldReceipt(
+                    workspaceId: "ws-q", operationId: Guid.NewGuid().ToString("D"),
+                    ownerStamp: "local", karmaBefore: 30, quotedKarmaCost: 10,
+                    quotedTargetNaturalRating: 2);
+            }
+            catch (InvalidOperationException)
+            {
+                outsideRefused = true;
+            }
+            Assert.IsTrue(outsideRefused, "a receipt path outside the QA evidence root must be refused");
+            Assert.IsFalse(File.Exists(outsidePath),
+                "nothing was written to the refused path");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable, previousHold);
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable, previousRoot);
+        }
+    }
+
+    [TestMethod]
+    public void Offline_receipt_writers_accept_paths_inside_the_qa_evidence_root()
+    {
+        string previousHold = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable);
+        string previousRoot = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable);
+        string qaRoot = Path.Combine(Path.GetTempPath(), "sr6-qa-ok-" + Guid.NewGuid().ToString("N"));
+        string insidePath = Path.Combine(qaRoot, "receipts", "hold.json");
+        try
+        {
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable, qaRoot);
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable, insidePath);
+            DesktopMouseFirstJourneyRuntime.WriteSr6OfflineHoldReceipt(
+                workspaceId: "ws-q", operationId: Guid.NewGuid().ToString("D"),
+                ownerStamp: "local", karmaBefore: 30, quotedKarmaCost: 10,
+                quotedTargetNaturalRating: 2);
+            Assert.IsTrue(File.Exists(insidePath),
+                "a receipt path inside the QA evidence root is honored and written");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable, previousHold);
+            Environment.SetEnvironmentVariable(
+                DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable, previousRoot);
+            if (Directory.Exists(qaRoot))
+            {
+                try { Directory.Delete(qaRoot, recursive: true); } catch (IOException) { }
+            }
+        }
+    }
+
 }

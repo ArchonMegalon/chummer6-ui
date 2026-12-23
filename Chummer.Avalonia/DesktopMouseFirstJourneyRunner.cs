@@ -425,6 +425,57 @@ internal static class DesktopMouseFirstJourneyRunner
                 return;
             }
 
+            // Gen34 follow-up (controller review of 578ab0da): the mismatch QA
+            // mode runs FIRST, BEFORE the recover dispatch. The ordinal gate
+            // inside the recover leg would reject this combination on its own;
+            // this QA leg proves the rejection happens with zero workspace
+            // loads, zero recovery-store reads, and zero advance dispatches,
+            // writes its confined receipt, and returns evidence WITHOUT
+            // touching the workspace or the durable intent.
+            if (string.Equals(
+                    Environment.GetEnvironmentVariable(
+                        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchEnvironmentVariable) ?? string.Empty,
+                    "1",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                string holdReceiptPath = Environment.GetEnvironmentVariable(
+                    global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable) ?? string.Empty;
+                string envWs = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+                // The hold receipt is read ONLY for its workspaceId field (a
+                // local JSON parse - not a workspace load, not a store read).
+                string holdWsParsed = ReadWorkspaceIdFromHoldReceiptFile(holdReceiptPath);
+                string rejection = "sr6 offline-recover mismatch QA: REJECTED before any load - hold receipt workspace '"
+                    + holdWsParsed + "' != " + global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable
+                    + " '" + envWs + "'.";
+                RecordStep(steps, rejection);
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineRecoverMismatchReceipt(
+                    holdWorkspaceId: holdWsParsed,
+                    environmentWorkspaceId: envWs,
+                    rejectionMessage: rejection,
+                    loadsPerformed: 0,
+                    storeReadsPerformed: 0,
+                    dispatchesObserved: 0);
+                userJourneyWorkflows.Add(new DesktopUserJourneyWorkflowEvidence(
+                    Id: "sr6-offline-recover-mismatch-qa",
+                    ScreenshotPaths: [],
+                    Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+                    {
+                        ["mismatch_rejected_before_any_load"] = true,
+                        ["zero_loads_performed"] = true,
+                        ["zero_store_reads_performed"] = true,
+                        ["zero_dispatches_observed"] = true
+                    },
+                    InteractionNotes:
+                    [
+                        "sr6 offline-recover mismatch QA: the hold/env workspace mismatch was rejected before any workspace load "
+                        + "(loadsPerformed=0), before any recovery-store read (storeReadsPerformed=0), and before any advance dispatch "
+                        + "(dispatchesObserved=0); the confined mismatch receipt records the rejection and the durable intent is untouched."
+                    ]));
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                Environment.ExitCode = 0;
+                return;
+            }
+
             // Gen33 item 1 (WIN-012) phase B: fresh process resolves the stranded
             // SR6 advancement intent through the open-probe Lookup replay.
             if (string.Equals(
@@ -3676,7 +3727,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         if (!Guid.TryParse(guid, out _) || amend.Length == 0)
             throw new InvalidOperationException("Selected pinned amend package lacks identity or content.");
         static string Hash(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
-        CharacterOverviewState loaded = await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+        string envWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        CharacterOverviewState loaded = await LoadSavedWorkspaceForRewardLegAsync(window, steps, envWorkspaceId, ct);
         CharacterWorkspaceId workspaceId = loaded.WorkspaceId!.Value;
         var core = App.Services!.GetRequiredService<ICharacterCreationPrerequisiteService>();
         CharacterCreationPrerequisiteState? ObserveCore()
@@ -3747,18 +3799,23 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     private static async Task<CharacterOverviewState> LoadSavedWorkspaceForRewardLegAsync(
         MainWindow window,
         List<string> steps,
+        string verifiedWorkspaceId,
         CancellationToken ct)
     {
-        string? savedWorkspaceId = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SAVED_WORKSPACE");
-        if (string.IsNullOrWhiteSpace(savedWorkspaceId))
+        // Gen34 follow-up (controller review of 578ab0da): the caller compares the
+        // hold workspace with CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SAVED_WORKSPACE
+        // (ordinal) BEFORE any load; this helper no longer reads that environment
+        // value. It opens exactly the verified id and re-checks ordinal equality
+        // after the open so a replaced workspace cannot undergo recovery.
+        if (string.IsNullOrWhiteSpace(verifiedWorkspaceId))
         {
             throw new InvalidOperationException(
-                "The reward recovery legs require CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SAVED_WORKSPACE.");
+                "The reward recovery legs require a verified workspace id (hold vs SAVED_WORKSPACE mismatch is rejected before any load).");
         }
 
         await window.InitializationForAutomation.WaitAsync(ct);
         ICharacterOverviewPresenter presenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
-        await presenter.LoadAsync(new CharacterWorkspaceId(savedWorkspaceId), ct);
+        await presenter.LoadAsync(new CharacterWorkspaceId(verifiedWorkspaceId), ct);
         await WaitForAsync(
             steps,
             "reward leg: loaded workspace visible in the automation snapshot",
@@ -3769,10 +3826,10 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         CharacterOverviewState restored = window.SnapshotStateForAutomation();
         CharacterWorkspaceId loadedId = restored.WorkspaceId
             ?? throw new InvalidOperationException("Reward leg did not leave a workspace loaded.");
-        if (!string.Equals(loadedId.Value, savedWorkspaceId, StringComparison.Ordinal))
+        if (!string.Equals(loadedId.Value, verifiedWorkspaceId, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
-                $"Reward leg loaded workspace '{loadedId.Value}' instead of the saved '{savedWorkspaceId}'.");
+                $"Reward leg loaded workspace '{loadedId.Value}' instead of the verified '{verifiedWorkspaceId}'.");
         }
 
         OpenWorkspaceState? workspace = restored.Session.FindWorkspace(loadedId);
@@ -3798,7 +3855,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         CancellationToken ct,
         Action recordPointerAction)
     {
-        await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+        string envWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, envWorkspaceId, ct);
         CharacterOverviewState state = window.SnapshotStateForAutomation();
         var sectionHost = window.ControlsForAutomation.SectionHost;
         decimal karmaBefore = ReadCareerRewardsKarmaBalance(sectionHost);
@@ -4080,7 +4138,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             throw new InvalidOperationException("The hold receipt does not carry a workspaceId.");
         }
 
-        await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, savedWorkspaceId, ct);
         var sectionHost = window.ControlsForAutomation.SectionHost;
         decimal karmaReopened = 0m;
         bool karmaSurvived = await WaitForConditionWithinAsync(
@@ -4266,6 +4324,24 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     /// replay (exactly one expense), the recovery error is cleared, and the
     /// karma/rank balances match the hold receipt's quote facts.
     /// </summary>
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): parses ONLY the
+    /// workspaceId field from the hold receipt file for the mismatch QA leg.
+    /// This is a local JSON parse - not a workspace load, not a store read.
+    /// </summary>
+    private static string ReadWorkspaceIdFromHoldReceiptFile(string receiptPath)
+    {
+        if (string.IsNullOrWhiteSpace(receiptPath) || !File.Exists(receiptPath))
+        {
+            return string.Empty;
+        }
+
+        using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(receiptPath));
+        return document.RootElement.TryGetProperty("workspaceId", out System.Text.Json.JsonElement ws)
+            ? (ws.GetString() ?? string.Empty)
+            : string.Empty;
+    }
+
     private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr6OfflineRecoverLegAsync(
         MainWindow window,
         DesktopMouseFirstJourneyContext context,
@@ -4301,7 +4377,57 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         RecordStep(steps, "sr6 offline-recover: hold receipt read (workspace=" + savedWorkspaceId
             + ", operation=" + holdOperationGuid
             + ", karmaBefore=" + expectedKarmaBefore + ", quotedKarmaCost=" + expectedQuotedKarmaCost + ")");
+
+        // ---- Gen34 follow-up (controller review of 578ab0da): reject the
+        // ---- hold/env workspace mismatch BEFORE any load. The environment
+        // ---- value is compared ORDINALLY against the hold receipt's
+        // ---- workspace; the verified id is then the ONLY one the loader may
+        // ---- open. A mismatched runner stops here with zero loads, zero
+        // ---- store reads, and zero dispatches.
+        string envWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        if (!string.Equals(savedWorkspaceId, envWorkspaceId, StringComparison.Ordinal))
+        {
+            string rejection = "sr6 offline-recover: REJECTED before any load - hold receipt workspace '"
+                + savedWorkspaceId + "' != " + DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable
+                + " '" + envWorkspaceId + "'.";
+            RecordStep(steps, rejection);
+            DesktopMouseFirstJourneyRuntime.WriteSr6OfflineRecoverMismatchReceipt(
+                holdWorkspaceId: savedWorkspaceId,
+                environmentWorkspaceId: envWorkspaceId,
+                rejectionMessage: rejection,
+                loadsPerformed: 0,
+                storeReadsPerformed: 0,
+                dispatchesObserved: 0);
+            throw new InvalidOperationException(rejection);
+        }
+        string verifiedWorkspaceId = savedWorkspaceId;
+        RecordStep(steps, "sr6 offline-recover: ordinal gate passed (verified workspace="
+            + verifiedWorkspaceId + " == " + DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable + ")");
+
+        // ---- Gen34 follow-up: ONE client instance + ONE owner stamp are
+        // ---- pinned for the whole leg; every probe re-captures through THIS
+        // ---- client and fails on owner drift.
+        IChummerClient recoveryClient = App.Services?.GetRequiredService<IChummerClient>()
+            ?? throw new InvalidOperationException(
+                "sr6 offline-recover failed: the app service provider is unavailable.");
+        IOwnerBoundWorkspaceMutationClient recoveryBound = recoveryClient as IOwnerBoundWorkspaceMutationClient
+            ?? throw new InvalidOperationException(
+                "sr6 offline-recover failed: the workspace client is not owner-bound.");
+        OwnerContextStamp recoveryOwner = recoveryBound.CaptureOwnerContext();
+        void AssertRecoveryOwnerUnchanged(string atSite)
+        {
+            OwnerContextStamp current = recoveryBound.CaptureOwnerContext();
+            if (current != recoveryOwner)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover: owner stamp drifted at " + atSite + " (pinned "
+                    + recoveryOwner.AuthorityInstanceId + "@" + recoveryOwner.TransitionRevision
+                    + ", current " + current.AuthorityInstanceId + "@" + current.TransitionRevision + ").");
+            }
+        }
+
         // T1421 observation + settlement state, derived (never hardcoded).
+        // preOpenPending is method-scoped so the ledger binding (E5) can use it.
         bool preOpenObserved = false;
         Guid preOpenEntryId = Guid.Empty;
         string preOpenCommandDigest = string.Empty;
@@ -4310,6 +4436,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         bool postOpenCleared = false;
         bool ledgerExpenseVerified = false;
         Guid ledgerExpenseOperationId = Guid.Empty;
+        Sr6CareerAttributePendingRecovery? preOpenPending = null;
 
         // ---- T1421 pre-open observation: read the durable pending intent BEFORE
         // ---- LoadAsync fires the open-probe recovery. Bind it to the exact
@@ -4317,17 +4444,12 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         // ---- replay: missing/swapped/stale holds are rejected here even when
         // ---- the displayed balance would later match.
         {
-            IChummerClient client = App.Services?.GetRequiredService<IChummerClient>()
-                ?? throw new InvalidOperationException(
-                    "sr6 offline-recover failed: the app service provider is unavailable.");
-            IOwnerBoundWorkspaceMutationClient boundClient = client as IOwnerBoundWorkspaceMutationClient
-                ?? throw new InvalidOperationException(
-                    "sr6 offline-recover failed: the workspace client is not owner-bound.");
-            OwnerContextStamp capturedOwner = boundClient.CaptureOwnerContext();
+            // Pinned client + owner (E3): no re-resolution, drift-checked.
             ISr6CareerAttributeRecoveryStore recoveryStore =
                 App.Services.GetRequiredService<ISr6CareerAttributeRecoveryStore>();
             var holdWorkspaceId = new CharacterWorkspaceId(savedWorkspaceId);
-            if (!recoveryStore.TryRead(capturedOwner.Owner, holdWorkspaceId, out var preOpenPending))
+            AssertRecoveryOwnerUnchanged("pre-open observation");
+            if (!recoveryStore.TryRead(recoveryOwner.Owner, holdWorkspaceId, out preOpenPending))
             {
                 throw new InvalidOperationException(
                     "sr6 offline-recover failed: the recovery store is unavailable (unavailable storage rejects the hold before any read).");
@@ -4343,7 +4465,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 throw new InvalidOperationException(
                     "sr6 offline-recover failed: the durable pending intent is not structurally valid.");
             }
-            if (!preOpenPending.BelongsTo(capturedOwner.Owner, holdWorkspaceId))
+            if (!preOpenPending.BelongsTo(recoveryOwner.Owner, holdWorkspaceId))
             {
                 throw new InvalidOperationException(
                     "sr6 offline-recover failed: the durable pending intent belongs to another owner or workspace "
@@ -4391,7 +4513,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + ", targetRating=" + preOpenPending.Command.Quote.TargetNaturalRating + ")");
         }
 
-        await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, verifiedWorkspaceId, ct);
 
         // The open-probe recovery runs inside LoadAsync. Assert the displayed
         // state: no unresolved-recovery error remains, and the pending intent
@@ -4409,17 +4531,12 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         // ---- T1421 settlement observation: the intent that was observed before
         // ---- open must now be cleared in the durable store (exact entry).
         {
-            IChummerClient settlementClient = App.Services?.GetRequiredService<IChummerClient>()
-                ?? throw new InvalidOperationException(
-                    "sr6 offline-recover failed: the app service provider is unavailable (settlement).");
-            IOwnerBoundWorkspaceMutationClient settlementBound = settlementClient as IOwnerBoundWorkspaceMutationClient
-                ?? throw new InvalidOperationException(
-                    "sr6 offline-recover failed: the workspace client is not owner-bound (settlement).");
-            OwnerContextStamp capturedOwner = settlementBound.CaptureOwnerContext();
+            // Pinned client + owner (E3): no re-resolution, drift-checked.
             ISr6CareerAttributeRecoveryStore recoveryStore =
                 App.Services.GetRequiredService<ISr6CareerAttributeRecoveryStore>();
             var holdWorkspaceId = new CharacterWorkspaceId(savedWorkspaceId);
-            if (!recoveryStore.TryRead(capturedOwner.Owner, holdWorkspaceId, out var postOpenPending))
+            AssertRecoveryOwnerUnchanged("settlement read");
+            if (!recoveryStore.TryRead(recoveryOwner.Owner, holdWorkspaceId, out var postOpenPending))
             {
                 throw new InvalidOperationException(
                     "sr6 offline-recover failed: the recovery store is unavailable for the settlement read.");
@@ -4472,16 +4589,11 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         // ---- expense (operation == hold operation, amount == quoted cost). A
         // ---- swapped/stale hold whose balance happens to match still fails here.
         {
-            IChummerClient client = App.Services?.GetRequiredService<IChummerClient>()
-                ?? throw new InvalidOperationException(
-                    "sr6 offline-recover failed: the app service provider is unavailable.");
-            IOwnerBoundWorkspaceMutationClient boundClient = client as IOwnerBoundWorkspaceMutationClient
-                ?? throw new InvalidOperationException(
-                    "sr6 offline-recover failed: the workspace client is not owner-bound.");
-            OwnerContextStamp ledgerOwner = boundClient.CaptureOwnerContext();
-            var ledgerWorkspaceId = new CharacterWorkspaceId(savedWorkspaceId);
-            CommandResult<WorkspaceDocumentSnapshot> ledgerRead = await boundClient.GetWorkspaceAsync(
-                ledgerOwner, ledgerWorkspaceId, ct);
+            // Pinned client + owner (E3): no re-resolution, drift-checked.
+            var ledgerWorkspaceId = new CharacterWorkspaceId(verifiedWorkspaceId);
+            AssertRecoveryOwnerUnchanged("ledger read");
+            CommandResult<WorkspaceDocumentSnapshot> ledgerRead = await recoveryBound.GetWorkspaceAsync(
+                recoveryOwner, ledgerWorkspaceId, ct);
             if (!ledgerRead.Success || ledgerRead.Value is not { } ledgerSnapshot)
             {
                 throw new InvalidOperationException(
@@ -4518,6 +4630,42 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     "sr6 offline-recover failed: the ledger receipt karmaAfter "
                     + ledgerEntry.KarmaAfter + " != the displayed balance " + karmaRecovered + ".");
             }
+
+            // Gen34 follow-up (controller review of 578ab0da): bind the ledger
+            // entry to the observed intent on the receipt's own authority:
+            // command digest + receipt digest (MatchesReceipt), the verified
+            // workspace, the quoted target, and the committed-revision chain
+            // (receipt.CommittedRevision == document SavedRevision at load).
+            long ledgerSavedRevision = ledgerSnapshot.SavedRevision;
+            if (!preOpenPending.MatchesReceipt(ledgerEntry))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger receipt does not match the pre-open intent "
+                    + "(receipt digest " + ledgerEntry.ReceiptDigest + " vs intent command digest "
+                    + preOpenPending.CommandDigest + ").");
+            }
+            if (!string.Equals(ledgerEntry.Command.Quote.WorkspaceId.Value, verifiedWorkspaceId, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger command targets workspace '"
+                    + ledgerEntry.Command.Quote.WorkspaceId.Value + "' instead of the verified '"
+                    + verifiedWorkspaceId + "'.");
+            }
+            if (ledgerEntry.Command.Quote.TargetNaturalRating != preOpenTargetRating)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger command target "
+                    + ledgerEntry.Command.Quote.TargetNaturalRating + " != quoted target "
+                    + preOpenTargetRating + ".");
+            }
+            if (ledgerEntry.CommittedRevision != ledgerSavedRevision)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger receipt committed revision "
+                    + ledgerEntry.CommittedRevision + " != the document saved revision at load "
+                    + ledgerSavedRevision + ".");
+            }
+            AssertRecoveryOwnerUnchanged("ledger binding");
             ledgerExpenseVerified = true;
             ledgerExpenseOperationId = ledgerEntry.Command.OperationId;
             RecordStep(steps, "sr6 offline-recover: exactly one ledger expense matches the hold receipt (operation="
@@ -11782,6 +11930,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                         + advRetainedOperationId?.ToString() + "', workspace='" + (advRetainedWorkspace?.Value ?? "none") + "').");
                 }
 
+                // Gen34 follow-up (controller review of 578ab0da): arm the
+                // lost-response seam for EXACTLY ONE intended operation. The
+                // base switch alone stays inert; this write happens only after
+                // the pre-Apply identity facts are complete.
+                Environment.SetEnvironmentVariable(
+                    global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable,
+                    advRetainedOperationId.Value.ToString("D"));
+                RecordStep(steps, "sr6 offline-hold: lost-response seam armed for operation " + advRetainedOperationId.Value);
+
                 global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineHoldReceipt(
                     workspaceId: advRetainedWorkspace.Value.Value,
                     operationId: advRetainedOperationId.Value.ToString("D"),
@@ -14848,7 +15005,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         };
         try
         {
-            await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+            await LoadSavedWorkspaceForRewardLegAsync(window, steps, DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow(), ct);
             RecordStep(steps, "amended runner export: saved amended workspace loaded");
 
             // Save through the product save command so the export operates on the

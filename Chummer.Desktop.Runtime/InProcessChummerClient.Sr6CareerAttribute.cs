@@ -145,16 +145,20 @@ public sealed partial class InProcessChummerClient : ISr6CareerAttributeAdvancem
         // Gen33 item 1 (WIN-012): deterministic native lost-response seam.
         // After the Core commit has durably landed (Applied/Replayed + receipt
         // written inside ExecuteCommitAsync), throw before the dispatch result
-        // reaches the presenter when the test seam env var is set. The presenter
-        // keeps its durable pending intent (TryAdd ran before dispatch) and the
-        // receipt survives inside the saved dossier, so a cold reopen replays
-        // the receipt through the open-probe Lookup with exactly one expense.
-        // Absent the env var this seam is completely inert (zero behavior change).
-        if (string.Equals(
-            Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_SR6_ADVANCE_LOST_RESPONSE"),
-            "1",
-            StringComparison.Ordinal)
-            && resolved)
+        // reaches the presenter. Gen34 follow-up (controller review of 578ab0da):
+        // the seam is armed for EXACTLY ONE intended operation - the runner
+        // writes the armed operation id after binding the pre-Apply identity,
+        // so the base env switch alone stays inert (no environment-only
+        // production fault). The presenter keeps its durable pending intent
+        // (TryAdd ran before dispatch) and the receipt survives inside the
+        // saved dossier, so a cold reopen replays the receipt through the
+        // open-probe Lookup with exactly one expense.
+        // Gen34 follow-up (controller review of 578ab0da): the seam fires for
+        // EXACTLY ONE intended operation - the runner arms the armed operation
+        // id after binding the pre-Apply identity, so the base switch alone
+        // stays inert (no environment-only production fault).
+        if (resolved
+            && DesktopMouseFirstJourneyRuntime.Sr6LostResponseSeamArmedFor(command.OperationId))
         {
             throw new InProcessChummerClientSr6TransportLostException(
                 "SR6 advancement commit landed but the response was lost in transport (test seam).");

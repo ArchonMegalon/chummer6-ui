@@ -66,6 +66,35 @@ public static class DesktopMouseFirstJourneyRuntime
     /// exactly one expense, and the recovery receipt is written.
     /// </summary>
     public const string Sr6OfflineRecoverEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER";
+    // Gen34 follow-up (controller review of 578ab0da): the saved-workspace
+    // environment input is named once so the runner's ordinal gate and the QA
+    // legs read the same constant.
+    public const string SavedWorkspaceEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SAVED_WORKSPACE";
+
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): ordinal-gate helper -
+    /// the env workspace id is REQUIRED for env-driven legs (missing/empty env
+    /// = fail-closed, never a silent fallback).
+    /// </summary>
+    public static string GetSavedWorkspaceIdOrThrow()
+    {
+        string? value = Environment.GetEnvironmentVariable(SavedWorkspaceEnvironmentVariable);
+        return !string.IsNullOrWhiteSpace(value)
+            ? value
+            : throw new InvalidOperationException(
+                "The journey leg requires " + SavedWorkspaceEnvironmentVariable + " to name the saved workspace.");
+    }
+    // QA isolation: SR6 offline receipt writers refuse paths outside this root
+    // and no-op entirely when it is not declared.
+    public const string QaEvidenceRootEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_QA_EVIDENCE_ROOT";
+    // Lost-response seam: the base switch alone is INERT; the runner arms the
+    // exact intended operation id after binding the pre-Apply identity.
+    public const string Sr6AdvanceLostResponseEnvironmentVariable = "CHUMMER_DESKTOP_SR6_ADVANCE_LOST_RESPONSE";
+    public const string Sr6AdvanceLostResponseOperationEnvironmentVariable = "CHUMMER_DESKTOP_SR6_ADVANCE_LOST_RESPONSE_OPERATION";
+    // Zero-load / zero-store-read / zero-dispatch mismatch QA for the SR6
+    // offline-recover ordinal gate.
+    public const string Sr6OfflineRecoverMismatchEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH";
+    public const string Sr6OfflineRecoverMismatchReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH_RECEIPT";
     public const string PdfSaveEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE";
     public const string PdfSaveReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_RECEIPT";
     public const string PdfSaveTargetEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_TARGET";
@@ -211,6 +240,111 @@ public static class DesktopMouseFirstJourneyRuntime
     /// path env var is not set via
     /// CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_RECEIPT.
     /// </summary>
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): SR6 offline receipts are
+    /// QA artifacts. A configured path is honored ONLY when it resolves inside
+    /// the declared QA evidence root; a path without the root, or outside it,
+    /// throws (fail-closed) so a misconfigured harness cannot write anywhere.
+    /// Returns the full path, or the empty string when the receipt is not
+    /// configured (production stays inert).
+    /// </summary>
+    private static string RequireConfinedReceiptPath(string pathEnvironmentVariable)
+    {
+        string? configured = Environment.GetEnvironmentVariable(pathEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return string.Empty;
+        }
+
+        string? qaRoot = Environment.GetEnvironmentVariable(QaEvidenceRootEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(qaRoot))
+        {
+            throw new InvalidOperationException(
+                "The SR6 offline receipt path " + pathEnvironmentVariable + " is configured but "
+                + QaEvidenceRootEnvironmentVariable + " is not: receipt output is confined to the QA evidence root.");
+        }
+
+        string full = Path.GetFullPath(configured);
+        string rootFull = Path.GetFullPath(qaRoot);
+        if (!rootFull.EndsWith(Path.DirectorySeparatorChar))
+        {
+            rootFull += Path.DirectorySeparatorChar;
+        }
+        if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "The SR6 offline receipt path '" + full + "' is outside the QA evidence root '" + rootFull + "'.");
+        }
+
+        return full;
+    }
+
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): the lost-response seam
+    /// is armed for EXACTLY ONE intended operation. The base switch alone stays
+    /// inert (no environment-only production fault): the runner writes the
+    /// armed operation id after binding the pre-Apply identity, and the seam
+    /// throws only when the dispatched command carries that id.
+    /// </summary>
+    public static bool Sr6LostResponseSeamArmedFor(Guid operationId)
+    {
+        if (!string.Equals(
+            Environment.GetEnvironmentVariable(Sr6AdvanceLostResponseEnvironmentVariable),
+            "1",
+            StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string? armedOperation = Environment.GetEnvironmentVariable(Sr6AdvanceLostResponseOperationEnvironmentVariable);
+        return !string.IsNullOrWhiteSpace(armedOperation)
+            && Guid.TryParse(armedOperation, out Guid armed)
+            && armed != Guid.Empty
+            && armed == operationId;
+    }
+
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): writes the zero-load /
+    /// zero-store-read / zero-dispatch proof for the SR6 offline-recover
+    /// mismatch QA mode. Confined to the QA evidence root like the other SR6
+    /// offline receipts; no-op when no receipt path is configured.
+    /// </summary>
+    public static void WriteSr6OfflineRecoverMismatchReceipt(
+        string holdWorkspaceId,
+        string environmentWorkspaceId,
+        string rejectionMessage,
+        int loadsPerformed,
+        int storeReadsPerformed,
+        int dispatchesObserved)
+    {
+        string path = RequireConfinedReceiptPath(Sr6OfflineRecoverMismatchReceiptEnvironmentVariable);
+        if (path.Length == 0)
+        {
+            return;
+        }
+
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            holdWorkspaceId,
+            environmentWorkspaceId,
+            rejectionMessage,
+            loadsPerformed,
+            storeReadsPerformed,
+            dispatchesObserved,
+            zeroLoadAsserted = loadsPerformed == 0,
+            zeroStoreReadAsserted = storeReadsPerformed == 0,
+            zeroDispatchAsserted = dispatchesObserved == 0,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
+
     public static void WriteSr6OfflineRecoverReceipt(
         string workspaceId,
         string? operationId,
@@ -226,8 +360,8 @@ public static class DesktopMouseFirstJourneyRuntime
         bool pendingObservedBeforeOpen = false,
         bool pendingClearedAfterOpen = false)
     {
-        string? path = Environment.GetEnvironmentVariable(Sr6OfflineRecoverReceiptEnvironmentVariable);
-        if (string.IsNullOrWhiteSpace(path))
+        string path = RequireConfinedReceiptPath(Sr6OfflineRecoverReceiptEnvironmentVariable);
+        if (path.Length == 0)
         {
             return;
         }
@@ -266,8 +400,8 @@ public static class DesktopMouseFirstJourneyRuntime
         int? quotedKarmaCost,
         int? quotedTargetNaturalRating)
     {
-        string? path = Environment.GetEnvironmentVariable(Sr6OfflineHoldReceiptEnvironmentVariable);
-        if (string.IsNullOrWhiteSpace(path))
+        string path = RequireConfinedReceiptPath(Sr6OfflineHoldReceiptEnvironmentVariable);
+        if (path.Length == 0)
         {
             return;
         }
