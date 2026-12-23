@@ -95,6 +95,7 @@ public static class DesktopMouseFirstJourneyRuntime
     // offline-recover ordinal gate.
     public const string Sr6OfflineRecoverMismatchEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH";
     public const string Sr6OfflineRecoverMismatchReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH_RECEIPT";
+    public const string Sr6OfflineRecoverMismatchScenarioEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH_SCENARIO";
     public const string PdfSaveEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE";
     public const string PdfSaveReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_RECEIPT";
     public const string PdfSaveTargetEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_TARGET";
@@ -323,16 +324,25 @@ public static class DesktopMouseFirstJourneyRuntime
             return;
         }
 
+        string scenario = Environment.GetEnvironmentVariable(
+            Sr6OfflineRecoverMismatchScenarioEnvironmentVariable) ?? string.Empty;
+        (int tryRead, int tryAdd, int tryClear) = DesktopMouseFirstJourneyRuntime
+            .SnapshotSr6RecoveryStoreCounters();
         string json = System.Text.Json.JsonSerializer.Serialize(new
         {
+            scenario,
             holdWorkspaceId,
             environmentWorkspaceId,
             rejectionMessage,
             loadsPerformed,
-            storeReadsPerformed,
+            storeReadsPerformed = tryRead,
+            storeAddsPerformed = tryAdd,
+            storeClearsPerformed = tryClear,
             dispatchesObserved,
             zeroLoadAsserted = loadsPerformed == 0,
-            zeroStoreReadAsserted = storeReadsPerformed == 0,
+            zeroStoreReadAsserted = tryRead == 0,
+            zeroStoreAddAsserted = tryAdd == 0,
+            zeroStoreClearAsserted = tryClear == 0,
             zeroDispatchAsserted = dispatchesObserved == 0,
             timestamp = DateTimeOffset.UtcNow
         }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
@@ -344,6 +354,46 @@ public static class DesktopMouseFirstJourneyRuntime
 
         File.WriteAllText(path, json);
     }
+
+    /// <summary>QA-only: counters from the counting recovery-store decorator (0,0,0 when not instrumented).</summary>
+    public static (int TryRead, int TryAdd, int TryClear) SnapshotSr6RecoveryStoreCounters()
+        => CountingSr6CareerAttributeRecoveryStore.Snapshot();
+
+    /// <summary>QA-only: arm the counting recovery-store decorator for this process.</summary>
+    public static void EnableSr6RecoveryStoreCounting() => CountingSr6CareerAttributeRecoveryStore.Enable();
+
+    /// <summary>QA-only: reset the counting recovery-store decorator counters.</summary>
+    public static void ResetSr6RecoveryStoreCounting() => CountingSr6CareerAttributeRecoveryStore.Reset();
+
+    private static int _dispatchAttempts;
+
+    /// <summary>QA-only: record one real advance dispatch attempt (seam boundary).</summary>
+    public static void ObserveSr6DispatchAttempt() => System.Threading.Interlocked.Increment(ref _dispatchAttempts);
+
+    /// <summary>QA-only: the observed dispatch-attempt count.</summary>
+    public static int DispatchAttemptsObserved => _dispatchAttempts;
+
+    /// <summary>QA-only: reset the dispatch-attempt counter.</summary>
+    public static void ResetSr6DispatchCounting() => _dispatchAttempts = 0;
+
+    private static int _loadAttempts;
+
+    /// <summary>QA-only: record one real workspace-load attempt (loader boundary).</summary>
+    public static void ObserveSr6WorkspaceLoadAttempt() => System.Threading.Interlocked.Increment(ref _loadAttempts);
+
+    /// <summary>QA-only: the observed load-attempt count.</summary>
+    public static int LoadAttemptsObserved => _loadAttempts;
+
+    /// <summary>QA-only: reset the load-attempt counter.</summary>
+    public static void ResetSr6LoadCounting() => _loadAttempts = 0;
+
+    /// <summary>QA-only: one aggregate snapshot of every real-boundary counter.</summary>
+    public static (int Loads, int Reads, int Adds, int Clears, int Dispatches) SnapshotSr6QualityAssuranceCounters()
+        => (_loadAttempts,
+            CountingSr6CareerAttributeRecoveryStore.Snapshot().TryRead,
+            CountingSr6CareerAttributeRecoveryStore.Snapshot().TryAdd,
+            CountingSr6CareerAttributeRecoveryStore.Snapshot().TryClear,
+            _dispatchAttempts);
 
     public static void WriteSr6OfflineRecoverReceipt(
         string workspaceId,

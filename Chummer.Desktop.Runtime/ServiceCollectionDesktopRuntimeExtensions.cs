@@ -144,6 +144,7 @@ public static class ServiceCollectionDesktopRuntimeExtensions
         // later provider resolution cannot pick up a different installation's root.
         services.TryAddSingleton<ISr6CareerAttributeRecoveryStore>(_ =>
             new FileSr6CareerAttributeRecoveryStore(Path.Combine(effectiveStateRoot, "sr6-attribute-recovery")));
+        DecorateSr6RecoveryStoreWhenRequested(services);
         // Career reward pending intents share the same durability contract as the SR6
         // advancement recovery ledger: one durable intent per owner/workspace, written
         // before dispatch, cleared only by confirmed resolution or explicit review.
@@ -293,4 +294,23 @@ public static class ServiceCollectionDesktopRuntimeExtensions
 
         return mode.Trim().ToLowerInvariant();
     }
-}
+
+
+    private static void DecorateSr6RecoveryStoreWhenRequested(IServiceCollection services)
+    {
+        // Gen34 controller review (of bad422fc): when the mismatch-QA mode is
+        // requested, wrap the real file store in the counting decorator so the
+        // runner observes real TryRead/TryAdd/TryClear counts at the real boundary.
+        // A later AddSingleton registration replaces the earlier TryAddSingleton.
+        string? scenario = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(scenario))
+        {
+            return;
+        }
+
+        services.AddSingleton<ISr6CareerAttributeRecoveryStore>(provider =>
+            new CountingSr6CareerAttributeRecoveryStore(
+                new FileSr6CareerAttributeRecoveryStore(Path.Combine(
+                    ResolveEffectiveStateRoot(), "sr6-attribute-recovery"))));
+    }}

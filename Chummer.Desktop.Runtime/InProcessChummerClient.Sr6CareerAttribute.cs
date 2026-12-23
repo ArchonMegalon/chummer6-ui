@@ -114,6 +114,9 @@ public sealed partial class InProcessChummerClient : ISr6CareerAttributeAdvancem
             throw new InvalidOperationException(
                 "The advancement quote's owner authority is invalid. Reopen the dialog so a fresh quote can be prepared.");
         }
+        // Gen34 controller review (of bad422fc): QA mismatch leg observes real
+        // dispatches at this boundary. Counting is armed only by the QA mode.
+        DesktopMouseFirstJourneyRuntime.ObserveSr6DispatchAttempt();
 
         ct.ThrowIfCancellationRequested();
         if (_sr6CareerAttributeAdvancementService is null)

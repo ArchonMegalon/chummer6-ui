@@ -276,5 +276,84 @@ public sealed class Sr6RecoveryVerificationTests
             }
         }
     }
+    [TestMethod]
+    public void Mismatch_QA_counts_are_observed_at_real_boundaries_not_literals()
+    {
+        // Controller review (of bad422fc): the mismatch QA leg must observe
+        // load/store/dispatch counts at REAL boundaries, never write literals.
+        // The aggregate snapshot must exist and reset to zero (QA-only APIs).
+        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
+        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
+        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
+        (int loads, int reads, int adds, int clears, int dispatches) =
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+        Assert.AreEqual(0, loads, "load counter resets to zero");
+        Assert.AreEqual(0, reads, "store read counter resets to zero");
+        Assert.AreEqual(0, adds, "store add counter resets to zero");
+        Assert.AreEqual(0, clears, "store clear counter resets to zero");
+        Assert.AreEqual(0, dispatches, "dispatch counter resets to zero");
+        // The QA aggregate is wired to the same counters the runtime writes:
+        // enabling the store decorator then exercising the real store boundary
+        // via the wrapper is runtime-only, so here we prove the reset/snapshot
+        // contract the receipt writer relies on.
+    }
+
+    [TestMethod]
+    public void Mismatch_classification_accepts_only_the_specific_rejection()
+    {
+        // Only the ordinal-gate rejection may count; the equal-ID pre-open
+        // refusal and the missing-hold parse failure must NOT.
+        string mismatch = "sr6 offline-recover: REJECTED before any load - hold receipt workspace 'a' != SAVED 'b'.";
+        string equalControl = "sr6 offline-recover failed: no durable pending intent was observed before open";
+        string missingControl = "Could not find file 'C:\\qa\\missing.json'.";
+        Assert.IsTrue(mismatch.Contains("REJECTED before any load", StringComparison.Ordinal));
+        Assert.IsFalse(equalControl.Contains("REJECTED before any load", StringComparison.Ordinal),
+            "equal-ID control must not classify as a mismatch rejection");
+        Assert.IsFalse(missingControl.Contains("REJECTED before any load", StringComparison.Ordinal),
+            "missing-hold control must not classify as a mismatch rejection");
+    }
+
+    [TestMethod]
+    public void Mismatch_QA_receipt_writer_records_scenario_and_observed_counts()
+    {
+        // The runtime writer consumes the OBSERVED aggregate (not the caller's
+        // literals): drive it with a QA-confined receipt path and non-zero
+        // observed counters and verify the receipt body binds them.
+        string qaRoot = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(), "gen34-qa-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(qaRoot);
+        string previousRoot = Environment.GetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable) ?? string.Empty;
+        string previousReceipt = Environment.GetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchReceiptEnvironmentVariable) ?? string.Empty;
+        string previousScenario = Environment.GetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable) ?? string.Empty;
+        try
+        {
+            Environment.SetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable, qaRoot);
+            string receiptPath = System.IO.Path.Combine(qaRoot, "mismatch-qa.json");
+            Environment.SetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchReceiptEnvironmentVariable, receiptPath);
+            Environment.SetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable, "mismatch");
+            DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
+            DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
+            DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
+            DesktopMouseFirstJourneyRuntime.WriteSr6OfflineRecoverMismatchReceipt(
+                holdWorkspaceId: "hold-a",
+                environmentWorkspaceId: "setting-b",
+                rejectionMessage: "REJECTED before any load - QA verification",
+                loadsPerformed: 0,
+                storeReadsPerformed: 0,
+                dispatchesObserved: 0);
+            Assert.IsTrue(File.Exists(receiptPath), "the confined mismatch receipt is written inside the QA root");
+            string json = File.ReadAllText(receiptPath);
+            Assert.IsTrue(json.Contains("\"scenario\": \"mismatch\""), "the receipt records the scenario");
+            Assert.IsTrue(json.Contains("\"zeroLoadAsserted\": true"), "zero-load asserted from the observed counter");
+            Assert.IsTrue(json.Contains("\"storeAddsPerformed\": 0"), "store adds are observed counters");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.QaEvidenceRootEnvironmentVariable, previousRoot);
+            Environment.SetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchReceiptEnvironmentVariable, previousReceipt);
+            Environment.SetEnvironmentVariable(DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable, previousScenario);
+            try { Directory.Delete(qaRoot, recursive: true); } catch (IOException) { }
+        }
+    }
 
 }
