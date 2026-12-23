@@ -11854,6 +11854,29 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             CharacterWorkspaceId? advRetainedWorkspace = window.SnapshotStateForAutomation().WorkspaceId;
             RecordStep(steps, "sr6 advance: pre-Apply identity bound (operation "
                 + (advRetainedOperationId?.ToString() ?? "unavailable") + ")");
+            // Gen34 follow-up (controller review of 578ab0da): arm the
+            // lost-response seam for EXACTLY ONE intended operation BEFORE the
+            // one permitted press. The base switch alone stays inert; this
+            // write happens only when the offline-hold leg is requested and
+            // only after the pre-Apply identity is bound, so the seam can
+            // fault exactly this operation's dispatch and strand the intent
+            // natively for the offline recovery leg.
+            string? sr6HoldReceiptPathEarly = Environment.GetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable);
+            bool sr6OfflineHoldRequestedEarly = string.Equals(
+                Environment.GetEnvironmentVariable(
+                    global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldEnvironmentVariable) ?? string.Empty,
+                "1",
+                StringComparison.OrdinalIgnoreCase);
+            if (sr6OfflineHoldRequestedEarly
+                && !string.IsNullOrWhiteSpace(sr6HoldReceiptPathEarly)
+                && advRetainedOperationId is { } holdArmOperationId)
+            {
+                Environment.SetEnvironmentVariable(
+                    global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable,
+                    holdArmOperationId.ToString("D"));
+                RecordStep(steps, "sr6 advance: lost-response seam armed pre-press for operation " + holdArmOperationId);
+            }
             Button advanceApplyTarget = quoteApply;
             advanceApplyTarget.Click += OnAdvanceApplyClick;
             try
@@ -11930,14 +11953,6 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                         + advRetainedOperationId?.ToString() + "', workspace='" + (advRetainedWorkspace?.Value ?? "none") + "').");
                 }
 
-                // Gen34 follow-up (controller review of 578ab0da): arm the
-                // lost-response seam for EXACTLY ONE intended operation. The
-                // base switch alone stays inert; this write happens only after
-                // the pre-Apply identity facts are complete.
-                Environment.SetEnvironmentVariable(
-                    global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable,
-                    advRetainedOperationId.Value.ToString("D"));
-                RecordStep(steps, "sr6 offline-hold: lost-response seam armed for operation " + advRetainedOperationId.Value);
 
                 global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineHoldReceipt(
                     workspaceId: advRetainedWorkspace.Value.Value,
