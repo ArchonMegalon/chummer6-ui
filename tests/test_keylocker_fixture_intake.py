@@ -123,7 +123,7 @@ def test_committed_fixture_bundle_matches_exact_current_signer_source() -> None:
     result = intake.verify(str(ROOT), str(FIXTURES))
     assert result == {
         "sourceDigest": (
-            "5dcc0d34b4014115654fbac44bcb04946842b045e79e4f2a98b58ae165646cca"
+            "78c1f6b6d39117aba09b274850e542de9249f881de9c3521872ed71edbcd6835"
         ),
         "fixtureSetDigest": (
             "be0a57b6c3b26c623b478dabcb3bc7bc90a2e9383bcace014d2d22fdc09d39b2"

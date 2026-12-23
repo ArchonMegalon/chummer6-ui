@@ -197,6 +197,24 @@ public sealed class Sr5LocalPlayRecoveryPickerTests
 [TestClass]
 public sealed class Sr5LocalPlayRecoveryPickerWindowTests
 {
+    private static void ShowAndWaitForActions(Window window)
+    {
+        // Opened reads the private journal on a background thread. Pump the
+        // dispatcher until the window admits actions or the test times out.
+        window.Show();
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+            Dispatcher.UIThread.RunJobs();
+            if (Descendant(window, "sr5-play-run") is Button { IsEnabled: true })
+                return;
+            Thread.Sleep(10);
+        } while (wait.Elapsed < TimeSpan.FromSeconds(5));
+        Assert.Fail("Local Play did not offer an action after loading the saved runner.");
+    }
+
     private static void WithHeadlessUi(Action action)
     {
         lock (AvaloniaHeadlessSessionGate.SyncRoot)
@@ -239,10 +257,7 @@ public sealed class Sr5LocalPlayRecoveryPickerWindowTests
                 f.Presenter, "Fixture Runner", f.Context.Owner, "fixture-runtime");
             try
             {
-                window.Show();
-                Dispatcher.UIThread.RunJobs();
-                AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
-                Dispatcher.UIThread.RunJobs();
+                ShowAndWaitForActions(window);
 
                 Control ById(string id) => Descendant(window, id)
                     ?? throw new AssertFailedException("Control with id " + id + " must exist.");
@@ -374,10 +389,7 @@ public sealed class Sr5LocalPlayRecoveryPickerWindowTests
                 f.Presenter, "Fixture Runner", f.Context.Owner, "fixture-runtime");
             try
             {
-                window.Show();
-                Dispatcher.UIThread.RunJobs();
-                AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
-                Dispatcher.UIThread.RunJobs();
+                ShowAndWaitForActions(window);
                 Control ById(string id) => Descendant(window, id)
                     ?? throw new AssertFailedException("Control with id " + id + " must exist.");
                 ComboBox Combo() => (ComboBox)ById("sr5-play-action");
