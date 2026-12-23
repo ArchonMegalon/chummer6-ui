@@ -451,6 +451,70 @@ internal static class DesktopMouseFirstJourneyRunner
                     userJourneyWorkflows,
                     journeyTimeout.Token,
                     recordPointerAction);
+                // Gen34 controller review: the QA leg's aggregate assertions
+                // live in userJourneyWorkflows - serialize them like every
+                // other leg instead of exiting silently.
+                foreach (KeyValuePair<string, bool> qaAssertion in userJourneyWorkflows[^1].Assertions)
+                {
+                    if (!qaAssertion.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"SR6 mismatch-QA assertion failed: {qaAssertion.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: sr6 mismatch-QA assertion {qaAssertion.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: "Mouse Journey Runner",
+                        CharacterAlias: null,
+                        RulesetId: "sr6",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: true,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Gen34 controller review (of bad422fc): the mismatch quality-assurance leg drove the REAL SR6 offline-recover leg three times (mismatch / equal-ID / missing-hold), observed load/store/dispatch counters at the real boundaries, and only the specific mismatch rejection counted; the equal-ID and missing-hold controls produced no mismatch receipt."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
                 global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
                 Environment.ExitCode = 0;
                 return;
@@ -3803,9 +3867,14 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             : holdA + "-B";
         string previousSetting = Environment.GetEnvironmentVariable(
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable) ?? string.Empty;
+        string previousScenario = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable) ?? string.Empty;
         Environment.SetEnvironmentVariable(
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
             settingB);
+        Environment.SetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+            "mismatch");
         string rejection = string.Empty;
         (int Loads, int Reads, int Adds, int Clears, int Dispatches) mismatchObserved;
         try
@@ -3839,6 +3908,17 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             loadsPerformed: mismatchObserved.Loads,
             storeReadsPerformed: mismatchObserved.Reads,
             dispatchesObserved: mismatchObserved.Dispatches);
+        Environment.SetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+            previousScenario);
+        // Leak basis: the mismatch scenario's receipt content. The
+        // controls write to the SAME confined path if they leak, so a
+        // byte-identical snapshot after the controls proves they did not.
+        string mismatchReceiptPath = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchReceiptEnvironmentVariable) ?? string.Empty;
+        string mismatchReceiptSnapshot = System.IO.File.Exists(mismatchReceiptPath)
+            ? System.IO.File.ReadAllText(mismatchReceiptPath)
+            : "<absent>";
         // Scenario 2: equal-ID control - hold and setting are the SAME id.
         // The gate passes; the leg proceeds to pre-open observation. With no
         // durable intent in a THROWAWAY state root (or with the intent already
@@ -3847,6 +3927,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
         global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
         global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
+        Environment.SetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+            "equal");
         string equalRejection = string.Empty;
         (int Loads, int Reads, int Adds, int Clears, int Dispatches) equalObserved;
         Environment.SetEnvironmentVariable(
@@ -3872,6 +3955,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         Environment.SetEnvironmentVariable(
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
             previousSetting);
+        Environment.SetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+            previousScenario);
         RecordStep(steps, "sr6 equal-ID control: " + equalRejection + " (observed loads="
             + equalObserved.Loads + " storeReads=" + equalObserved.Reads + " dispatches=" + equalObserved.Dispatches + ")");
 
@@ -3887,6 +3973,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         string missingHold = System.IO.Path.Combine(
             System.IO.Path.GetDirectoryName(originalHoldPath) ?? ".",
             "gen34-qa-missing-" + Guid.NewGuid().ToString("N") + ".json");
+        Environment.SetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+            "missing");
         string missingRejection;
         (int Loads, int Reads, int Adds, int Clears, int Dispatches) missingObserved;
         Environment.SetEnvironmentVariable(
@@ -3914,6 +4003,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         (int mLoads, int mReads, int mAdds, int mClears, int mDispatches) = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
         missingObserved = (mLoads, mReads, mAdds, mClears, mDispatches);
         Environment.SetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+            previousScenario);
+        Environment.SetEnvironmentVariable(
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable,
             originalHoldPath);
         RecordStep(steps, "sr6 missing-hold control: " + missingRejection + " (observed loads="
@@ -3925,12 +4017,17 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             && mismatchObserved.Adds == 0
             && mismatchObserved.Clears == 0
             && mismatchObserved.Dispatches == 0;
-        bool equalControlCannotPass = !string.Equals(Environment.GetEnvironmentVariable(
-            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchReceiptEnvironmentVariable) ?? string.Empty,
-            string.Empty,
-            StringComparison.Ordinal)
-            ? false // a mismatch receipt exists - controls leaked a pass
-            : true;
+        // The controls must not emit a mismatch receipt: the mismatch receipt
+        // snapshot taken after scenario 1 must be byte-identical after the
+        // controls run (a leak would overwrite the same confined path).
+        bool controlsLeaked = System.IO.File.Exists(mismatchReceiptPath)
+            ? !string.Equals(System.IO.File.ReadAllText(mismatchReceiptPath), mismatchReceiptSnapshot, StringComparison.Ordinal)
+            : mismatchReceiptSnapshot != "<absent>";
+        bool equalControlCannotPass = !controlsLeaked;
+        // Instrumentation liveness: the equal control must observe at least
+        // one real store read at the pre-open boundary - proof the counting
+        // decorator is live, which is what makes the mismatch zeros meaningful.
+        bool instrumentationLive = equalObserved.Reads >= 1;
         userJourneyWorkflows.Add(new DesktopUserJourneyWorkflowEvidence(
             Id: "sr6-offline-recover-mismatch-qa",
             ScreenshotPaths: [],
@@ -3941,7 +4038,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 ["zero_store_reads_observed_at_real_boundary"] = mismatchObserved.Reads == 0 && mismatchObserved.Adds == 0 && mismatchObserved.Clears == 0,
                 ["zero_dispatches_observed_at_real_boundary"] = mismatchObserved.Dispatches == 0,
                 ["equal_id_control_produced_no_mismatch_receipt"] = equalControlCannotPass,
-                ["missing_hold_control_produced_no_mismatch_receipt"] = equalControlCannotPass
+                ["missing_hold_control_produced_no_mismatch_receipt"] = equalControlCannotPass,
+                ["counting_instrumentation_live_at_store_boundary"] = instrumentationLive
             },
             InteractionNotes:
             [
@@ -3952,6 +4050,10 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 "equal-ID control: " + equalRejection + " (loads=" + equalObserved.Loads + " reads=" + equalObserved.Reads + ")",
                 "missing-hold control: " + missingRejection + " (loads=" + missingObserved.Loads + " reads=" + missingObserved.Reads + ")"
             ]));
+        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6RecoverMismatchAggregateReceipt(
+            "sr6-offline-recover-mismatch-qa",
+            userJourneyWorkflows[^1].Assertions,
+            userJourneyWorkflows[^1].InteractionNotes.ToArray());
     }
     private static async Task<CharacterOverviewState> LoadSavedWorkspaceForRewardLegAsync(
         MainWindow window,

@@ -302,9 +302,9 @@ public static class ServiceCollectionDesktopRuntimeExtensions
         // requested, wrap the real file store in the counting decorator so the
         // runner observes real TryRead/TryAdd/TryClear counts at the real boundary.
         // A later AddSingleton registration replaces the earlier TryAddSingleton.
-        string? scenario = Environment.GetEnvironmentVariable(
-            DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable);
-        if (string.IsNullOrWhiteSpace(scenario))
+        string? requested = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(requested))
         {
             return;
         }

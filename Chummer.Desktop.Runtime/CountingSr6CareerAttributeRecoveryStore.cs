@@ -30,12 +30,16 @@ namespace Chummer.Desktop.Runtime
             _tryRead = 0;
             _tryAdd = 0;
             _tryClear = 0;
-            _enabled = 0;
         }
 
         public static void Enable()
         {
             _enabled = 1;
+        }
+
+        public static void Disable()
+        {
+            _enabled = 0;
         }
 
         public static (int TryRead, int TryAdd, int TryClear) Snapshot()

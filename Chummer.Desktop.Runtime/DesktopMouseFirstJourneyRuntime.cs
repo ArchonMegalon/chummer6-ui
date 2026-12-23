@@ -96,6 +96,7 @@ public static class DesktopMouseFirstJourneyRuntime
     public const string Sr6OfflineRecoverMismatchEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH";
     public const string Sr6OfflineRecoverMismatchReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH_RECEIPT";
     public const string Sr6OfflineRecoverMismatchScenarioEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH_SCENARIO";
+    public const string Sr6OfflineRecoverMismatchAggregateReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH_AGGREGATE_RECEIPT";
     public const string PdfSaveEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE";
     public const string PdfSaveReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_RECEIPT";
     public const string PdfSaveTargetEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_TARGET";
@@ -344,6 +345,38 @@ public static class DesktopMouseFirstJourneyRuntime
             zeroStoreAddAsserted = tryAdd == 0,
             zeroStoreClearAsserted = tryClear == 0,
             zeroDispatchAsserted = dispatchesObserved == 0,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
+
+    /// <summary>
+    /// Gen34 controller review (of bad422fc): Windows has no Linux journey
+    /// trace, so the mismatch-QA aggregate assertions are serialized into
+    /// their own confined receipt. No-op when no aggregate path configured.
+    /// </summary>
+    public static void WriteSr6RecoverMismatchAggregateReceipt(
+        string workflowId,
+        System.Collections.Generic.IReadOnlyDictionary<string, bool> assertions,
+        params string[] interactionNotes)
+    {
+        string path = RequireConfinedReceiptPath(Sr6OfflineRecoverMismatchAggregateReceiptEnvironmentVariable);
+        if (path.Length == 0)
+        {
+            return;
+        }
+
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workflowId,
+            assertions,
+            interactionNotes,
             timestamp = DateTimeOffset.UtcNow
         }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
         string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
