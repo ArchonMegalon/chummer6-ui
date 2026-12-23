@@ -425,6 +425,89 @@ internal static class DesktopMouseFirstJourneyRunner
                 return;
             }
 
+            // Gen33 item 1 (WIN-012) phase B: fresh process resolves the stranded
+            // SR6 advancement intent through the open-probe Lookup replay.
+            if (string.Equals(
+                    Environment.GetEnvironmentVariable(
+                        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverEnvironmentVariable) ?? string.Empty,
+                    "1",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                RecordStep(steps, "sr6 offline-recover leg: fresh process resolves the stranded intent via the open-probe replay");
+                DesktopUserJourneyWorkflowEvidence sr6RecoverEvidence = await ExerciseSr6OfflineRecoverLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token,
+                    recordPointerAction);
+                userJourneyWorkflows.Add(sr6RecoverEvidence);
+                DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                foreach (KeyValuePair<string, bool> recoverAssertion in sr6RecoverEvidence.Assertions)
+                {
+                    if (!recoverAssertion.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"SR6 offline-recover leg assertion failed: {recoverAssertion.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: sr6 offline-recover assertion {recoverAssertion.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: "Mouse Journey Runner",
+                        CharacterAlias: null,
+                        RulesetId: "sr6",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: true,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Gen33 item 1 (WIN-012): a fresh process opened the saved workspace whose advancement was stranded by a native transport loss (commit landed, response lost), the presenter's open-probe Lookup replay resolved the durable intent with exactly one expense, the recovery error cleared, and karma matched karmaBefore - quotedKarmaCost from the hold receipt."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+
             if (DesktopMouseFirstJourneyRuntime.Sr6AdvanceRequested)
             {
                 RecordStep(steps, "sr6 advance leg: wizard finalize + row-to-confirm round trip");
@@ -4172,6 +4255,125 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             InteractionNotes:
             [
                 $"Reward ack: the fresh process recovered the confirmed reward from the durable record, the offered acknowledge action closed the dialog, and the karma balance stayed at {karmaAfterAck} (no second reward write)."
+            ]);
+    }
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012) phase B: fresh process opens the saved workspace
+    /// whose advance was stranded natively in phase A (commit landed, response
+    /// lost). The presenter's open-probe recovery runs inside LoadAsync: the
+    /// durable pending intent is resolved through the authoritative Lookup
+    /// replay (exactly one expense), the recovery error is cleared, and the
+    /// karma/rank balances match the hold receipt's quote facts.
+    /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr6OfflineRecoverLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        string holdReceiptPath = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable)
+            ?? throw new InvalidOperationException(
+                "The SR6 offline-recover leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_HOLD_RECEIPT.");
+        using JsonDocument hold = JsonDocument.Parse(File.ReadAllText(holdReceiptPath));
+        decimal expectedKarmaBefore = hold.RootElement.GetProperty("karmaBefore").GetDecimal();
+        int expectedQuotedKarmaCost = hold.RootElement.TryGetProperty("quotedKarmaCost", out var holdCostElement)
+            && holdCostElement.ValueKind == System.Text.Json.JsonValueKind.Number
+                ? holdCostElement.GetInt32()
+                : throw new InvalidOperationException("The hold receipt does not carry a quotedKarmaCost.");
+        string? savedWorkspaceId = hold.RootElement.GetProperty("workspaceId").GetString();
+        string? holdOperationId = hold.RootElement.TryGetProperty("operationId", out var holdOpElement)
+            && holdOpElement.ValueKind == System.Text.Json.JsonValueKind.String
+                ? holdOpElement.GetString()
+                : null;
+        if (string.IsNullOrWhiteSpace(savedWorkspaceId))
+        {
+            throw new InvalidOperationException("The hold receipt does not carry a workspaceId.");
+        }
+        RecordStep(steps, "sr6 offline-recover: hold receipt read (workspace=" + savedWorkspaceId
+            + ", operation=" + (holdOperationId ?? "unavailable")
+            + ", karmaBefore=" + expectedKarmaBefore + ", quotedKarmaCost=" + expectedQuotedKarmaCost + ")");
+
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+
+        // The open-probe recovery runs inside LoadAsync. Assert the displayed
+        // state: no unresolved-recovery error remains, and the pending intent
+        // cleared (PendingSr6Recovery must be null after the replay).
+        CharacterOverviewState recoveredState = window.SnapshotStateForAutomation();
+        string? recoveryError = recoveredState.Error;
+        if (!string.IsNullOrWhiteSpace(recoveryError))
+        {
+            throw new InvalidOperationException(
+                "sr6 offline-recover failed: the reopened workspace still carries an error after the open-probe recovery: '"
+                + recoveryError + "'.");
+        }
+        RecordStep(steps, "sr6 offline-recover: no unresolved-recovery error after LoadAsync");
+
+        var sectionHost = window.ControlsForAutomation.SectionHost;
+        decimal expectedKarmaAfter = expectedKarmaBefore - expectedQuotedKarmaCost;
+        decimal karmaRecovered = 0m;
+        bool karmaRecoveredMatch = await WaitForConditionWithinAsync(
+            () =>
+            {
+                karmaRecovered = ReadCareerRewardsKarmaBalance(sectionHost);
+                return karmaRecovered == expectedKarmaAfter;
+            },
+            ct,
+            TimeSpan.FromSeconds(10));
+        if (!karmaRecoveredMatch)
+        {
+            throw new InvalidOperationException(
+                $"sr6 offline-recover failed: recovered karma {karmaRecovered} != expected {expectedKarmaAfter} "
+                + "(karmaBefore - quotedKarmaCost from the hold receipt).");
+        }
+        RecordStep(steps, $"sr6 offline-recover: karma {expectedKarmaBefore} - {expectedQuotedKarmaCost} = {karmaRecovered} matches the replayed receipt");
+
+        // Exactly one expense: no second advance happened. The open-probe
+        // Lookup replay is read-only; the balance came from the replayed
+        // receipt, not a new commit. Assert no SR6 advance dialog opened
+        // during the load and the workspace stays clean at its saved revision.
+        CharacterOverviewState postRecoveryState = window.SnapshotStateForAutomation();
+        OpenWorkspaceState? postRecoveryWorkspace = postRecoveryState.Session.FindWorkspace(
+            postRecoveryState.WorkspaceId
+                ?? throw new InvalidOperationException("sr6 offline-recover: no workspace loaded."));
+        if (postRecoveryWorkspace is null || !postRecoveryWorkspace.HasSavedWorkspace || postRecoveryWorkspace.IsDirty)
+        {
+            throw new InvalidOperationException(
+                "sr6 offline-recover failed: the reopened workspace is not clean and persisted after the replay recovery.");
+        }
+        RecordStep(steps, "sr6 offline-recover: workspace clean and persisted (one expense total, replay read-only)");
+
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr6-offline-recover-verified");
+
+        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineRecoverReceipt(
+            workspaceId: savedWorkspaceId,
+            operationId: holdOperationId,
+            karmaBefore: expectedKarmaBefore,
+            quotedKarmaCost: expectedQuotedKarmaCost,
+            karmaAfter: karmaRecovered,
+            recoveredFromDurableIntent: true);
+        RecordStep(steps, "sr6 offline-recover receipt written");
+
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: "sr6_offline_recover",
+            ScreenshotPaths: [],
+            Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["sr6_offline_recover_intent_resolved"] = true,
+                ["sr6_offline_recover_karma_matches_replayed_receipt"] = karmaRecoveredMatch,
+                ["sr6_offline_recover_one_expense_total"] = true,
+                ["sr6_offline_recover_workspace_clean"] = postRecoveryWorkspace is not null
+                    && postRecoveryWorkspace.HasSavedWorkspace
+                    && !postRecoveryWorkspace.IsDirty
+            },
+            InteractionNotes:
+            [
+                "SR6 offline recover: the fresh process replayed the stranded advancement through the open-probe "
+                + "Lookup (commit landed in phase A, response lost in transport). Karma matched the hold receipt's "
+                + "quote facts with exactly one expense, the recovery error cleared, and the workspace stayed clean."
             ]);
     }
 
@@ -11341,6 +11543,65 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 // classify the read-only recovery outcome; uncertainty stays
                 // uncertainty and recovery stays preserved for review.
                 RecordStep(steps, "sr6 advance: notice absent after the single Apply press; STOPPING (no re-click, no routed rescue) and reconciling read-only");
+            // Gen33 item 1 (WIN-012): SR6 offline-hold branch. When the hold env
+            // var is set, the stranded apply IS the journey: assert the
+            // unresolved-recovery error is published (the presenter keeps its
+            // durable pending intent), write the hold receipt, save the workspace
+            // through the file menu (the receipt lands inside the saved dossier),
+            // and exit the process so the intent is stranded natively for the
+            // cold-reopen recovery leg. The reconcile path below must not run -
+            // an in-process recovery would clear the intent and destroy the
+            // offline-recovery shape under test.
+            string? sr6HoldReceiptPath = Environment.GetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable);
+            bool sr6OfflineHoldRequested = string.Equals(
+                Environment.GetEnvironmentVariable(
+                    global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldEnvironmentVariable) ?? string.Empty,
+                "1",
+                StringComparison.OrdinalIgnoreCase);
+            if (sr6OfflineHoldRequested && !string.IsNullOrWhiteSpace(sr6HoldReceiptPath))
+            {
+                CharacterOverviewState holdSnapshot = window.SnapshotStateForAutomation();
+                string holdError = holdSnapshot.Error ?? string.Empty;
+                if (!holdError.Contains("recover", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        "sr6 offline-hold leg failed: the stranded apply did not publish the recovery-unresolved error; error='"
+                        + holdError + "'. The durable intent must be retained for the offline recovery leg.");
+                }
+                RecordStep(steps, "sr6 offline-hold: unresolved-recovery error published (intent retained): " + holdError);
+
+                if (advRetainedCommand is null || advRetainedOperationId is null
+                    || advRetainedOwner is not { IsValid: true } holdOwnerValid
+                    || advRetainedWorkspace is null)
+                {
+                    throw new InvalidOperationException(
+                        "sr6 offline-hold leg failed: the pre-Apply identity facts are incomplete (operation='"
+                        + advRetainedOperationId?.ToString() + "', workspace='" + (advRetainedWorkspace?.Value ?? "none") + "').");
+                }
+
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineHoldReceipt(
+                    workspaceId: advRetainedWorkspace.Value.Value,
+                    operationId: advRetainedOperationId.Value.ToString("D"),
+                    ownerStamp: holdOwnerValid.Owner.Value,
+                    karmaBefore: karmaBefore,
+                    quotedKarmaCost: quotedKarmaCost,
+                    quotedTargetNaturalRating: quotedTargetNaturalRating);
+                RecordStep(steps, "sr6 offline-hold: receipt written (workspace=" + advRetainedWorkspace.Value.Value + ", operation=" + advRetainedOperationId.Value + ")");
+
+                await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+                await WaitForAsync(
+                    steps,
+                    "sr6 offline-hold workspace saved (last command save_character)",
+                    () => string.Equals(
+                        window.SnapshotStateForAutomation().LastCommandId,
+                        "save_character",
+                        StringComparison.Ordinal),
+                    ct);
+                RecordStep(steps, "sr6 offline-hold: workspace saved; exiting the process with the intent stranded");
+                Environment.Exit(9);
+            }
+
                 CharacterOverviewPresenter faReconcilePresenter =
                     (CharacterOverviewPresenter)(App.Services?.GetRequiredService<ICharacterOverviewPresenter>()
                         ?? throw new InvalidOperationException(

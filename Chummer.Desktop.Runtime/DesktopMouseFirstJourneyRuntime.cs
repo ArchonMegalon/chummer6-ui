@@ -33,6 +33,39 @@ public static class DesktopMouseFirstJourneyRuntime
     public const string PriorityTalentChoiceEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PRIORITY_TALENT_CHOICE";
     public const string Sr6AdvanceEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_ADVANCE";
     public const string Sr6AdvanceReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_ADVANCE_RECEIPT";
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): when set, the SR6 advance leg writes an
+    /// offline-hold receipt (stranded-intent facts) to this path before
+    /// exiting the process, so a fresh-process recovery leg can verify the
+    /// stranded intent survives the process death and is resolved by the
+    /// open-probe Lookup replay with exactly one expense.
+    /// </summary>
+    public const string Sr6OfflineHoldReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_HOLD_RECEIPT";
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): when set, the SR6 advance leg treats the
+    /// stranded apply (dispatch threw after the Core commit landed) as the
+    /// journey: assert the unresolved-recovery error, write the hold receipt,
+    /// save the workspace, and exit the process so the intent is stranded
+    /// natively for the cold-reopen recovery leg.
+    /// </summary>
+    public const string Sr6OfflineHoldEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_HOLD";
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): when set, the fresh-process recovery leg
+    /// writes its resolved-facts receipt to this path after the open-probe
+    /// replay resolves the stranded intent.
+    /// </summary>
+    public const string Sr6OfflineRecoverReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_RECEIPT";
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): when set to 1, the fresh process runs the
+    /// SR6 offline-recover leg: it loads the workspace named by the hold
+    /// receipt, the presenter open-probe replays the stranded intent with
+    /// exactly one expense, and the recovery receipt is written.
+    /// </summary>
+    public const string Sr6OfflineRecoverEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER";
     public const string PdfSaveEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE";
     public const string PdfSaveReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_RECEIPT";
     public const string PdfSaveTargetEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_TARGET";
@@ -165,6 +198,84 @@ public static class DesktopMouseFirstJourneyRuntime
         File.WriteAllText(path, json);
     }
 
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): writes the SR6 offline-hold leg's stranded-intent
+    /// facts so a fresh-process recovery leg can verify the stranded intent
+    /// survives the process death. No-op when no hold receipt path is configured
+    /// via CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_HOLD_RECEIPT.
+    /// </summary>
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): writes the SR6 offline-recover leg's resolved
+    /// facts (fresh-process replay evidence). No-op when the recover receipt
+    /// path env var is not set via
+    /// CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_RECEIPT.
+    /// </summary>
+    public static void WriteSr6OfflineRecoverReceipt(
+        string workspaceId,
+        string? operationId,
+        decimal karmaBefore,
+        int quotedKarmaCost,
+        decimal karmaAfter,
+        bool recoveredFromDurableIntent)
+    {
+        string? path = Environment.GetEnvironmentVariable(Sr6OfflineRecoverReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspaceId,
+            operationId,
+            karmaBefore,
+            quotedKarmaCost,
+            karmaAfter,
+            recoveredFromDurableIntent,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
+
+    public static void WriteSr6OfflineHoldReceipt(
+        string workspaceId,
+        string operationId,
+        string ownerStamp,
+        decimal karmaBefore,
+        int? quotedKarmaCost,
+        int? quotedTargetNaturalRating)
+    {
+        string? path = Environment.GetEnvironmentVariable(Sr6OfflineHoldReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspaceId,
+            operationId,
+            ownerStamp,
+            karmaBefore,
+            quotedKarmaCost,
+            quotedTargetNaturalRating,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
     /// <summary>
     /// Gen5 (WIN-009): writes the genuine-mode career award's durable facts so
     /// a fresh-process reopen leg can assert the awarded karma persisted on

@@ -138,9 +138,28 @@ public sealed partial class InProcessChummerClient : ISr6CareerAttributeAdvancem
                 : Task.CompletedTask,
             ct).ConfigureAwait(false);
 
+
         bool resolved = committed.Outcome
             is Sr6CareerAttributeOutcome.Applied or Sr6CareerAttributeOutcome.Replayed
             && committed.Receipt is not null;
+        // Gen33 item 1 (WIN-012): deterministic native lost-response seam.
+        // After the Core commit has durably landed (Applied/Replayed + receipt
+        // written inside ExecuteCommitAsync), throw before the dispatch result
+        // reaches the presenter when the test seam env var is set. The presenter
+        // keeps its durable pending intent (TryAdd ran before dispatch) and the
+        // receipt survives inside the saved dossier, so a cold reopen replays
+        // the receipt through the open-probe Lookup with exactly one expense.
+        // Absent the env var this seam is completely inert (zero behavior change).
+        if (string.Equals(
+            Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_SR6_ADVANCE_LOST_RESPONSE"),
+            "1",
+            StringComparison.Ordinal)
+            && resolved)
+        {
+            throw new InProcessChummerClientSr6TransportLostException(
+                "SR6 advancement commit landed but the response was lost in transport (test seam).");
+        }
+
         if (resolved)
         {
             return new Sr6CareerAttributeAdvanceDispatchResult(
@@ -206,5 +225,20 @@ public sealed partial class InProcessChummerClient : ISr6CareerAttributeAdvancem
                 ? replayed.Receipt
                 : null;
         }, ct);
+    }
+}
+
+/// <summary>
+/// Gen33 item 1 (WIN-012) test seam: thrown by the SR6 advancement dispatch after the
+/// Core commit has durably landed, to simulate a transport loss between commit and
+/// response. Env-gated (CHUMMER_DESKTOP_SR6_ADVANCE_LOST_RESPONSE=1) so production
+/// behavior is unchanged. The presenter treats any dispatch exception as an unresolved
+/// response: the durable pending intent is retained for open-probe recovery.
+/// </summary>
+public sealed class InProcessChummerClientSr6TransportLostException : InvalidOperationException
+{
+    public InProcessChummerClientSr6TransportLostException(string message)
+        : base(message)
+    {
     }
 }
