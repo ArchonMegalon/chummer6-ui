@@ -19308,6 +19308,84 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-manual-deep-stages-done");
         RecordStep(steps, "manual deep-stage leg complete; returning to ordinary Next walk");
     }
+
+    // Exercise the same track and funding pool for both allocation and undo.
+    // Count only a complete pointer gesture observed on the intended slider.
+    internal static bool StepPrioritySlider(
+        CreationAttributesAllocationWindow dialog, string attribute, int step, Action recordPointerAction)
+    {
+        if (step is not (1 or -1))
+            throw new ArgumentOutOfRangeException(nameof(step));
+        var id = CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + attribute;
+        var slider = dialog.GetVisualDescendants().OfType<Slider>()
+            .SingleOrDefault(s => AutomationProperties.GetAutomationId(s) == id);
+        if (slider is null || !slider.IsEffectivelyEnabled || !slider.IsEffectivelyVisible)
+            return false;
+        double before = slider.Value;
+        double target = before + step;
+        if (target < slider.Minimum || target > slider.Maximum)
+            return false;
+
+        slider.BringIntoView();
+        dialog.UpdateLayout();
+        var track = slider.GetVisualDescendants().OfType<Track>().SingleOrDefault();
+        if (track is null || track.Bounds.Width < 1 || track.Bounds.Height <= 0
+            || TopLevel.GetTopLevel(slider) != dialog || slider.Value != before)
+            throw new InvalidOperationException("Priority slider is not ready for input: " + attribute);
+
+        // A thumb can overlap the center of the target interval while it
+        // moves. Hit-test inside the interval before dispatching one gesture.
+        double left = Math.Max(slider.Minimum, target - 0.5);
+        double right = Math.Min(slider.Maximum, target + 0.5);
+        Control? hit = null;
+        Point point = default;
+        foreach (double fraction in new[] { 0.5, 0.8, 0.2 })
+        {
+            double value = left + fraction * (right - left);
+            double x = (value - slider.Minimum) / (slider.Maximum - slider.Minimum) * track.Bounds.Width;
+            if (track.TranslatePoint(new Point(x, track.Bounds.Height / 2), dialog) is not { } candidate
+                || dialog.InputHitTest(candidate) is not Control control
+                || !(ReferenceEquals(control, slider) || slider.IsVisualAncestorOf(control))
+                || control is Thumb || control.GetVisualAncestors().OfType<Thumb>().Any())
+                continue;
+            hit = control;
+            point = candidate;
+            break;
+        }
+        if (hit is null)
+            throw new InvalidOperationException("Priority slider track is obscured: " + attribute);
+
+        var pointer = new Pointer(_nextSyntheticPointerId++, PointerType.Mouse, isPrimary: true);
+        ulong stamp = unchecked((ulong)Environment.TickCount64);
+        var press = new PointerPressedEventArgs(hit, pointer, dialog, point, stamp,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed),
+            KeyModifiers.None, clickCount: 1);
+        var release = new PointerReleasedEventArgs(hit, pointer, dialog, point, stamp + 1,
+            new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased),
+            KeyModifiers.None, MouseButton.Left);
+        bool pressed = false, released = false;
+        void ObservePress(object? sender, PointerPressedEventArgs e) => pressed |= ReferenceEquals(e, press);
+        void ObserveRelease(object? sender, PointerReleasedEventArgs e) => released |= pressed && ReferenceEquals(e, release);
+        slider.AddHandler(InputElement.PointerPressedEvent, ObservePress, RoutingStrategies.Tunnel, handledEventsToo: true);
+        slider.AddHandler(InputElement.PointerReleasedEvent, ObserveRelease, RoutingStrategies.Tunnel, handledEventsToo: true);
+        try
+        {
+            hit.RaiseEvent(press);
+            hit.RaiseEvent(release);
+        }
+        finally
+        {
+            slider.RemoveHandler(InputElement.PointerPressedEvent, ObservePress);
+            slider.RemoveHandler(InputElement.PointerReleasedEvent, ObserveRelease);
+        }
+
+        if (!released || !press.Handled || slider.Value != target
+            || AutomationProperties.GetAutomationId(slider) != id || TopLevel.GetTopLevel(slider) != dialog)
+            throw new InvalidOperationException("Priority slider did not accept the requested step: " + attribute);
+        recordPointerAction();
+        return true;
+    }
+
     private static async Task RunDeepStageAttributesAsync(
         MainWindow window,
         CharacterCreationWizardControl wizard,
@@ -19319,7 +19397,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
     {
         // Extracted verbatim from RunManualDeepStageLegAsync (WIN-009 gen18): attributes allocation drive.
         // --- Attributes step: open the Core-bound allocation modal and type a
-        // real Priority distribution via the per-attribute up/down controls. ---
+        // real Priority distribution via the Priority sliders. ---
         await ContinueWizardUntilStepAsync(window, wizard, CharacterCreationWizardStepIds.Attributes, steps, ct);
         await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-manual-attributes-step");
 
@@ -19425,32 +19503,12 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                     continue;
 
                 bool bumped = await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    var slider = attrDialog.GetVisualDescendants().OfType<Slider>()
-                        .FirstOrDefault(s => AutomationProperties.GetAutomationId(s)
-                            == CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + attr);
-                    // Gen30: verify the intended funding pool by the automation id
-                    // prefix BEFORE adjusting - a two-slider row carries a separate
-                    // karma slider whose id must never be bumped by this leg.
-                    if (slider is not null
-                        && AutomationProperties.GetAutomationId(slider)?.StartsWith(
-                            CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix,
-                            StringComparison.Ordinal) is not true)
-                    {
-                        slider = null;
-                    }
-                    if (slider is null || !slider.IsEnabled || slider.Value + 1 > slider.Maximum)
-                        return false;
-                    slider.Value = Math.Round(slider.Value) + 1;
-                    return true;
-                });
+                    StepPrioritySlider(attrDialog, attr, 1, recordPointerAction));
                 if (!bumped)
                     continue;
 
-                recordPointerAction();
                 bumps++;
                 Dispatcher.UIThread.RunJobs();
-
                 if (FindWizardAutomationButton(attrDialog, "creation-attributes-allocate-confirm")
                     is { IsEffectivelyEnabled: true })
                 {
@@ -19458,24 +19516,10 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                     continue;
                 }
 
-                // Core rejected the bumped draft: undo it and stop this row.
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    var slider = attrDialog.GetVisualDescendants().OfType<Slider>
-                        ().FirstOrDefault(s => AutomationProperties.GetAutomationId(s)
-                            == CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + attr);
-                    // Gen30: pool verification mirrors the bump leg (ask item 1).
-                    if (slider is not null
-                        && AutomationProperties.GetAutomationId(slider)?.StartsWith(
-                            CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix,
-                            StringComparison.Ordinal) is not true)
-                    {
-                        slider = null;
-                    }
-                    if (slider is null)
-                        return;
-                    slider.Value = Math.Max(0, Math.Round(slider.Value) - 1);
-                });
+                // Core rejected this change. Undo through the same input route.
+                if (!await Dispatcher.UIThread.InvokeAsync(() =>
+                        StepPrioritySlider(attrDialog, attr, -1, recordPointerAction)))
+                    throw new InvalidOperationException("Cannot undo the Priority slider step: " + attr);
                 undos++;
                 Dispatcher.UIThread.RunJobs();
             }
