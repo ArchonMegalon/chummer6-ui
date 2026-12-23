@@ -15710,6 +15710,32 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         return "center=no-scrollviewer;";
     }
 
+    // gen36 strict acceptance (T64): a control is a reachable hit target
+    // only when its FULL translated bounds lie inside the owning window's
+    // client area. A clipped or obscured control has no real hit target;
+    // strict acceptance requires reach=reachable and rejects anything else.
+    private static string DescribeReachabilityForProbe(Control control)
+    {
+        global::Avalonia.Controls.TopLevel? topLevel = global::Avalonia.Controls.TopLevel.GetTopLevel(control);
+        if (topLevel is null)
+            return "reach=no-toplevel;";
+        global::Avalonia.Point? topLeft = control.TranslatePoint(new global::Avalonia.Point(0, 0), topLevel);
+        global::Avalonia.Point? bottomRight = control.TranslatePoint(
+            new global::Avalonia.Point(control.Bounds.Width, control.Bounds.Height), topLevel);
+        if (topLeft is not { } tl || bottomRight is not { } br)
+            return "reach=no-transform;";
+        double clientW = topLevel.ClientSize.Width;
+        double clientH = topLevel.ClientSize.Height;
+        bool reachable = tl.X >= 0 && tl.Y >= 0 && br.X <= clientW && br.Y <= clientH
+            && br.X > tl.X && br.Y > tl.Y;
+        return "reach=" + (reachable ? "reachable" : "obscured")
+            + ";tl=" + tl.ToString()
+            + ";br=" + br.ToString()
+            + ";client=" + clientW.ToString("F0", global::System.Globalization.CultureInfo.InvariantCulture)
+            + "x" + clientH.ToString("F0", global::System.Globalization.CultureInfo.InvariantCulture)
+            + ";";
+    }
+
     // T957b: receipt evidence - the pressed target's ancestor chain with
     // per-node visibility/hit-test flags, so a swallowed press is diagnosable
     // from the journey receipt alone.
@@ -19362,6 +19388,20 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                 + " :: point=" + point + " sliderTopLeft=" + st + " sliderBottomRight=" + sb
                 + " :: renderScaling=" + dialog.RenderScaling.ToString(
                     System.Globalization.CultureInfo.InvariantCulture));
+
+        // gen36 strict acceptance (T64): reject an obscured slider. The
+        // gesture point must sit inside the dialog's client viewport - a
+        // point outside the visible client area has no real hit target,
+        // and a scrolled-out or covered slider must never accept a
+        // synthetic gesture.
+        global::Avalonia.Size dialogClient = dialog.ClientSize;
+        if (point.X < 0 || point.Y < 0
+            || point.X > dialogClient.Width || point.Y > dialogClient.Height)
+            throw new InvalidOperationException(
+                "Priority slider gesture point is obscured (outside the dialog viewport): " + attribute
+                + " :: point=" + point
+                + " :: client=" + dialogClient.Width.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "x" + dialogClient.Height.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Control hit = track;
 
         var pointer = new Pointer(_nextSyntheticPointerId++, PointerType.Mouse, isPrimary: true);
@@ -19807,54 +19847,35 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             RecordStep(steps, "backnext: all " + confirmedProjections.Count
                 + " confirmed projections survived the Back/Next round trip");
             await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-reopen-modal");
-            // gen35 (T57 v4): with the allocation already applied, the
-            // re-opened modal starts with no pending draft, so the confirm
-            // control stays disabled until the user makes a new change —
-            // that is the designed modal state, not a persistence failure.
-            // Record the confirm-state evidence, dismiss the modal via
-            // cancel, and leave the wizard on the attributes step for the
-            // ordinary Next walk. The persistence property is the verified
-            // projection equality above, not a second apply.
             Button? backnextConfirm = FindWizardAutomationButton(backnextDialog, "creation-attributes-allocate-confirm");
             RecordStep(steps, "backnext: re-opened modal confirm probe: " + (backnextConfirm is null
                 ? "absent"
                 : $"visible={backnextConfirm.IsVisible} enabled={backnextConfirm.IsEffectivelyEnabled}"));
-            // gen35 (T57 v5): the modal's action row (cancel/confirm) sits
-            // below the 560px viewport fold once the drive scrolls the panel
-            // while allocating; without a scroll the cancel click hit-tests
-            // to nothing (clip 0x0, delivered=False). BringIntoView is the
-            // established click-prep idiom for every scrolled action row in
-            // this runner.
-            // gen35 (T57 v6): BringIntoView is a no-op on this host for this
-            // modal (T1080 precedent: "BringIntoView is a no-op on this
-            // host"), so use the deterministic T1080 centering: compute the
-            // cancel button's live root-space Y and set the owning
-            // ScrollViewer offset so the button center sits at the modal's
-            // vertical midpoint. This is the same proven helper the SR6
-            // confirm-step presses use.
+            // gen36 (T64): strict acceptance for the gen36 docked-action-bar
+            // fix. Direct dispatch and Close() cleanup cannot count: the
+            // cancel action must be delivered by the real synthetic-pointer
+            // input path to a REACHABLE hit target (full translated bounds
+            // inside the window client area), and the applied allocation
+            // must be unchanged when the modal re-opens after the cancel.
+            backnextDialog.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
             Button? backnextCancel = FindWizardAutomationButton(backnextDialog, "creation-attributes-cancel");
             if (backnextCancel is null)
                 throw new InvalidOperationException(
                     "backnext: the re-opened attributes modal has no cancel control");
-            string backnextCenterDiag = CenterScrollViewerOnControlForProbe(backnextCancel);
-            Dispatcher.UIThread.RunJobs();
-            string backnextCancelDiag = backnextCenterDiag
-                + await ClickControlAtomicallyAsync(backnextDialog, "creation-attributes-cancel");
+            string backnextCancelReach = DescribeReachabilityForProbe(backnextCancel);
+            RecordStep(steps, "backnext: cancel reachability " + backnextCancelReach);
+            if (!backnextCancelReach.Contains("reach=reachable", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel control is not a reachable hit target (strict acceptance): "
+                    + backnextCancelReach);
+            string backnextCancelDiag = await ClickControlAtomicallyAsync(backnextDialog, "creation-attributes-cancel");
             recordPointerAction();
             RecordStep(steps, "backnext: cancel click " + backnextCancelDiag);
             if (!backnextCancelDiag.Contains("delivered=True", StringComparison.Ordinal))
-            {
-                // gen35 (T57 v7) finding: at the default 560px modal height the
-                // action row's bottom sits beyond the ScrollViewer's reachable
-                // extent -- max offset (848) still leaves the cancel clipped
-                // below the fold, and both BringIntoView and deterministic
-                // centering exhaust at maxY. Recorded as a product finding;
-                // the persistence property above is already asserted, so
-                // dismiss the changeless modal the same way its cancel
-                // handler does -- a programmatic Close -- and continue.
-                RecordStep(steps, "backnext: cancel pointer not delivered (scroll extent shortfall); dismissing the changeless modal via Close()");
-                backnextDialog.Close();
-            }
+                throw new InvalidOperationException(
+                    "backnext: cancel pointer not delivered to a reachable target (strict acceptance): "
+                    + backnextCancelDiag);
             bool backnextClosed = await WaitForConditionWithinAsync(
                 () => backnextDialog.IsVisible == false,
                 ct,
@@ -19862,8 +19883,80 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             if (!backnextClosed)
                 throw new InvalidOperationException(
                     "backnext: the re-opened attributes modal did not close after cancel");
-            RecordStep(steps, "backnext: modal dismissed without changes; applied allocation persists in the draft");
+            RecordStep(steps, "backnext: modal dismissed by real input; allocation draft retained");
             await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-dismissed");
+            // Unchanged allocation on reopen: re-open the modal through the
+            // same wizard affordance and require every confirmed projection
+            // to still match; then dismiss once more through real input.
+            CreationAttributesAllocationWindow? backnextDialog2 = null;
+            await ClickWizardButtonUntilEffectAsync(
+                wizard,
+                "creation-wizard-allocate-attributes",
+                "backnext: attributes allocation modal re-opened after cancel",
+                () =>
+                {
+                    backnextDialog2 = App.Current.ApplicationLifetime switch
+                    {
+                        IClassicDesktopStyleApplicationLifetime desktop => desktop.Windows
+                            .OfType<CreationAttributesAllocationWindow>()
+                            .FirstOrDefault(),
+                        _ => null,
+                    };
+                    return backnextDialog2 is not null;
+                },
+                steps,
+                ct,
+                recordPointerAction);
+            await WaitForConditionWithinAsync(
+                () => backnextDialog2 is not null,
+                ct,
+                TimeSpan.FromSeconds(10));
+            if (backnextDialog2 is null)
+                throw new InvalidOperationException(
+                    "backnext: the attributes allocation modal did not re-open after cancel");
+            foreach (string attr in attrOrder)
+            {
+                if (!confirmedProjections.TryGetValue(attr, out (int Cur, int Max) expected))
+                    continue;
+                if (!TryParseProjection(
+                        FindAutomationTextBlock(backnextDialog2, "creation-attributes-projection-" + attr)?.Text,
+                        out int reopenCur, out int reopenMax)
+                    || reopenCur != expected.Cur || reopenMax != expected.Max)
+                    throw new InvalidOperationException(
+                        "backnext: allocation for " + attr + " changed after cancel-dismiss and reopen: expected "
+                        + expected.Cur + "/" + expected.Max);
+            }
+            RecordStep(steps, "backnext: allocation unchanged on reopen after cancel; all "
+                + confirmedProjections.Count + " projections still match");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-reopen-unchanged");
+            backnextDialog2.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Button? backnextCancel2 = FindWizardAutomationButton(backnextDialog2, "creation-attributes-cancel");
+            if (backnextCancel2 is null)
+                throw new InvalidOperationException(
+                    "backnext: the re-opened attributes modal has no cancel control (second pass)");
+            string backnextCancel2Reach = DescribeReachabilityForProbe(backnextCancel2);
+            RecordStep(steps, "backnext: cancel reachability (second pass) " + backnextCancel2Reach);
+            if (!backnextCancel2Reach.Contains("reach=reachable", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel control is not a reachable hit target on reopen (strict acceptance): "
+                    + backnextCancel2Reach);
+            string backnextCancel2Diag = await ClickControlAtomicallyAsync(backnextDialog2, "creation-attributes-cancel");
+            recordPointerAction();
+            RecordStep(steps, "backnext: cancel click (second pass) " + backnextCancel2Diag);
+            if (!backnextCancel2Diag.Contains("delivered=True", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel pointer not delivered on reopen (strict acceptance): "
+                    + backnextCancel2Diag);
+            bool backnextClosed2 = await WaitForConditionWithinAsync(
+                () => backnextDialog2.IsVisible == false,
+                ct,
+                TimeSpan.FromSeconds(20));
+            if (!backnextClosed2)
+                throw new InvalidOperationException(
+                    "backnext: the re-opened attributes modal did not close after the second cancel");
+            RecordStep(steps, "backnext: strict cancel cycle complete; wizard rests on the attributes step");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-strict-complete");
         }
     }
 
