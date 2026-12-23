@@ -217,7 +217,14 @@ public static class DesktopMouseFirstJourneyRuntime
         decimal karmaBefore,
         int quotedKarmaCost,
         decimal karmaAfter,
-        bool recoveredFromDurableIntent)
+        bool recoveredFromDurableIntent,
+        Guid? pendingEntryId = null,
+        string? pendingCommandDigest = null,
+        bool ledgerExpenseVerified = false,
+        Guid? ledgerExpenseOperationId = new Guid?(),
+        int? targetNaturalRatingObserved = null,
+        bool pendingObservedBeforeOpen = false,
+        bool pendingClearedAfterOpen = false)
     {
         string? path = Environment.GetEnvironmentVariable(Sr6OfflineRecoverReceiptEnvironmentVariable);
         if (string.IsNullOrWhiteSpace(path))
@@ -233,6 +240,13 @@ public static class DesktopMouseFirstJourneyRuntime
             quotedKarmaCost,
             karmaAfter,
             recoveredFromDurableIntent,
+            pendingEntryId,
+            pendingCommandDigest,
+            ledgerExpenseVerified,
+            ledgerExpenseOperationId,
+            targetNaturalRatingObserved,
+            pendingObservedBeforeOpen,
+            pendingClearedAfterOpen,
             timestamp = DateTimeOffset.UtcNow
         }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
         string? directory = Path.GetDirectoryName(Path.GetFullPath(path));

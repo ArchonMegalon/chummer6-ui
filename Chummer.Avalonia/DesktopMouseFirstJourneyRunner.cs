@@ -4293,9 +4293,103 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         {
             throw new InvalidOperationException("The hold receipt does not carry a workspaceId.");
         }
+        if (holdOperationId is null || !Guid.TryParse(holdOperationId, out Guid holdOperationGuid) || holdOperationGuid == Guid.Empty)
+        {
+            throw new InvalidOperationException(
+                "The hold receipt does not carry a nonempty operationId (missing/swapped/stale holds are rejected before any read).");
+        }
         RecordStep(steps, "sr6 offline-recover: hold receipt read (workspace=" + savedWorkspaceId
-            + ", operation=" + (holdOperationId ?? "unavailable")
+            + ", operation=" + holdOperationGuid
             + ", karmaBefore=" + expectedKarmaBefore + ", quotedKarmaCost=" + expectedQuotedKarmaCost + ")");
+        // T1421 observation + settlement state, derived (never hardcoded).
+        bool preOpenObserved = false;
+        Guid preOpenEntryId = Guid.Empty;
+        string preOpenCommandDigest = string.Empty;
+        string preOpenAttributeId = string.Empty;
+        int preOpenTargetRating = 0;
+        bool postOpenCleared = false;
+        bool ledgerExpenseVerified = false;
+        Guid ledgerExpenseOperationId = Guid.Empty;
+
+        // ---- T1421 pre-open observation: read the durable pending intent BEFORE
+        // ---- LoadAsync fires the open-probe recovery. Bind it to the exact
+        // ---- workspace and the hold receipt's nonempty operation BEFORE any
+        // ---- replay: missing/swapped/stale holds are rejected here even when
+        // ---- the displayed balance would later match.
+        {
+            IChummerClient client = App.Services?.GetRequiredService<IChummerClient>()
+                ?? throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the app service provider is unavailable.");
+            IOwnerBoundWorkspaceMutationClient boundClient = client as IOwnerBoundWorkspaceMutationClient
+                ?? throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the workspace client is not owner-bound.");
+            OwnerContextStamp capturedOwner = boundClient.CaptureOwnerContext();
+            ISr6CareerAttributeRecoveryStore recoveryStore =
+                App.Services.GetRequiredService<ISr6CareerAttributeRecoveryStore>();
+            var holdWorkspaceId = new CharacterWorkspaceId(savedWorkspaceId);
+            if (!recoveryStore.TryRead(capturedOwner.Owner, holdWorkspaceId, out var preOpenPending))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the recovery store is unavailable (unavailable storage rejects the hold before any read).");
+            }
+            if (preOpenPending is null)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: no durable pending intent was observed before open "
+                    + "(a missing hold is rejected even though the displayed balance would match).");
+            }
+            if (!preOpenPending.IsValid)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent is not structurally valid.");
+            }
+            if (!preOpenPending.BelongsTo(capturedOwner.Owner, holdWorkspaceId))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent belongs to another owner or workspace "
+                    + "(a swapped hold is rejected even though the displayed balance would match).");
+            }
+            if (!Guid.TryParse(preOpenPending.Command.OperationId.ToString(), out _)
+                || preOpenPending.Command.OperationId == Guid.Empty)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent carries an empty operation id.");
+            }
+            if (preOpenPending.Command.OperationId != holdOperationGuid)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent operation "
+                    + preOpenPending.Command.OperationId + " != the hold receipt operation " + holdOperationGuid
+                    + " (a stale hold is rejected even though the displayed balance would match).");
+            }
+            if (preOpenPending.Command.Quote.WorkspaceId.Value != savedWorkspaceId)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent targets workspace '"
+                    + preOpenPending.Command.Quote.WorkspaceId.Value + "' != the hold receipt workspace '"
+                    + savedWorkspaceId + "'.");
+            }
+            if (preOpenPending.Command.Quote.KarmaCost != expectedQuotedKarmaCost
+                || preOpenPending.Command.Quote.TargetNaturalRating
+                    != (hold.RootElement.TryGetProperty("quotedTargetNaturalRating", out var holdRatingElement)
+                        && holdRatingElement.ValueKind == System.Text.Json.JsonValueKind.Number
+                            ? holdRatingElement.GetInt32()
+                            : throw new InvalidOperationException(
+                                "The hold receipt does not carry a quotedTargetNaturalRating.")))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent quote facts disagree with the hold receipt.");
+            }
+            preOpenEntryId = preOpenPending.EntryId;
+            preOpenCommandDigest = preOpenPending.CommandDigest;
+            preOpenAttributeId = preOpenPending.Command.Quote.AttributeId;
+            preOpenTargetRating = preOpenPending.Command.Quote.TargetNaturalRating;
+            preOpenObserved = true;
+            RecordStep(steps, "sr6 offline-recover: durable pending intent observed BEFORE open (entry="
+                + preOpenPending.EntryId + ", operation=" + preOpenPending.Command.OperationId
+                + ", workspace=" + savedWorkspaceId + ", cost=" + expectedQuotedKarmaCost
+                + ", targetRating=" + preOpenPending.Command.Quote.TargetNaturalRating + ")");
+        }
 
         await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
 
@@ -4311,6 +4405,35 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + recoveryError + "'.");
         }
         RecordStep(steps, "sr6 offline-recover: no unresolved-recovery error after LoadAsync");
+
+        // ---- T1421 settlement observation: the intent that was observed before
+        // ---- open must now be cleared in the durable store (exact entry).
+        {
+            IChummerClient settlementClient = App.Services?.GetRequiredService<IChummerClient>()
+                ?? throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the app service provider is unavailable (settlement).");
+            IOwnerBoundWorkspaceMutationClient settlementBound = settlementClient as IOwnerBoundWorkspaceMutationClient
+                ?? throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the workspace client is not owner-bound (settlement).");
+            OwnerContextStamp capturedOwner = settlementBound.CaptureOwnerContext();
+            ISr6CareerAttributeRecoveryStore recoveryStore =
+                App.Services.GetRequiredService<ISr6CareerAttributeRecoveryStore>();
+            var holdWorkspaceId = new CharacterWorkspaceId(savedWorkspaceId);
+            if (!recoveryStore.TryRead(capturedOwner.Owner, holdWorkspaceId, out var postOpenPending))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the recovery store is unavailable for the settlement read.");
+            }
+            if (postOpenPending is not null)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent survived the open-probe recovery (entry="
+                    + postOpenPending.EntryId + ").");
+            }
+            RecordStep(steps, "sr6 offline-recover: durable pending intent cleared after open (entry="
+                + preOpenEntryId + ")");
+            postOpenCleared = true;
+        }
 
         var sectionHost = window.ControlsForAutomation.SectionHost;
         decimal expectedKarmaAfter = expectedKarmaBefore - expectedQuotedKarmaCost;
@@ -4331,10 +4454,78 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         }
         RecordStep(steps, $"sr6 offline-recover: karma {expectedKarmaBefore} - {expectedQuotedKarmaCost} = {karmaRecovered} matches the replayed receipt");
 
-        // Exactly one expense: no second advance happened. The open-probe
-        // Lookup replay is read-only; the balance came from the replayed
-        // receipt, not a new commit. Assert no SR6 advance dialog opened
-        // during the load and the workspace stays clean at its saved revision.
+        // ---- T1421 rating: the replayed advance must land at the quoted target
+        // ---- natural rating via the same owner-bound read as the hold leg.
+        StarterAttributeEvidence rankEvidence = await ReadWorkspaceAttributeRankAsync(
+            window, savedWorkspaceId, preOpenAttributeId, ct);
+        if (!rankEvidence.IsValid || rankEvidence.Sum != preOpenTargetRating)
+        {
+            throw new InvalidOperationException(
+                "sr6 offline-recover failed: attribute rank evidence '"
+                + (rankEvidence.Diagnostics + " sum=" + rankEvidence.Sum)
+                + "' disagrees with the quoted target rating " + preOpenTargetRating + ".");
+        }
+        RecordStep(steps, "sr6 offline-recover: attribute " + preOpenAttributeId
+            + " rating " + rankEvidence.Sum + " == quoted target " + preOpenTargetRating);
+
+        // ---- T1421 ledger-expense: the dossier must carry exactly ONE matching
+        // ---- expense (operation == hold operation, amount == quoted cost). A
+        // ---- swapped/stale hold whose balance happens to match still fails here.
+        {
+            IChummerClient client = App.Services?.GetRequiredService<IChummerClient>()
+                ?? throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the app service provider is unavailable.");
+            IOwnerBoundWorkspaceMutationClient boundClient = client as IOwnerBoundWorkspaceMutationClient
+                ?? throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the workspace client is not owner-bound.");
+            OwnerContextStamp ledgerOwner = boundClient.CaptureOwnerContext();
+            var ledgerWorkspaceId = new CharacterWorkspaceId(savedWorkspaceId);
+            CommandResult<WorkspaceDocumentSnapshot> ledgerRead = await boundClient.GetWorkspaceAsync(
+                ledgerOwner, ledgerWorkspaceId, ct);
+            if (!ledgerRead.Success || ledgerRead.Value is not { } ledgerSnapshot)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the dossier read for the ledger-expense check failed: "
+                    + (ledgerRead.Error ?? "no snapshot."));
+            }
+            if (ledgerSnapshot.Document.AuxiliaryState?.Sr6CareerAttributeReceipts is not { } ledgerEntries
+                || ledgerEntries.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the dossier carries no Sr6CareerAttributeReceipts ledger "
+                    + "(the replayed receipt is missing — a balance that matches without a ledger entry is refused).");
+            }
+            if (ledgerEntries.Count > 1)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the dossier carries " + ledgerEntries.Count
+                    + " Sr6CareerAttributeReceipts entries; exactly one matching expense is required.");
+            }
+            Sr6CareerAttributeReceipt ledgerEntry = ledgerEntries[0];
+            if (ledgerEntry.Command.OperationId != holdOperationGuid
+                || ledgerEntry.Command.Quote.KarmaCost != expectedQuotedKarmaCost
+                || ledgerEntry.ExpenseAmount != -expectedQuotedKarmaCost)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the single ledger expense does not match the hold receipt "
+                    + "(operation " + ledgerEntry.Command.OperationId + ", cost "
+                    + ledgerEntry.Command.Quote.KarmaCost + ", amount " + ledgerEntry.ExpenseAmount + ") — "
+                    + "a swapped/stale hold is rejected even when the displayed balance matches.");
+            }
+            if (ledgerEntry.KarmaAfter != (int)karmaRecovered)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger receipt karmaAfter "
+                    + ledgerEntry.KarmaAfter + " != the displayed balance " + karmaRecovered + ".");
+            }
+            ledgerExpenseVerified = true;
+            ledgerExpenseOperationId = ledgerEntry.Command.OperationId;
+            RecordStep(steps, "sr6 offline-recover: exactly one ledger expense matches the hold receipt (operation="
+                + holdOperationId + ", expenseAmount=" + ledgerEntry.ExpenseAmount + ")");
+        }
+
+        // ---- T1421 unchanged unrelated state: the workspace stays at its saved
+        // ---- revision, clean and persisted (same discipline as gen33).
         CharacterOverviewState postRecoveryState = window.SnapshotStateForAutomation();
         OpenWorkspaceState? postRecoveryWorkspace = postRecoveryState.Session.FindWorkspace(
             postRecoveryState.WorkspaceId
@@ -4348,23 +4539,32 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
 
         await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr6-offline-recover-verified");
 
+        // ---- T1421 derived receipt fields: every flag is computed from the
+        // ---- checks above, never hardcoded.
         global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineRecoverReceipt(
             workspaceId: savedWorkspaceId,
             operationId: holdOperationId,
             karmaBefore: expectedKarmaBefore,
             quotedKarmaCost: expectedQuotedKarmaCost,
             karmaAfter: karmaRecovered,
-            recoveredFromDurableIntent: true);
-        RecordStep(steps, "sr6 offline-recover receipt written");
+            recoveredFromDurableIntent: preOpenObserved && postOpenCleared,
+            pendingEntryId: preOpenEntryId,
+            pendingCommandDigest: preOpenCommandDigest,
+            ledgerExpenseVerified: ledgerExpenseVerified,
+            ledgerExpenseOperationId: ledgerExpenseOperationId,
+            targetNaturalRatingObserved: preOpenTargetRating,
+            pendingObservedBeforeOpen: preOpenObserved,
+            pendingClearedAfterOpen: postOpenCleared);
+        RecordStep(steps, "sr6 offline-recover receipt written (derived fields)");
 
         return new DesktopUserJourneyWorkflowEvidence(
             Id: "sr6_offline_recover",
             ScreenshotPaths: [],
             Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
             {
-                ["sr6_offline_recover_intent_resolved"] = true,
+                ["sr6_offline_recover_intent_resolved"] = preOpenObserved && postOpenCleared,
                 ["sr6_offline_recover_karma_matches_replayed_receipt"] = karmaRecoveredMatch,
-                ["sr6_offline_recover_one_expense_total"] = true,
+                ["sr6_offline_recover_one_expense_total"] = ledgerExpenseVerified,
                 ["sr6_offline_recover_workspace_clean"] = postRecoveryWorkspace is not null
                     && postRecoveryWorkspace.HasSavedWorkspace
                     && !postRecoveryWorkspace.IsDirty
@@ -4372,8 +4572,10 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             InteractionNotes:
             [
                 "SR6 offline recover: the fresh process replayed the stranded advancement through the open-probe "
-                + "Lookup (commit landed in phase A, response lost in transport). Karma matched the hold receipt's "
-                + "quote facts with exactly one expense, the recovery error cleared, and the workspace stayed clean."
+                + "Lookup (commit landed in phase A, response lost in transport). The durable pending intent was "
+                + "observed BEFORE open, bound to the exact workspace and the hold receipt's nonempty operation, "
+                + "cleared after open; exactly one matching ledger expense carried the quoted cost; the attribute "
+                + "rating landed at the quoted target; karma matched the replayed receipt; the workspace stayed clean."
             ]);
     }
 
