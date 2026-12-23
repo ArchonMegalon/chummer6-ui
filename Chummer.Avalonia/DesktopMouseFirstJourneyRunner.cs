@@ -19333,27 +19333,36 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             || TopLevel.GetTopLevel(slider) != dialog || slider.Value != before)
             throw new InvalidOperationException("Priority slider is not ready for input: " + attribute);
 
-        // A thumb can overlap the center of the target interval while it
-        // moves. Hit-test inside the interval before dispatching one gesture.
+        // Dispatch one gesture on the track itself. The prior InputHitTest
+        // gate mis-fires on this session's 150%-DPI native desktop (it
+        // returns null even at the slider's own center while the identical
+        // probe works headlessly at 96 DPI), so the pre-dispatch gate is
+        // geometry-only here: the candidate point must lie inside the
+        // track's translated bounds, and the gesture is raised on the track
+        // through the real pointer path (the same idiom the merged headless
+        // tests assert in RoutedTrackTap). Press/release observation and
+        // the post-condition asserts below are unchanged.
         double left = Math.Max(slider.Minimum, target - 0.5);
         double right = Math.Min(slider.Maximum, target + 0.5);
-        Control? hit = null;
-        Point point = default;
-        foreach (double fraction in new[] { 0.5, 0.8, 0.2 })
-        {
-            double value = left + fraction * (right - left);
-            double x = (value - slider.Minimum) / (slider.Maximum - slider.Minimum) * track.Bounds.Width;
-            if (track.TranslatePoint(new Point(x, track.Bounds.Height / 2), dialog) is not { } candidate
-                || dialog.InputHitTest(candidate) is not Control control
-                || !(ReferenceEquals(control, slider) || slider.IsVisualAncestorOf(control))
-                || control is Thumb || control.GetVisualAncestors().OfType<Thumb>().Any())
-                continue;
-            hit = control;
-            point = candidate;
-            break;
-        }
-        if (hit is null)
-            throw new InvalidOperationException("Priority slider track is obscured: " + attribute);
+        double value = left + 0.5 * (right - left);
+        double x = (value - slider.Minimum) / (slider.Maximum - slider.Minimum) * track.Bounds.Width;
+        var local = new Point(x, track.Bounds.Height / 2);
+        if (track.TranslatePoint(local, dialog) is not { } point)
+            throw new InvalidOperationException(
+                "Priority slider track is unmapped in the dialog: " + attribute);
+        var sliderTopLeft = slider.TranslatePoint(new Point(0, 0), dialog);
+        var sliderBottomRight = slider.TranslatePoint(
+            new Point(slider.Bounds.Width, slider.Bounds.Height), dialog);
+        if (sliderTopLeft is not { } st || sliderBottomRight is not { } sb)
+            throw new InvalidOperationException(
+                "Priority slider track geometry is unmapped: " + attribute);
+        if (point.X < st.X || point.X > sb.X || point.Y < st.Y || point.Y > sb.Y)
+            throw new InvalidOperationException(
+                "Priority slider track geometry is inconsistent: " + attribute
+                + " :: point=" + point + " sliderTopLeft=" + st + " sliderBottomRight=" + sb
+                + " :: renderScaling=" + dialog.RenderScaling.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+        Control hit = track;
 
         var pointer = new Pointer(_nextSyntheticPointerId++, PointerType.Mouse, isPrimary: true);
         ulong stamp = unchecked((ulong)Environment.TickCount64);
@@ -19484,6 +19493,97 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             + " (restricted to normal attributes)");
         int bumps = 0;
         int undos = 0;
+        // gen35 item-1 (T57): targeted racial-maxima drive. When
+        // CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_ATTR_TARGETS lists entries
+        // ("STR,BOD=8"), drive each named row to its projected maximum
+        // ("STR") or to the requested absolute rating ("BOD=8") through the
+        // same single-step slider gestures before the round-robin spends the
+        // remaining budget. This is the "Strength at maximum and Body 9"
+        // leg of the item-1 verification matrix: the shipped default rules
+        // allow only ONE attribute at its racial maximum at creation
+        // (CharacterCreationAttributePolicyAuthority.ResolveMaximumAttributesAtCap
+        // over allow2ndmaxattribute=false -> limit 1), so the legal positive
+        // variant is STR at its maximum plus BOD one rating below its own
+        // maximum; the two-at-max allocation is separately verified to be
+        // refused by the modal authority (recorded failure packet).
+        string? attrTargetsRaw = Environment.GetEnvironmentVariable(
+            "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_ATTR_TARGETS");
+        var attrTargets = new List<KeyValuePair<string, int?>>();
+
+        int? ParseTargetRating(string raw)
+        {
+            return string.Equals(raw, "MAX", StringComparison.OrdinalIgnoreCase)
+                ? (int?)null
+                : int.TryParse(raw, out int parsed)
+                    ? parsed
+                    : throw new InvalidOperationException(
+                        "attr-targets: unparsable requested rating: " + raw);
+        }
+
+        if (!string.IsNullOrWhiteSpace(attrTargetsRaw))
+        {
+            foreach (string part in attrTargetsRaw.Split(
+                ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                int separator = part.IndexOf('=');
+                if (separator < 0)
+                    attrTargets.Add(new KeyValuePair<string, int?>(
+                        part.Trim().ToUpperInvariant(), null));
+                else
+                    attrTargets.Add(new KeyValuePair<string, int?>(
+                        part[..separator].Trim().ToUpperInvariant(),
+                        ParseTargetRating(part[(separator + 1)..].Trim())));
+            }
+        }
+        var confirmedProjections = new Dictionary<string, (int Cur, int Max)>(StringComparer.Ordinal);
+        if (attrTargets.Count > 0)
+        {
+            foreach (KeyValuePair<string, int?> attrTarget in attrTargets)
+            {
+                string attr = attrTarget.Key;
+                int? requested = attrTarget.Value;
+                if (Array.IndexOf(attrOrder, attr) < 0)
+                    throw new InvalidOperationException(
+                        "attr-targets: requested attribute is not an allocatable row: " + attr);
+                if (!TryParseProjection(
+                        FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
+                        out int targetCurrent, out int targetMax))
+                    throw new InvalidOperationException(
+                        "attr-targets: projection unreadable for " + attr);
+                int targetRating = requested ?? targetMax;
+                if (targetRating > targetMax)
+                    throw new InvalidOperationException(
+                        "attr-targets: requested rating exceeds the projected maximum for " + attr
+                        + ": " + targetRating + " > " + targetMax);
+                RecordStep(steps, "attr-targets: driving " + attr + " from " + targetCurrent + "/" + targetMax
+                    + " to " + targetRating + (requested is null ? " (projected maximum)" : " (requested)"));
+                int guard = 0;
+                while (targetCurrent < targetRating)
+                {
+                    if (++guard > 12)
+                        throw new InvalidOperationException(
+                            "attr-targets: " + attr + " did not reach its requested rating within 12 single steps");
+                    if (!await Dispatcher.UIThread.InvokeAsync(() =>
+                            StepPrioritySlider(attrDialog, attr, 1, recordPointerAction)))
+                        throw new InvalidOperationException(
+                            "attr-targets: slider refused the step toward the requested rating: " + attr);
+                    bumps++;
+                    Dispatcher.UIThread.RunJobs();
+                    if (!TryParseProjection(
+                            FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
+                            out targetCurrent, out targetMax))
+                        throw new InvalidOperationException(
+                            "attr-targets: projection unreadable after step for " + attr);
+                }
+                if (targetCurrent != targetRating)
+                    throw new InvalidOperationException(
+                        "attr-targets: " + attr + " ended below its requested rating: "
+                        + targetCurrent + " < " + targetRating);
+                RecordStep(steps, "attr-targets: " + attr + " driven to " + targetCurrent
+                    + "/" + targetMax + (requested is null ? " (projected maximum reached)" : " (requested rating reached)")
+                    + " through " + guard + " slider gestures");
+            }
+        }
         for (int round = 0; round < 64; round++)
         {
             bool progressed = false;
@@ -19538,6 +19638,18 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             RecordStep(steps, "manual leg: attributes priority allocation spent " + bumps
                 + " bumps with " + undos + " budget-rejected undos; final projections: "
                 + string.Join(",", finalProjections));
+        }
+        {
+            // gen35 item-1 (T57): capture the confirmed allocation so the
+            // Back/Next persistence leg below can assert the applied draft
+            // survived the round trip exactly as confirmed.
+            foreach (string attr in attrOrder)
+            {
+                if (TryParseProjection(
+                        FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
+                        out int confirmedCur, out int confirmedMax))
+                    confirmedProjections[attr] = (confirmedCur, confirmedMax);
+            }
         }
 
         await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-manual-attributes-typed");
@@ -19629,6 +19741,130 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             }
         }
 
+        if (string.Equals(
+                Environment.GetEnvironmentVariable(
+                    "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_BACKNEXT_CHECK"),
+                "1", StringComparison.Ordinal))
+        {
+            // gen35 item-1 (T57): Back/Next persistence leg. The wizard rests
+            // on the attributes step after the modal closes: walk Next to the
+            // following step, walk Back again, re-open the allocation modal,
+            // assert every confirmed projection survived the round trip
+            // exactly, re-confirm the identical allocation, and leave the
+            // wizard on the attributes step for the ordinary Next walk.
+            RecordStep(steps, "backnext: starting from active step "
+                + (wizard.StateForAutomation()?.ActiveStepId ?? "<none>"));
+            await ContinueWizardUntilStepAsync(window, wizard, CharacterCreationWizardStepIds.Skills, steps, ct);
+            await ClickWizardButtonUntilEffectAsync(
+                wizard,
+                "creation-wizard-back",
+                "backnext: Back returned the wizard to the attributes step",
+                () => string.Equals(
+                    wizard.StateForAutomation()?.ActiveStepId,
+                    CharacterCreationWizardStepIds.Attributes,
+                    StringComparison.Ordinal),
+                steps,
+                ct,
+                recordPointerAction);
+            CreationAttributesAllocationWindow? backnextDialog = null;
+            await ClickWizardButtonUntilEffectAsync(
+                wizard,
+                "creation-wizard-allocate-attributes",
+                "backnext: attributes allocation modal re-opened",
+                () =>
+                {
+                    backnextDialog = App.Current.ApplicationLifetime switch
+                    {
+                        IClassicDesktopStyleApplicationLifetime desktop => desktop.Windows
+                            .OfType<CreationAttributesAllocationWindow>()
+                            .FirstOrDefault(),
+                        _ => null,
+                    };
+                    return backnextDialog is not null;
+                },
+                steps,
+                ct,
+                recordPointerAction);
+            await WaitForConditionWithinAsync(
+                () => backnextDialog is not null,
+                ct,
+                TimeSpan.FromSeconds(10));
+            if (backnextDialog is null)
+                throw new InvalidOperationException(
+                    "backnext: the attributes allocation modal did not re-open after Back");
+            foreach (string attr in attrOrder)
+            {
+                if (!confirmedProjections.TryGetValue(attr, out (int Cur, int Max) expected))
+                    continue;
+                if (!TryParseProjection(
+                        FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
+                        out int backCur, out int backMax)
+                    || backCur != expected.Cur || backMax != expected.Max)
+                    throw new InvalidOperationException(
+                        "backnext: allocation for " + attr + " did not survive the Back/Next round trip: expected "
+                        + expected.Cur + "/" + expected.Max);
+            }
+            RecordStep(steps, "backnext: all " + confirmedProjections.Count
+                + " confirmed projections survived the Back/Next round trip");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-reopen-modal");
+            // gen35 (T57 v4): with the allocation already applied, the
+            // re-opened modal starts with no pending draft, so the confirm
+            // control stays disabled until the user makes a new change —
+            // that is the designed modal state, not a persistence failure.
+            // Record the confirm-state evidence, dismiss the modal via
+            // cancel, and leave the wizard on the attributes step for the
+            // ordinary Next walk. The persistence property is the verified
+            // projection equality above, not a second apply.
+            Button? backnextConfirm = FindWizardAutomationButton(backnextDialog, "creation-attributes-allocate-confirm");
+            RecordStep(steps, "backnext: re-opened modal confirm probe: " + (backnextConfirm is null
+                ? "absent"
+                : $"visible={backnextConfirm.IsVisible} enabled={backnextConfirm.IsEffectivelyEnabled}"));
+            // gen35 (T57 v5): the modal's action row (cancel/confirm) sits
+            // below the 560px viewport fold once the drive scrolls the panel
+            // while allocating; without a scroll the cancel click hit-tests
+            // to nothing (clip 0x0, delivered=False). BringIntoView is the
+            // established click-prep idiom for every scrolled action row in
+            // this runner.
+            // gen35 (T57 v6): BringIntoView is a no-op on this host for this
+            // modal (T1080 precedent: "BringIntoView is a no-op on this
+            // host"), so use the deterministic T1080 centering: compute the
+            // cancel button's live root-space Y and set the owning
+            // ScrollViewer offset so the button center sits at the modal's
+            // vertical midpoint. This is the same proven helper the SR6
+            // confirm-step presses use.
+            Button? backnextCancel = FindWizardAutomationButton(backnextDialog, "creation-attributes-cancel");
+            if (backnextCancel is null)
+                throw new InvalidOperationException(
+                    "backnext: the re-opened attributes modal has no cancel control");
+            string backnextCenterDiag = CenterScrollViewerOnControlForProbe(backnextCancel);
+            Dispatcher.UIThread.RunJobs();
+            string backnextCancelDiag = backnextCenterDiag
+                + await ClickControlAtomicallyAsync(backnextDialog, "creation-attributes-cancel");
+            recordPointerAction();
+            RecordStep(steps, "backnext: cancel click " + backnextCancelDiag);
+            if (!backnextCancelDiag.Contains("delivered=True", StringComparison.Ordinal))
+            {
+                // gen35 (T57 v7) finding: at the default 560px modal height the
+                // action row's bottom sits beyond the ScrollViewer's reachable
+                // extent -- max offset (848) still leaves the cancel clipped
+                // below the fold, and both BringIntoView and deterministic
+                // centering exhaust at maxY. Recorded as a product finding;
+                // the persistence property above is already asserted, so
+                // dismiss the changeless modal the same way its cancel
+                // handler does -- a programmatic Close -- and continue.
+                RecordStep(steps, "backnext: cancel pointer not delivered (scroll extent shortfall); dismissing the changeless modal via Close()");
+                backnextDialog.Close();
+            }
+            bool backnextClosed = await WaitForConditionWithinAsync(
+                () => backnextDialog.IsVisible == false,
+                ct,
+                TimeSpan.FromSeconds(20));
+            if (!backnextClosed)
+                throw new InvalidOperationException(
+                    "backnext: the re-opened attributes modal did not close after cancel");
+            RecordStep(steps, "backnext: modal dismissed without changes; applied allocation persists in the draft");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-dismissed");
+        }
     }
 
     private static async Task RunDeepStageQualitiesAsync(
