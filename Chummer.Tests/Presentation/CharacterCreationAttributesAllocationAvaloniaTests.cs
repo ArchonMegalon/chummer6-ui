@@ -617,7 +617,7 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
             // walks GetVisualDescendants.OfType<Slider>() by AutomationId ==
             // window constant + attr. The modal-resolution step is asserted by
             // type (the window IS the dialog the runner resolves); the slider
-            // lookup + pool verification + bump leg are exercised verbatim.
+            // lookup checks the funding pool for every projected row.
             var attrDialog = window as CreationAttributesAllocationWindow;
             Assert.IsNotNull(attrDialog, "the journey lookup must resolve the attributes modal");
             // The fixture drives the row set: iterate the projected rows so the
@@ -634,11 +634,11 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
                         CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix, StringComparison.Ordinal),
                     "the resolved slider must carry the priority pool prefix for " + attr);
                 Assert.IsTrue(slider.IsEnabled || slider.Maximum == 0, "journey-resolvable rows must be adjustable or locked at max");
-                // The runner's bump leg: slider.Value = Math.Round(slider.Value) + 1.
+                // Unit check for every row. The next test drives the actual input path.
                 double before = slider.Value;
                 slider.Value = Math.Round(slider.Value) + 1;
                 Dispatcher.UIThread.RunJobs();
-                Assert.AreEqual(Math.Min(before + 1, slider.Maximum), slider.Value, "journey bump must move " + attr);
+                Assert.AreEqual(Math.Min(before + 1, slider.Maximum), slider.Value, "changing the allocation must update " + attr);
             }
             // Karma lookups must NOT collide with priority ids (distinct prefixes).
             var karmaSlider = attrDialog.GetVisualDescendants().OfType<Slider>()
@@ -650,6 +650,63 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
                 AutomationProperties.GetAutomationId(attrDialog.GetVisualDescendants().OfType<Slider>().First(s => AutomationProperties.GetAutomationId(s) == CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix + "BOD")),
                 "karma and priority sliders must carry distinct automation ids");
             Assert.AreEqual(0, service.ConfirmCalls, "journey-mirror lookups preview but never confirm");
+        });
+    }
+
+    [TestMethod]
+    public void Journey_counts_only_observed_priority_steps_and_undo()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+            try
+            {
+                void RenderFrame()
+                {
+                    Pump(window);
+                    global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                RenderFrame();
+                var priority = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+                var karma = FindAttributeControl<Slider>(window, "creation-attributes-karma-slider-BOD");
+                int presses = 0, releases = 0, recorded = 0;
+                priority.AddHandler(InputElement.PointerPressedEvent, (_, _) => presses++,
+                    RoutingStrategies.Tunnel, handledEventsToo: true);
+                priority.AddHandler(InputElement.PointerReleasedEvent, (_, _) => releases++,
+                    RoutingStrategies.Tunnel, handledEventsToo: true);
+                bool Step(int delta) => global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.StepPrioritySlider(
+                    window, "BOD", delta, () =>
+                    {
+                        recorded++;
+                        Assert.AreEqual(recorded, presses);
+                        Assert.AreEqual(recorded, releases);
+                    });
+                Assert.AreEqual(0d, priority.Value);
+                Assert.IsFalse(Step(-1));
+                Assert.AreEqual(0, recorded);
+                Assert.IsTrue(Step(1));
+                Assert.AreEqual(1d, priority.Value);
+                Assert.AreEqual(0d, karma.Value);
+                RenderFrame();
+                Assert.IsTrue(Step(-1));
+                Assert.AreEqual(0d, priority.Value);
+                Assert.AreEqual(0d, karma.Value);
+                RenderFrame();
+                Assert.AreEqual(2, recorded);
+                Assert.AreEqual(0, service.ConfirmCalls);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 
