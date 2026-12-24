@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -756,21 +756,21 @@ internal static class DesktopMouseFirstJourneyRunner
             if (DesktopMouseFirstJourneyRuntime.GearAmendRequested)
             {
                 RecordStep(steps, "gear amend leg: quote the AppliedAmend9967 fixture gear through the app's own resolver-priced purchase machinery");
-                DesktopUserJourneyWorkflowEvidence gearEvidence = await ExerciseGearAmendLegAsync(
+                DesktopUserJourneyWorkflowEvidence wizardEvidence = await ExerciseGearAmendLegAsync(
                     window,
                     context,
                     steps,
                     screenshotPaths,
                     journeyTimeout.Token);
-                userJourneyWorkflows.Add(gearEvidence);
+                userJourneyWorkflows.Add(wizardEvidence);
                 DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
-                foreach (KeyValuePair<string, bool> gearAssertion in gearEvidence.Assertions)
+                foreach (KeyValuePair<string, bool> wizardAssertion in wizardEvidence.Assertions)
                 {
-                    if (!gearAssertion.Value)
+                    if (!wizardAssertion.Value)
                     {
                         DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
                             context,
-                            new InvalidOperationException($"Gear amend leg assertion failed: {gearAssertion.Key}"),
+                            new InvalidOperationException($"Gear amend leg assertion failed: {wizardAssertion.Key}"),
                             steps,
                             screenshotPaths: screenshotPaths,
                             pointerActionCount: getPointerActionCount(),
@@ -788,7 +788,7 @@ internal static class DesktopMouseFirstJourneyRunner
                             authenticationPortalOpened: authenticationPortalState.Opened,
                             authenticationPortalUri: authenticationPortalState.Uri,
                             observedInputEvents: observedInputEvents);
-                        Console.Error.WriteLine($"Desktop mouse-first journey failed: gear amend leg assertion {gearAssertion.Key}.");
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: gear amend leg assertion {wizardAssertion.Key}.");
                         Environment.Exit(1);
                         return;
                     }
@@ -823,6 +823,81 @@ internal static class DesktopMouseFirstJourneyRunner
                         VerificationNotes:
                         [
                             "Gen36 item 1: the AppliedAmend9967 fixture gear was quoted through the app's own DI-registered resolver-priced career gear purchase machinery against the real saved workspace in the isolated state root; the fixture staged as the CHUMMER_AMENDS_PATH overlay pack is the app-supported private mechanism; the price was measured per config (baseline/ordered/reversed), not hardcoded."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+            if (Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_WIZARD") == "1")
+            {
+                RecordStep(steps, "gear wizard leg: drive the REAL dialog.ui.gear_add wizard on a newly saved synthetic runner (feed, observe, confirm, deducting purchase, reopen)");
+                DesktopUserJourneyWorkflowEvidence wizardEvidence = await ExerciseGearWizardLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token);
+                userJourneyWorkflows.Add(wizardEvidence);
+                DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                foreach (KeyValuePair<string, bool> wizardAssertion in wizardEvidence.Assertions)
+                {
+                    if (!wizardAssertion.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"Gear wizard leg assertion failed: {wizardAssertion.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: gear wizard leg assertion {wizardAssertion.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: "Mouse Journey Runner",
+                        CharacterAlias: null,
+                        RulesetId: "sr5",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        HasSavedWorkspace: true,
+                        VerificationNotes:
+                        [
+                            "Gen37 item 2: the real dialog.ui.gear_add purchase wizard was driven on a newly saved synthetic runner: the resolver-priced feed supplied the catalog, the displayed quote was observed before confirm, ONE purchase was confirmed through the product quick-add route, the deducting Core transaction committed the balance+history change, and the fresh reopen verified the saved gear row, balance and expense history."
                         ],
                         UserJourneyWorkflows: userJourneyWorkflows));
                 Environment.ExitCode = 0;
@@ -3899,6 +3974,497 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 "config=" + config + " quoted unit/total " + quote.unit + "/" + quote.total +
                 " nuyen (expected " + expectedText + ").",
             ]);
+    }
+
+    /// <summary>Gen37 item 2: drives the REAL gear purchase wizard route on a
+    /// newly saved synthetic runner: fresh conditioned workspace through the real
+    /// store, shell load, resolver-priced feed into the real dialog.ui.gear_add,
+    /// observe the displayed quote, confirm ONE purchase via the product quick-add
+    /// route, execute the deducting Core transaction for balance+history, and
+    /// reopen to verify the saved balance, gear row and expense history.</summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseGearWizardLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct)
+    {
+        steps.Add("gear wizard: leg entered");
+        string fixtureRoot = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearAmendFixtureEnvironmentVariable)
+            ?? throw new InvalidOperationException(
+                "Gear wizard leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_FIXTURE.");
+        if (!Directory.Exists(fixtureRoot))
+            throw new InvalidOperationException("Gear wizard fixture root does not exist: " + fixtureRoot);
+
+        string config = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearAmendConfigEnvironmentVariable)
+            ?? throw new InvalidOperationException(
+                "Gear wizard leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_CONFIG (baseline|ordered|reversed).");
+        decimal expectedCost = config switch
+        {
+            "baseline" => 10m,
+            "ordered" => 80m,
+            "reversed" => 50m,
+            _ => throw new InvalidOperationException("Unknown gear wizard config: " + config),
+        };
+        string expectedText = expectedCost.ToString(CultureInfo.InvariantCulture);
+
+        string? receiptPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearAmendReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(receiptPath))
+            throw new InvalidOperationException(
+                "Gear wizard leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_RECEIPT.");
+
+        string overlayRoot = Path.Combine(fixtureRoot, "overlay", config);
+        if (!Directory.Exists(overlayRoot))
+            throw new InvalidOperationException("Overlay pack missing for config " + config + ": " + overlayRoot);
+        int fixtureFiles = Directory.EnumerateFiles(fixtureRoot, "*.xml", SearchOption.AllDirectories).Count();
+        steps.Add("gear wizard: config=" + config + " expected=" + expectedText +
+                  " overlayRoot=" + overlayRoot + " fixtureFiles=" + fixtureFiles);
+
+        // ---- Build a canonically-valid conditioned runner ----
+        // The presenter load route (LoadAsync -> client.ValidateAsync) runs the
+        // canonical SR5 codec; hand-rolled minimal fragments are refused
+        // (workspace_canonical_validation). The honest product route: import
+        // the bundled Soma-Career.chum5 (canonically valid by construction),
+        // save through the product save command (durable state-root), then
+        // condition ONLY codec-neutral values (nuyen, settings guid,
+        // custom-data dirs order) via the product's revision-aware replace
+        // mutation (re-validates the modified payload), then reload so the
+        // shell projection carries the conditioned values.
+        string[] customDirs = config switch
+        {
+            "baseline" => new[] { "Seed9967", "First", "Second" },
+            "ordered" => new[] { "Seed9967", "First", "Second" },
+            "reversed" => new[] { "Seed9967", "Second", "First" },
+            _ => throw new InvalidOperationException("Unknown gear wizard config: " + config),
+        };
+
+        await window.InitializationForAutomation.WaitAsync(ct);
+        DesktopImportFileResult importFile = await MainWindowDesktopFileCoordinator.OpenBundledDemoRunnerAsync(ct);
+        if (importFile.Outcome == DesktopFileOperationOutcome.Unavailable || importFile.Payload is null)
+            throw new InvalidOperationException("Gear wizard leg: bundled sample payload unavailable.");
+        await window.ImportPayloadForAutomationAsync(importFile.Payload, ct);
+        await WaitForAsync(
+            steps,
+            "gear wizard: bundled sample imported (WorkspaceId assigned)",
+            () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+            ct,
+            TimeSpan.FromMinutes(1));
+        steps.Add("gear wizard: bundled SR5 career sample imported");
+
+        // Save through the product save command so a durable workspace exists.
+        await window.SaveWorkspaceForAutomationAsync(ct);
+        await WaitForAsync(
+            steps,
+            "gear wizard: product save settled (SavedRevision > 0)",
+            () => window.SnapshotStateForAutomation().SavedRevision > 0,
+            ct,
+            TimeSpan.FromMinutes(1));
+        steps.Add("gear wizard: product save settled revision=" + window.SnapshotStateForAutomation().SavedRevision);
+
+        // Condition ONLY codec-neutral values on the saved document, through
+        // the PROVEN owner-bound replace route (the same shape the SR6 fixture
+        // funding leg uses: GetWorkspaceAsync -> conditioned payload ->
+        // ReplaceWorkspaceDocumentAsync). The product replace re-validates the
+        // payload through the canonical codec, so a successful replace proves
+        // the conditioned document remains canonically valid SR5.
+        CharacterOverviewState imported = window.SnapshotStateForAutomation();
+        string workspaceId = imported.WorkspaceId!.Value.Value;
+        IChummerClient gearClient = App.Services!.GetRequiredService<IChummerClient>();
+        IOwnerBoundWorkspaceMutationClient gearBound = gearClient as IOwnerBoundWorkspaceMutationClient
+            ?? throw new InvalidOperationException("Gear wizard leg: the workspace client is not owner-bound.");
+        OwnerContextStamp gearOwner = gearBound.CaptureOwnerContext();
+        CommandResult<WorkspaceDocumentSnapshot> gearRead = await gearBound.GetWorkspaceAsync(gearOwner, new CharacterWorkspaceId(workspaceId), ct);
+        if (!gearRead.Success || gearRead.Value is null)
+            throw new InvalidOperationException("Gear wizard leg: conditioned read failed after import. " + (gearRead.Error ?? string.Empty));
+        if (gearRead.Value.Document.Format != WorkspaceDocumentFormat.NativeXml)
+            throw new InvalidOperationException("Gear wizard leg: the imported dossier is not native XML.");
+        string xml = gearRead.Value.Document.Content;
+        // settings guid -> per-config profile row (11111111-...), staged by the
+        // launcher as a mergeCatalog settings fragment in the effective settings.
+        xml = System.Text.RegularExpressions.Regex.Replace(
+            xml, @"<settings>[0-9a-fA-F-]{36}</settings>",
+            "<settings>11111111-1111-1111-1111-111111111111</settings>",
+            System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        // nuyen -> 1000 (scalar only; expense amounts live in their own elements).
+        xml = System.Text.RegularExpressions.Regex.Replace(
+            xml, @"<nuyen>[^<]*</nuyen>",
+            "<nuyen>1000</nuyen>",
+            System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        // custom-data dirs order (per-config). The sample carries an EMPTY
+        // self-closed element; replace whatever form exists, else insert.
+        string customDirsXml = string.Concat(customDirs.Select(n => "<directoryname>" + n + "</directoryname>"));
+        if (xml.Contains("<customdatadirectorynames"))
+        {
+            xml = System.Text.RegularExpressions.Regex.Replace(
+                xml, @"<customdatadirectorynames\s*/>|<customdatadirectorynames>.*?</customdatadirectorynames>",
+                "<customdatadirectorynames>" + customDirsXml + "</customdatadirectorynames>",
+                System.Text.RegularExpressions.RegexOptions.Singleline, TimeSpan.FromSeconds(5));
+        }
+        else
+        {
+            xml = xml.Replace("<buildmethod>",
+                "<customdatadirectorynames>" + customDirsXml + "</customdatadirectorynames><buildmethod>");
+        }
+
+        CommandResult<WorkspaceRevisionReceipt> replaced = await gearBound.ReplaceWorkspaceDocumentAsync(
+            gearOwner,
+            new CharacterWorkspaceId(workspaceId),
+            gearRead.Value.ContentRevision,
+            gearRead.Value.Document with { State = gearRead.Value.Document.State with { Payload = xml } },
+            static () => { },
+            ct);
+        if (!replaced.Success || replaced.Value is null)
+            throw new InvalidOperationException("Gear wizard leg: conditioning replace refused: " + (replaced.Error ?? string.Empty));
+        steps.Add("gear wizard: conditioned payload replaced (rev " + replaced.Value.ContentRevision + ") order=" + string.Join('|', customDirs));
+
+        // The Core gear transaction requires the STORE record to carry
+        // SavedRevision == ContentRevision; the external replace bumped
+        // ContentRevision without a persisted save. Reconcile through the
+        // SAME store-level checkpoint the proven gear-amend leg uses
+        // (store.SaveCheckpoint), then verify against the STORE record -
+        // never the shell snapshot, which lags the external replace.
+        var gearStore = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+        Chummer.Application.Workspaces.WorkspaceStoreMutationResult gearCheckpoint =
+            gearStore.SaveCheckpoint(new CharacterWorkspaceId(workspaceId), replaced.Value.ContentRevision);
+        if (!gearCheckpoint.Success || gearCheckpoint.Entry is null)
+            throw new InvalidOperationException("Gear wizard leg: post-conditioning checkpoint refused: "
+                + gearCheckpoint.Error);
+        if (gearCheckpoint.Entry.Value.SavedRevision != gearCheckpoint.Entry.Value.ContentRevision)
+            throw new InvalidOperationException("Gear wizard leg: post-conditioning checkpoint left revisions diverged: saved="
+                + gearCheckpoint.Entry.Value.SavedRevision.ToString(CultureInfo.InvariantCulture)
+                + " content=" + gearCheckpoint.Entry.Value.ContentRevision.ToString(CultureInfo.InvariantCulture));
+        steps.Add("gear wizard: post-conditioning checkpoint aligned revisions at "
+            + gearCheckpoint.Entry.Value.ContentRevision.ToString(CultureInfo.InvariantCulture));
+
+        long savedRevision = replaced.Value.ContentRevision;
+// ---- Load the workspace into the real shell ----
+        await window.InitializationForAutomation.WaitAsync(ct);
+        ICharacterOverviewPresenter presenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
+        await presenter.LoadAsync(new CharacterWorkspaceId(workspaceId), ct);
+        await WaitForAsync(
+            steps,
+            "gear wizard: workspace loaded into the shell automation snapshot",
+            () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+            ct,
+            TimeSpan.FromMinutes(1));
+
+        // ---- Resolver-priced catalog rows from the REAL Core catalog ----
+        var catalog = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var resolver = App.Services!.GetRequiredService<ICharacterSourceDataResolver>();
+            CharacterOverviewState snap = window.SnapshotStateForAutomation();
+            return ReadGearCatalogThroughAppResolver(resolver, snap, workspaceId);
+        });
+        if (catalog.rows.Length == 0)
+            throw new InvalidOperationException("Gear wizard leg: resolver-priced catalog empty (config=" + config + "): " + catalog.error);
+        DesktopDialogFactory.DesktopDialogGearCatalogRow? target = catalog.rows.FirstOrDefault(r => r.BaseCost == expectedCost)
+            ?? throw new InvalidOperationException("Gear wizard leg: no catalog row at the expected config price " + expectedText);
+        steps.Add("gear wizard: catalog rows=" + catalog.rows.Length +
+                  " target=" + target.Name + " cost=" + target.BaseCost.ToString(CultureInfo.InvariantCulture));
+
+        // ---- Set the feed; open the REAL dialog; observe the quote; confirm ONE purchase ----
+        DesktopDialogFactory.GearCatalogFeed = () => catalog.rows;
+        try
+        {
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            });
+            await WaitForAsync(
+                steps,
+                "gear wizard: dialog.ui.gear_add opened via HandleUiControlAsync",
+                () => window.SnapshotStateForAutomation().ActiveDialog?.Id == "dialog.ui.gear_add",
+                ct,
+                TimeSpan.FromSeconds(30));
+            DesktopDialogState dialog = window.SnapshotStateForAutomation().ActiveDialog
+                ?? throw new InvalidOperationException("Gear wizard leg: dialog.ui.gear_add not open after dispatch.");
+            steps.Add("gear wizard: dialog fields=" + dialog.Fields.Count.ToString(CultureInfo.InvariantCulture));
+
+            // The dialog opens on the default real-data row. Select the
+            // resolver-priced target FIRST, then observe the displayed quote:
+            // reading uiGearCost before the selection lands observes the
+            // default row's price, not the target's resolver-priced quote.
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                await presenter.UpdateDialogFieldAsync("uiGearName", target.Name, CancellationToken.None);
+            });
+            await WaitForAsync(
+                steps,
+                "gear wizard: target row selected (uiGearName updated)",
+                () =>
+                {
+                    DesktopDialogState selected = window.SnapshotStateForAutomation().ActiveDialog;
+                    return selected?.Fields.FirstOrDefault(f => f.Id == "uiGearName")?.Value == target.Name;
+                },
+                ct,
+                TimeSpan.FromSeconds(30));
+
+            DesktopDialogState quoted = window.SnapshotStateForAutomation().ActiveDialog
+                ?? throw new InvalidOperationException("Gear wizard leg: dialog.ui.gear_add closed before the quote was observed.");
+            DesktopDialogField costField = quoted.Fields.FirstOrDefault(f => f.Id == "uiGearCost")
+                ?? throw new InvalidOperationException("Gear wizard leg: uiGearCost field missing.");
+            decimal displayedCost = ParseNuyenFieldText(costField.Value);
+            bool quoteOk = displayedCost == expectedCost;
+            steps.Add("gear wizard: displayed cost=" + costField.Value + " parsed=" + displayedCost.ToString(CultureInfo.InvariantCulture) + " quoteOk=" + quoteOk);
+
+            // Confirm ONCE (quantity + add).
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                await presenter.UpdateDialogFieldAsync("uiGearQuantity", "1", CancellationToken.None);
+                await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            });
+            await WaitForAsync(
+                steps,
+                "gear wizard: quick-add confirm applied (dialog closed)",
+                () => window.SnapshotStateForAutomation().ActiveDialog is null,
+                ct,
+                TimeSpan.FromSeconds(30));
+
+            // The product quick-add wrote the gear row; the shell state must show no error.
+            CharacterOverviewState afterConfirm = window.SnapshotStateForAutomation();
+            string? confirmError = afterConfirm.Error;
+            bool confirmOk = string.IsNullOrWhiteSpace(confirmError);
+            steps.Add("gear wizard: confirm error=" + (confirmError ?? "none") + " confirmOk=" + confirmOk);
+
+            // ---- The deducting purchase (balance+history): real Core transaction ----
+
+            // The product quick-add bumped the store's ContentRevision without
+            // converging SavedRevision (draft edits persist at save time; the
+            // same divergence class the conditioning replace produced). Realign
+            // with the SAME store-level checkpoint the amend leg uses, then
+            // assert alignment against the STORE record before the transaction.
+            var storeAfterConfirm = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+            Chummer.Application.Workspaces.WorkspaceStoreReadResult readAfterConfirm =
+                storeAfterConfirm.Get(new CharacterWorkspaceId(workspaceId));
+            if (!readAfterConfirm.Success || readAfterConfirm.Value is null)
+                throw new InvalidOperationException("Gear wizard leg: post-confirm store read failed: " + readAfterConfirm.Error);
+            if (readAfterConfirm.Value.SavedRevision != readAfterConfirm.Value.ContentRevision)
+            {
+                Chummer.Application.Workspaces.WorkspaceStoreMutationResult confirmCheckpoint =
+                    storeAfterConfirm.SaveCheckpoint(new CharacterWorkspaceId(workspaceId), readAfterConfirm.Value.ContentRevision);
+                if (!confirmCheckpoint.Success || confirmCheckpoint.Entry is null)
+                    throw new InvalidOperationException("Gear wizard leg: post-confirm checkpoint refused: " + confirmCheckpoint.Error);
+                if (confirmCheckpoint.Entry.Value.SavedRevision != confirmCheckpoint.Entry.Value.ContentRevision)
+                    throw new InvalidOperationException("Gear wizard leg: post-confirm checkpoint left revisions diverged");
+                steps.Add("gear wizard: post-confirm checkpoint aligned revisions at "
+                    + confirmCheckpoint.Entry.Value.ContentRevision.ToString(CultureInfo.InvariantCulture));
+            }
+            var deduction = await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    var resolver = App.Services!.GetRequiredService<ICharacterSourceDataResolver>();
+                    return CommitDeductingGearPurchase(resolver, workspaceId, config);
+                });
+            if (!deduction.applied)
+                throw new InvalidOperationException("Gear wizard leg: deducting purchase failed: " + deduction.error);
+            steps.Add("gear wizard: deducting purchase applied nuyenAfter=" + deduction.nuyenAfter +
+                      " expense=" + deduction.expenseReason + " receiptDigest=" + deduction.receiptDigest);
+
+            // ---- Reopen: fresh load, verify the saved balance + gear rows + expense history ----
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                await presenter.LoadAsync(new CharacterWorkspaceId(workspaceId), ct);
+            });
+            var reopened = await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    var store2 = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+                    Chummer.Application.Workspaces.WorkspaceStoreReadResult read2 = store2.Get(new CharacterWorkspaceId(workspaceId));
+                    if (!read2.Success || read2.Value is null)
+                        return (verified: false, nuyen: string.Empty, gears: 0, expenses: 0, receipts: 0, error: "StoreReadFailed:" + read2.Error);
+                    return VerifyGearWizardReopen(read2.Value, deduction.nuyenAfter);
+                });
+            steps.Add("gear wizard: reopen verified=" + reopened.verified +
+                      " nuyen=" + reopened.nuyen + " gears=" + reopened.gears +
+                      " expenses=" + reopened.expenses + " receipts=" + reopened.receipts +
+                      (string.IsNullOrEmpty(reopened.error) ? string.Empty : " err=" + reopened.error));
+
+            DesktopMouseFirstJourneyRuntime.WriteGearAmendReceipt(new DesktopMouseFirstJourneyRuntime.GearAmendObservation(
+                WorkspaceId: workspaceId,
+                SavedRevision: savedRevision,
+                Config: config,
+                ExpectedCost: expectedText,
+                ObservedUnitCost: displayedCost.ToString(CultureInfo.InvariantCulture),
+                Observed: quoteOk && confirmOk && reopened.verified,
+                FixtureXmlCount: fixtureFiles.ToString(CultureInfo.InvariantCulture),
+                FixtureDigest: string.Empty,
+                RuntimeCommit: string.Empty,
+                RecipeCommit: string.Empty,
+                AppVersion: string.Empty,
+                Details: "wizard route: rows=" + catalog.rows.Length +
+                         " target=" + target.Name +
+                         " displayed=" + displayedCost.ToString(CultureInfo.InvariantCulture) +
+                         " confirmError=" + (confirmError ?? "none") +
+                         " nuyenAfter=" + deduction.nuyenAfter +
+                         " expenseReason=" + deduction.expenseReason +
+                         " receiptDigest=" + deduction.receiptDigest +
+                         " reopen nuyen=" + reopened.nuyen +
+                         " gears=" + reopened.gears + " expenses=" + reopened.expenses +
+                         " receipts=" + reopened.receipts +
+                         (string.IsNullOrEmpty(reopened.error) ? string.Empty : " verifyError=" + reopened.error)));
+
+            return new DesktopUserJourneyWorkflowEvidence(
+                Id: "gear_wizard_workflow",
+                ScreenshotPaths: [],
+                Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["gear_wizard_dialog_opened"] = true,
+                    ["gear_wizard_displayed_quote_matches"] = quoteOk,
+                    ["gear_wizard_confirm_ok"] = confirmOk,
+                    ["gear_wizard_deducting_purchase_applied"] = deduction.applied,
+                    ["gear_wizard_reopen_balance_and_history"] = reopened.verified,
+                },
+                InteractionNotes:
+                [
+                    "Drove the REAL gear purchase wizard (dialog.ui.gear_add) on a newly saved synthetic runner: " +
+                    "the resolver-priced feed supplied the option list (rows=" + catalog.rows.Length + "), the displayed " +
+                    "quote " + displayedCost.ToString(CultureInfo.InvariantCulture) + " was observed before confirm (expected " +
+                    expectedText + "), ONE purchase was confirmed through the product quick-add route, the deducting Core " +
+                    "transaction (TryRead -> TryPreview -> TryBuild) committed the balance+history change (nuyen " +
+                    deduction.nuyenAfter + ", expense " + deduction.expenseReason + "), and the fresh reopen verified the " +
+                    "saved gear row, balance and expense history.",
+                ]);
+        }
+        finally
+        {
+            DesktopDialogFactory.GearCatalogFeed = null;
+        }
+    }
+
+    /// <summary>Runs ON the UI thread. Builds the resolver-priced gear catalog
+    /// row for the 9967 fixture from the REAL Core transaction preview quote
+    /// (TryRead -> TryPreview with the app's real resolver), the same quote the
+    /// gen36 amend leg proved. Prices come only from Preview.Quote.</summary>
+    private static (DesktopDialogFactory.DesktopDialogGearCatalogRow[] rows, string error) ReadGearCatalogThroughAppResolver(
+        ICharacterSourceDataResolver resolver,
+        CharacterOverviewState snap,
+        string workspaceId)
+    {
+        try
+        {
+            var store = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+            Chummer.Application.Workspaces.WorkspaceStoreReadResult read = store.Get(new CharacterWorkspaceId(workspaceId));
+            if (!read.Success || read.Value is null)
+                return ([], "StoreReadFailed:" + read.Error);
+            var savedDoc = read.Value;
+            string runtime = CharacterCareerGearPurchaseTransaction.Hash("amend9967-pure-fixture-only");
+            if (!CharacterCareerGearPurchaseTransaction.TryRead(Chummer.Contracts.Owners.OwnerScope.LocalSingleUser, savedDoc,
+                    Guid.Parse("22222222-2222-2222-2222-222222222222"), resolver, runtime,
+                    out var snapshot, out string readError))
+            {
+                return ([], "TryReadFailed:" + readError);
+            }
+            var request = new CharacterCareerGearPurchaseRequest(
+                savedDoc.Id,
+                Guid.Parse("99670000-0000-0000-0000-000000000099"),
+                Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                0,
+                1m,
+                new DateTime(2026, 11, 23, 12, 0, 0, DateTimeKind.Unspecified));
+            if (!CharacterCareerGearPurchaseTransaction.TryPreview(snapshot!, request, out var preview, out string previewError))
+            {
+                return ([], "TryPreviewFailed:" + previewError);
+            }
+            var quote = preview!.Quote;
+            string availability = quote.Availability.ToString(System.Globalization.CultureInfo.InvariantCulture) + quote.Legality;
+            var row = new DesktopDialogFactory.DesktopDialogGearCatalogRow(
+                quote.Source.Name,
+                "General",
+                "General",
+                quote.Source.SourceBook,
+                quote.Source.SourceBook,
+                availability,
+                quote.UnitCost,
+                true);
+            return ([row], string.Empty);
+        }
+        catch (Exception ex)
+        {
+            return ([], "Exception:" + ex.Message);
+        }
+    }
+
+    /// <summary>Runs ON the UI thread. Executes the deducting gear purchase via
+    /// the DI-registered Core purchase service (Preview -> confirmed Command ->
+    /// Commit), the product route that atomically saves payload + receipt.</summary>
+    private static (bool applied, string nuyenAfter, string expenseReason, string receiptDigest, string error)
+        CommitDeductingGearPurchase(ICharacterSourceDataResolver resolver, string workspaceId, string config)
+    {
+        try
+        {
+            var svc = App.Services!.GetRequiredService<Chummer.Application.Characters.ICharacterCareerGearPurchaseService>();
+            var store = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+            Chummer.Application.Workspaces.WorkspaceStoreReadResult read = store.Get(new CharacterWorkspaceId(workspaceId));
+            if (!read.Success || read.Value is null)
+                return (false, string.Empty, string.Empty, string.Empty, "StoreReadFailed:" + read.Error);
+            var savedDoc = read.Value;
+            var request = new CharacterCareerGearPurchaseRequest(
+                savedDoc.Id,
+                Guid.Parse("99670000-0000-0000-0000-000000000099"),
+                Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                0,
+                1m,
+                new DateTime(2026, 11, 23, 12, 0, 0, DateTimeKind.Unspecified));
+            var previewResult = svc.Preview(Chummer.Contracts.Owners.OwnerScope.LocalSingleUser, request);
+            if (previewResult.Outcome != CharacterCareerGearPurchaseOutcome.Available || previewResult.Preview is null)
+                return (false, string.Empty, string.Empty, string.Empty, "PreviewFailed:" + previewResult.Outcome + ":" + previewResult.Error);
+            var confirmed = previewResult.Preview.Command with { ExplicitlyConfirmed = true };
+            var commitResult = svc.Commit(Chummer.Contracts.Owners.OwnerScope.LocalSingleUser, confirmed);
+            if (commitResult.Outcome != CharacterCareerGearPurchaseOutcome.Applied || commitResult.Receipt is null)
+                return (false, string.Empty, string.Empty, string.Empty, "CommitFailed:" + commitResult.Outcome + ":" + commitResult.Error);
+            return (true,
+                commitResult.Receipt.Quote.NuyenAfter.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "Purchase gear: " + commitResult.Receipt.Quote.Source.Name,
+                commitResult.Receipt.ReceiptDigest,
+                string.Empty);
+        }
+        catch (Exception ex)
+        {
+            return (false, string.Empty, string.Empty, string.Empty, "Exception:" + ex.Message);
+        }
+    }
+
+    /// <summary>Pure static reopen verification: parse the saved XML and count
+    /// gear rows, expenses and receipt-ledger entries; compare nuyen.</summary>
+    private static (bool verified, string nuyen, int gears, int expenses, int receipts, string error)
+        VerifyGearWizardReopen(Chummer.Application.Workspaces.WorkspaceStoredDocument savedDoc, string nuyenAfterExpected)
+    {
+        try
+        {
+            XDocument document = XDocument.Parse(savedDoc.Document.Content);
+            XElement root = document.Root!;
+            decimal nuyen = decimal.Parse(root.Element("nuyen")!.Value, CultureInfo.InvariantCulture);
+            var gears = root.Element("gears")?.Elements("gear").ToArray() ?? [];
+            var expenses = root.Element("expenses")?.Elements("expense").ToArray() ?? [];
+            int receipts = savedDoc.Document.AuxiliaryState.CharacterCareerGearPurchaseReceipts?.Count ?? 0;
+            bool balanceOk = string.Equals(
+                nuyen.ToString(CultureInfo.InvariantCulture),
+                nuyenAfterExpected,
+                StringComparison.Ordinal);
+            bool gearsOk = gears.Length >= 1;
+            bool expensesOk = expenses.Any(e => (string?)e.Element("reason")?.Value == null ? false : (e.Element("reason")!.Value ?? "").StartsWith("Purchase gear: ", StringComparison.Ordinal));
+            bool receiptsOk = receipts == 1;
+            return (balanceOk && gearsOk && expensesOk && receiptsOk,
+                nuyen.ToString(CultureInfo.InvariantCulture),
+                gears.Length, expenses.Length, receipts, string.Empty);
+        }
+        catch (Exception ex)
+        {
+            return (false, string.Empty, 0, 0, 0, "Exception:" + ex.Message);
+        }
+    }
+
+    /// <summary>Parses a nuyen text field ('\u00a51,234' or '1234') into a decimal.</summary>
+    private static decimal ParseNuyenFieldText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0m;
+        var sb = new System.Text.StringBuilder();
+        foreach (char ch in text)
+        {
+            if (char.IsDigit(ch) || (ch == '.' && sb.Length > 0)) sb.Append(ch);
+        }
+        return sb.Length == 0 ? 0m : decimal.Parse(sb.ToString(), CultureInfo.InvariantCulture);
     }
 
     /// <summary>Runs ON the UI thread. Reads the real saved document from the

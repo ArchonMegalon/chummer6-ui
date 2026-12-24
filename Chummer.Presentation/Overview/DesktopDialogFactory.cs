@@ -31,6 +31,35 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
     private const string NewCharacterPrioritySkillChoice3FieldId = "newCharacterPrioritySkillChoice3";
     private const string NewCharacterPriorityWorkflowCanCommitFieldId = "newCharacterPriorityWorkflowCanCommit";
 
+    /// <summary>One resolver-priced gear catalog row offered to the gear selection dialog.</summary>
+    public sealed record DesktopDialogGearCatalogRow(
+        string Name,
+        string Group,
+        string Branch,
+        string Book,
+        string Source,
+        string Availability,
+        decimal BaseCost,
+        bool Affordable)
+    {
+        public string CandidateLine => Name + " — " + Branch + " — " + FormatNuyen(BaseCost);
+
+        public int AvailScore
+        {
+            get
+            {
+                int index = 0;
+                while (index < Availability.Length && !char.IsDigit(Availability[index])) index++;
+                int start = index;
+                while (index < Availability.Length && char.IsDigit(Availability[index])) index++;
+                return start == index ? int.MaxValue : int.Parse(Availability[start..index], CultureInfo.InvariantCulture);
+            }
+        }
+    }
+
+    /// <summary>Optional resolver-priced gear catalog feed. Null (default) keeps the legacy hardcoded catalog.</summary>
+    public static Func<IReadOnlyList<DesktopDialogGearCatalogRow>?>? GearCatalogFeed { get; set; }
+
     public DesktopDialogState CreateExplainTraceDialog(
         LocalizedRulesetExplainTrace? trace,
         LocalizedExplainChrome chrome)
@@ -5140,13 +5169,8 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string search = (DesktopDialogFieldValueParser.GetValue(dialog, "uiGearSearch") ?? string.Empty).Trim();
         string requestedName = DesktopDialogFieldValueParser.GetValue(dialog, "uiGearName") ?? "Ares Predator V";
 
-        var options = new[]
-        {
-            new { Name = "Ares Predator V", Group = "Firearms", Branch = "Pistols", Book = "Core Rulebook", Source = "Core Rulebook p. 424", CandidateLine = "Ares Predator V · Pistol · ¥725", Availability = "5R", AvailScore = 5, BaseCost = 725m, Affordable = true },
-            new { Name = "Armor Jacket", Group = "Armor", Branch = "Armor", Book = "Core Rulebook", Source = "Core Rulebook p. 437", CandidateLine = "Armor Jacket · Armor · ¥1,000", Availability = "12", AvailScore = 12, BaseCost = 1000m, Affordable = true },
-            new { Name = "Medkit Rating 6", Group = "General", Branch = "Medical", Book = "Core Rulebook", Source = "Core Rulebook p. 450", CandidateLine = "Medkit Rating 6 · Gear · ¥1,500", Availability = "8", AvailScore = 8, BaseCost = 1500m, Affordable = true },
-            new { Name = "Micro Trid Projector", Group = "Electronics", Branch = "Visual", Book = "Data Trails", Source = "Data Trails p. 58", CandidateLine = "Micro Trid Projector · Electronics · ¥2,100", Availability = "10", AvailScore = 10, BaseCost = 2100m, Affordable = false }
-        };
+        // T73 item 2: resolver-priced options when a feed is present; legacy hardcoded catalog otherwise.
+        DesktopDialogGearCatalogRow[] options = ResolveGearCatalogOptions().ToArray();
 
         var filtered = options
             .Where(option => MatchesSelectionCategory(category, option.Branch, option.Group))
@@ -5222,6 +5246,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
                 ("uiGearCandidateList", candidateList, candidateList),
                 ("uiGearBrowseGrid", browseGrid, browseGrid),
                 ("uiGearName", selected.Name, selected.Name),
+                ("uiGearCost", cost.ToString("0.##", CultureInfo.InvariantCulture), cost.ToString("0.##", CultureInfo.InvariantCulture)),
                 ("uiGearSelectedBranch", selected.Branch, selected.Branch),
                 ("uiGearSource", selected.Source, selected.Source),
                 ("uiGearSelectionDetails", details, details),
@@ -5235,6 +5260,32 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             ("add", $"Add {selected.Name}", true),
             ("add_more", $"Add & More {selected.Name}", false));
     }
+
+    /// <summary>Resolver-priced rows when a feed is present; otherwise the legacy hardcoded catalog.</summary>
+    private static IReadOnlyList<DesktopDialogGearCatalogRow> ResolveGearCatalogOptions()
+    {
+        try
+        {
+            IReadOnlyList<DesktopDialogGearCatalogRow>? fed = GearCatalogFeed?.Invoke();
+            if (fed is { Count: > 0 })
+            {
+                return fed;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            // Feed failure falls back to the legacy catalog: the dialog never blocks on the feed.
+        }
+        return LegacyGearCatalogOptions;
+    }
+
+    private static IReadOnlyList<DesktopDialogGearCatalogRow> LegacyGearCatalogOptions { get; } =
+    [
+        new("Ares Predator V", "Firearms", "Pistols", "Core Rulebook", "Core Rulebook p. 424", "5R", 725m, true),
+        new("Armor Jacket", "Armor", "Armor", "Core Rulebook", "Core Rulebook p. 437", "12", 1000m, true),
+        new("Medkit Rating 6", "General", "Medical", "Core Rulebook", "Core Rulebook p. 450", "8", 1500m, true),
+        new("Micro Trid Projector", "Electronics", "Visual", "Data Trails", "Data Trails p. 58", "10", 2100m, false)
+    ];
 
     private static DesktopDialogState RebuildWeaponSelectionDialog(DesktopDialogState dialog)
     {
