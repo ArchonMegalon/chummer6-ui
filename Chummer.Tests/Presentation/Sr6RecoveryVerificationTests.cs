@@ -358,26 +358,44 @@ public sealed class Sr6RecoveryVerificationTests
     [TestMethod]
     public void Forced_unexpected_success_must_fail_the_mismatch_QA_aggregate()
     {
-        // Gen36 (T65): if the real leg ever completes WITHOUT its expected
-        // rejection, the QA leg must FAIL (not record a pass). The runner
-        // throws on unexpected completion; this test proves the aggregate
-        // gate turns the same condition into a failing assertion set.
-        // Simulate the unexpected-completion condition: a completed leg
-        // (no exception) must yield mismatchCounts=false and therefore a
-        // failing aggregate when every zero-observation assertion is
-        // evaluated from counters that PROVE a load happened.
-        var completedLegCounters = (Loads: 3, Reads: 2, Adds: 1, Clears: 0, Dispatches: 1);
-        bool mismatchCounts = completedLegCounters.Loads == 0
-            && completedLegCounters.Reads == 0
-            && completedLegCounters.Adds == 0
-            && completedLegCounters.Clears == 0
-            && completedLegCounters.Dispatches == 0;
-        Assert.IsFalse(mismatchCounts,
-            "unexpected completion (nonzero boundary counters) must NOT count as a mismatch pass");
-        Assert.IsFalse(DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(completedLegCounters),
-            "the aggregate gate refuses nonzero counters as a before-any-boundary proof");
-        Assert.IsFalse(DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedAtEmptyStore(completedLegCounters),
-            "the aggregate gate refuses nonzero counters as an empty-store proof");
+        // Gen36 (T68 review of 594bc6da): this test now drives the REAL
+        // rejection evaluator the runner's QA leg uses
+        // (Sr6MismatchScenarioRejectedAsExpected) - no constructed counters.
+        // Three shapes:
+        //   1. unexpected completion: the leg RETURNS normally (caught=false)
+        //      -> evaluator false -> the aggregate gate fails the leg.
+        //   2. boundary crossed: the runner caught A rejection but the
+        //      observed real-boundary counters prove a load/dispatch happened
+        //      -> evaluator false -> fails the leg.
+        //   3. expected rejection: caught=true AND zero counters -> true.
+        // Shape 1 - unexpected completion (leg returned normally).
+        Assert.IsFalse(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6MismatchScenarioRejectedAsExpected(
+                caught: false,
+                observed: (Loads: 0, Reads: 0, Adds: 0, Clears: 0, Dispatches: 0)),
+            "a leg that completes without its expected rejection must fail the QA aggregate");
+        // Shape 2 - rejection caught but a real boundary was crossed.
+        Assert.IsFalse(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6MismatchScenarioRejectedAsExpected(
+                caught: true,
+                observed: (Loads: 3, Reads: 2, Adds: 1, Clears: 0, Dispatches: 1)),
+            "nonzero real-boundary counters must fail the QA aggregate even when a rejection was caught");
+        // Shape 2b - the aggregate gate helpers independently refuse nonzero
+        // counters as before-any-boundary / empty-store proofs.
+        Assert.IsFalse(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(
+                (Loads: 3, Reads: 2, Adds: 1, Clears: 0, Dispatches: 1)),
+            "nonzero counters are not a before-any-boundary proof");
+        Assert.IsFalse(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedAtEmptyStore(
+                (Loads: 0, Reads: 2, Adds: 0, Clears: 0, Dispatches: 0)),
+            "reads != 1 is not an empty-store proof");
+        // Shape 3 - the expected rejection shape passes the evaluator.
+        Assert.IsTrue(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6MismatchScenarioRejectedAsExpected(
+                caught: true,
+                observed: (Loads: 0, Reads: 0, Adds: 0, Clears: 0, Dispatches: 0)),
+            "caught rejection with zero real-boundary counters is the accepted shape");
     }
 
 }

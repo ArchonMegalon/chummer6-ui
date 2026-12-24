@@ -426,7 +426,23 @@ public static class DesktopMouseFirstJourneyRuntime
             CountingSr6CareerAttributeRecoveryStore.Snapshot().TryRead,
             CountingSr6CareerAttributeRecoveryStore.Snapshot().TryAdd,
             CountingSr6CareerAttributeRecoveryStore.Snapshot().TryClear,
-            _dispatchAttempts);    /// <summary>Gen36 (T65): TRUE when every real-boundary counter is zero -
+            _dispatchAttempts);
+
+
+    /// <summary>Gen36 (T68 review of 594bc6da): the REAL scenario rejection
+    /// decision, used by both the runner's QA guard and the aggregate flag.
+    /// A scenario counts as rejected-as-expected ONLY when the runner CAUGHT
+    /// the scenario's specific rejection (caught == true) AND the observed
+    /// real-boundary counters are all zero. Anything else - a leg that
+    /// returned normally (unexpected completion), an unrelated failure, or
+    /// nonzero counters proving a boundary was crossed - is rejected-as-
+    /// expected == false and must fail the leg.</summary>
+    public static bool Sr6MismatchScenarioRejectedAsExpected(
+        bool caught,
+        (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
+        => caught && Sr6ControlStoppedBeforeAnyBoundary(observed);
+
+    /// <summary>Gen36 (T65): TRUE when every real-boundary counter is zero -
     /// the proof a rejection happened BEFORE any load/store/dispatch.</summary>
     public static bool Sr6ControlStoppedBeforeAnyBoundary(
         (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
@@ -440,6 +456,22 @@ public static class DesktopMouseFirstJourneyRuntime
         (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
         => observed.Loads == 0 && observed.Reads == 1 && observed.Adds == 0
             && observed.Clears == 0 && observed.Dispatches == 0;
+
+    /// <summary>Gen36 (T68 review of 594bc6da): directory for the equal-ID
+    /// control's ISOLATED recovery store. When set, the equal scenario's
+    /// recovery-store reads resolve against this directory instead of the
+    /// real recovery directory, so a matching pending intent from the real
+    /// hold cannot be observed and the control provably stops at an EMPTY
+    /// store before any load or write.</summary>
+    public const string Sr6EqualControlStoreEnvironmentVariable =
+        "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_EQUAL_CONTROL_STORE";
+
+    /// <summary>Gen36 (T68): TRUE when the equal-ID control scenario is
+    /// active right now. The counting store routes equal-scenario reads to
+    /// the isolated empty directory when this holds.</summary>
+    public static bool Sr6EqualControlActive => string.Equals(
+        Environment.GetEnvironmentVariable(Sr6OfflineRecoverMismatchScenarioEnvironmentVariable),
+        "equal", StringComparison.Ordinal);
 
     public const string Sr6OfflineRecoverControlReceiptEnvironmentVariable =
         "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_CONTROL_RECEIPT";
@@ -508,13 +540,25 @@ public static class DesktopMouseFirstJourneyRuntime
             var root = document.RootElement;
             string? ws = root.TryGetProperty("workspaceId", out var wsEl) ? wsEl.GetString() : null;
             string? op = root.TryGetProperty("operationId", out var opEl) ? opEl.GetString() : null;
-            bool hasCost = root.TryGetProperty("quotedKarmaCost", out _);
-            bool hasTarget = root.TryGetProperty("quotedTargetNaturalRating", out _);
+            bool hasCost = root.TryGetProperty("quotedKarmaCost", out var costEl)
+                && costEl.ValueKind == System.Text.Json.JsonValueKind.Number;
+            int costValue = hasCost ? costEl.GetInt32() : 0;
+            bool hasTarget = root.TryGetProperty("quotedTargetNaturalRating", out var targetEl)
+                && targetEl.ValueKind == System.Text.Json.JsonValueKind.Number;
+            int targetValue = hasTarget ? targetEl.GetInt32() : 0;
+            // Gen36 (T68 review of 594bc6da): the QA hold check must inspect the
+            // TYPED quote values (positive integers), not just field presence -
+            // a hold receipt with a zero or garbage quote cannot seed a sane
+            // positive scenario and must fail validation up front.
             bool valid = !string.IsNullOrWhiteSpace(ws)
                 && !string.IsNullOrWhiteSpace(op)
-                && hasCost && hasTarget;
+                && hasCost && hasTarget
+                && costValue > 0
+                && targetValue > 0;
             return (valid, "ws=" + (ws ?? "<null>") + ";op=" + (op ?? "<null>")
-                + ";hasCost=" + (hasCost ? "1" : "0") + ";hasTarget=" + (hasTarget ? "1" : "0"));
+                + ";cost=" + (hasCost ? costValue.ToString() : "<none>")
+                + ";target=" + (hasTarget ? targetValue.ToString() : "<none>")
+                + ";valid=" + (valid ? "1" : "0"));
         }
         catch (Exception ex)
         {
