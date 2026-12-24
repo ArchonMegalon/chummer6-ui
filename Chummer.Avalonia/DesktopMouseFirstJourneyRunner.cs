@@ -19618,7 +19618,8 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
     // Exercise the same track and funding pool for both allocation and undo.
     // Count only a complete pointer gesture observed on the intended slider.
     internal static bool StepPrioritySlider(
-        CreationAttributesAllocationWindow dialog, string attribute, int step, Action recordPointerAction)
+        CreationAttributesAllocationWindow dialog, string attribute, int step, Action recordPointerAction,
+        Action<string>? recordGestureDetail = null)
     {
         if (step is not (1 or -1))
             throw new ArgumentOutOfRangeException(nameof(step));
@@ -19639,49 +19640,87 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             || TopLevel.GetTopLevel(slider) != dialog || slider.Value != before)
             throw new InvalidOperationException("Priority slider is not ready for input: " + attribute);
 
-        // Dispatch one gesture on the track itself. The prior InputHitTest
-        // gate mis-fires on this session's 150%-DPI native desktop (it
-        // returns null even at the slider's own center while the identical
-        // probe works headlessly at 96 DPI), so the pre-dispatch gate is
-        // geometry-only here: the candidate point must lie inside the
-        // track's translated bounds, and the gesture is raised on the track
+        // Dispatch one gesture on the track itself. gen36 (T69): the gesture
+        // target is re-derived through the window input path - pump the
+        // freshly opened modal scene, then run a FRESH hit test at the
+        // actual gesture point. The R260-era note that the window hit test
+        // mis-fires at 150% DPI is superseded: the gen36 receipts show the
+        // miss only happened without a layout pump. A null hit-test result
+        // fails closed; a target outside the slider subtree is a
+        // covered-slider refusal. The gesture is still raised on the track
         // through the real pointer path (the same idiom the merged headless
-        // tests assert in RoutedTrackTap). Press/release observation and
+        // tests assert in RoutedTrackTap); press/release observation and
         // the post-condition asserts below are unchanged.
         double left = Math.Max(slider.Minimum, target - 0.5);
         double right = Math.Min(slider.Maximum, target + 0.5);
         double value = left + 0.5 * (right - left);
-        double x = (value - slider.Minimum) / (slider.Maximum - slider.Minimum) * track.Bounds.Width;
-        var local = new Point(x, track.Bounds.Height / 2);
-        if (track.TranslatePoint(local, dialog) is not { } point)
-            throw new InvalidOperationException(
-                "Priority slider track is unmapped in the dialog: " + attribute);
-        var sliderTopLeft = slider.TranslatePoint(new Point(0, 0), dialog);
-        var sliderBottomRight = slider.TranslatePoint(
-            new Point(slider.Bounds.Width, slider.Bounds.Height), dialog);
-        if (sliderTopLeft is not { } st || sliderBottomRight is not { } sb)
-            throw new InvalidOperationException(
-                "Priority slider track geometry is unmapped: " + attribute);
-        if (point.X < st.X || point.X > sb.X || point.Y < st.Y || point.Y > sb.Y)
-            throw new InvalidOperationException(
-                "Priority slider track geometry is inconsistent: " + attribute
-                + " :: point=" + point + " sliderTopLeft=" + st + " sliderBottomRight=" + sb
-                + " :: renderScaling=" + dialog.RenderScaling.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture));
+        // default satisfies definite assignment only; every authorized path
+        // (hitTestAuthorized == true) has assigned point = pt inside the probe loop,
+        // and the !hitTestAuthorized guard throws before any use below.
+        Point point = default;
+        bool hitTestAuthorized = false;
+        string hitTestDetail = "none";
+        for (int probeAttempt = 0; probeAttempt < 3 && !hitTestAuthorized; probeAttempt++)
+        {
+            ForceHeadlessLayoutPump(dialog);
+            dialog.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            double x = (value - slider.Minimum) / (slider.Maximum - slider.Minimum) * track.Bounds.Width;
+            var local = new Point(x, track.Bounds.Height / 2);
+            if (track.TranslatePoint(local, dialog) is not { } pt)
+            {
+                throw new InvalidOperationException(
+                    "Priority slider track is unmapped in the dialog: " + attribute);
+            }
 
-        // gen36 strict acceptance (T64): reject an obscured slider. The
-        // gesture point must sit inside the dialog's client viewport - a
-        // point outside the visible client area has no real hit target,
-        // and a scrolled-out or covered slider must never accept a
-        // synthetic gesture.
-        global::Avalonia.Size dialogClient = dialog.ClientSize;
-        if (point.X < 0 || point.Y < 0
-            || point.X > dialogClient.Width || point.Y > dialogClient.Height)
+            point = pt;
+            var sliderTopLeft = slider.TranslatePoint(new Point(0, 0), dialog);
+            var sliderBottomRight = slider.TranslatePoint(
+                new Point(slider.Bounds.Width, slider.Bounds.Height), dialog);
+            if (sliderTopLeft is not { } st || sliderBottomRight is not { } sb)
+                throw new InvalidOperationException(
+                    "Priority slider track geometry is unmapped: " + attribute);
+            if (point.X < st.X || point.X > sb.X || point.Y < st.Y || point.Y > sb.Y)
+                throw new InvalidOperationException(
+                    "Priority slider track geometry is inconsistent: " + attribute
+                    + " :: point=" + point + " sliderTopLeft=" + st + " sliderBottomRight=" + sb
+                    + " :: renderScaling=" + dialog.RenderScaling.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture));
+            global::Avalonia.Size dialogClient = dialog.ClientSize;
+            if (point.X < 0 || point.Y < 0
+                || point.X > dialogClient.Width || point.Y > dialogClient.Height)
+                throw new InvalidOperationException(
+                    "Priority slider gesture point is obscured (outside the dialog viewport): " + attribute
+                    + " :: point=" + point
+                    + " :: client=" + dialogClient.Width.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + "x" + dialogClient.Height.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            object? hitResult = dialog.InputHitTest(point);
+            if (hitResult is Visual resolvedHit)
+            {
+                if (ReferenceEquals(resolvedHit, slider) || slider.IsVisualAncestorOf(resolvedHit))
+                {
+                    hitTestAuthorized = true;
+                    hitTestDetail = resolvedHit.GetType().Name;
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        "Priority slider gesture point is covered by another control (strict acceptance): "
+                        + attribute + " :: point=" + point
+                        + " :: resolved=" + resolvedHit.GetType().Name
+                        + " :: automationId=" + (AutomationProperties.GetAutomationId(resolvedHit) ?? "none"));
+                }
+            }
+            else
+            {
+                hitTestDetail = "null";
+            }
+        }
+        if (!hitTestAuthorized)
             throw new InvalidOperationException(
-                "Priority slider gesture point is obscured (outside the dialog viewport): " + attribute
-                + " :: point=" + point
-                + " :: client=" + dialogClient.Width.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + "x" + dialogClient.Height.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                "Priority slider gesture point has no hit target (strict acceptance): "
+                + attribute + " :: resolved=none");
+        recordGestureDetail?.Invoke("slider hit-target=" + hitTestDetail);
         Control hit = track;
 
         var pointer = new Pointer(_nextSyntheticPointerId++, PointerType.Mouse, isPrimary: true);
@@ -19884,7 +19923,8 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                         throw new InvalidOperationException(
                             "attr-targets: " + attr + " did not reach its requested rating within 12 single steps");
                     if (!await Dispatcher.UIThread.InvokeAsync(() =>
-                            StepPrioritySlider(attrDialog, attr, 1, recordPointerAction)))
+                            StepPrioritySlider(attrDialog, attr, 1, recordPointerAction,
+                                d => RecordStep(steps, "attr-gesture " + attr + ": " + d))))
                         throw new InvalidOperationException(
                             "attr-targets: slider refused the step toward the requested rating: " + attr);
                     bumps++;
@@ -19923,7 +19963,8 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                     continue;
 
                 bool bumped = await Dispatcher.UIThread.InvokeAsync(() =>
-                    StepPrioritySlider(attrDialog, attr, 1, recordPointerAction));
+                    StepPrioritySlider(attrDialog, attr, 1, recordPointerAction,
+                        d => RecordStep(steps, "attr-gesture " + attr + ": " + d)));
                 if (!bumped)
                     continue;
 
@@ -19938,7 +19979,8 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
 
                 // Core rejected this change. Undo through the same input route.
                 if (!await Dispatcher.UIThread.InvokeAsync(() =>
-                        StepPrioritySlider(attrDialog, attr, -1, recordPointerAction)))
+                        StepPrioritySlider(attrDialog, attr, -1, recordPointerAction,
+                            d => RecordStep(steps, "attr-gesture-undo " + attr + ": " + d))))
                     throw new InvalidOperationException("Cannot undo the Priority slider step: " + attr);
                 undos++;
                 Dispatcher.UIThread.RunJobs();
@@ -20156,6 +20198,11 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                 throw new InvalidOperationException(
                     "backnext: cancel pointer not delivered to a reachable target (strict acceptance): "
                     + backnextCancelDiag);
+            if (backnextCancelDiag.Contains("routedFallback", StringComparison.Ordinal)
+                && !backnextCancelDiag.Contains("routedFallbackSuppressed", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel was accepted via a routed-event fallback (strict acceptance): "
+                    + backnextCancelDiag);
             bool backnextClosed = await WaitForConditionWithinAsync(
                 () => backnextDialog.IsVisible == false,
                 ct,
@@ -20227,6 +20274,11 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             if (!backnextCancel2Diag.Contains("delivered=True", StringComparison.Ordinal))
                 throw new InvalidOperationException(
                     "backnext: cancel pointer not delivered on reopen (strict acceptance): "
+                    + backnextCancel2Diag);
+            if (backnextCancel2Diag.Contains("routedFallback", StringComparison.Ordinal)
+                && !backnextCancel2Diag.Contains("routedFallbackSuppressed", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel on reopen was accepted via a routed-event fallback (strict acceptance): "
                     + backnextCancel2Diag);
             bool backnextClosed2 = await WaitForConditionWithinAsync(
                 () => backnextDialog2.IsVisible == false,
