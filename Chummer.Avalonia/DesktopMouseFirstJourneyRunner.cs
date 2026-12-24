@@ -3888,6 +3888,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable) ?? string.Empty;
         string previousHoldPath = Environment.GetEnvironmentVariable(
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable) ?? string.Empty;
+        string previousEqualControlStore = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6EqualControlStoreEnvironmentVariable) ?? string.Empty;
         try
         {
             // Scenario 1: mismatch - valid synthetic hold A, setting B. The real
@@ -3969,6 +3971,55 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
+            // Gen37 (item 3): the equal-ID control is admitted ONLY against a
+            // FRESH ISOLATED EMPTY test directory, and an absent/aliased/
+            // previously-used/blank path is refused BEFORE any real read or
+            // write. The refusal probes drive the REAL gate the counting store
+            // resolves through; counters are snapshotted around the probes to
+            // prove zero real-boundary calls. The probe artifacts live under
+            // the QA directory next to the control receipts.
+            string qaDir = System.IO.Path.GetDirectoryName(
+                System.IO.Path.GetFullPath(mismatchReceiptPath)) ?? ".";
+            string probeAbsent = System.IO.Path.Combine(qaDir, "equal_probe_absent_" + Guid.NewGuid().ToString("N"));
+            string probeJunctionTarget = System.IO.Path.Combine(qaDir, "equal_probe_jtarget_" + Guid.NewGuid().ToString("N"));
+            string probeJunction = System.IO.Path.Combine(qaDir, "equal_probe_junction_" + Guid.NewGuid().ToString("N"));
+            string probeUsed = System.IO.Path.Combine(qaDir, "equal_probe_used_" + Guid.NewGuid().ToString("N"));
+            string freshEqualStore = System.IO.Path.Combine(qaDir, "equal_control_store_fresh_" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(probeJunctionTarget);
+            System.IO.Directory.CreateDirectory(probeUsed);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(probeUsed, "stale-ledger.json"), "{}");
+            _ = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.CreateSr6EqualControlJunctionForQa(probeJunction, probeJunctionTarget);
+            (bool Refused, string Reason) blankProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate("");
+            (bool Refused, string Reason) absentProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeAbsent);
+            (bool Refused, string Reason) aliasProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeJunction);
+            (bool Refused, string Reason) usedProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeUsed);
+            bool probesRefusedAsExpected = blankProbe.Refused && blankProbe.Reason == "blank"
+                && absentProbe.Refused && absentProbe.Reason == "absent"
+                && aliasProbe.Refused && aliasProbe.Reason == "aliased-reparse"
+                && usedProbe.Refused && usedProbe.Reason == "previously-used";
+            (int Loads, int Reads, int Adds, int Clears, int Dispatches) probesObserved =
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+            if (!probesRefusedAsExpected
+                || !global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(probesObserved))
+            {
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: the store gate did not refuse the invalid candidates before every boundary (blank="
+                    + blankProbe.Refused + "/" + blankProbe.Reason + " absent=" + absentProbe.Refused + "/" + absentProbe.Reason
+                    + " aliased=" + aliasProbe.Refused + "/" + aliasProbe.Reason + " used=" + usedProbe.Refused + "/" + usedProbe.Reason
+                    + " loads=" + probesObserved.Loads + " reads=" + probesObserved.Reads + " adds=" + probesObserved.Adds
+                    + " clears=" + probesObserved.Clears + " dispatches=" + probesObserved.Dispatches + ").");
+            }
+            RecordStep(steps, "sr6 equal-ID control: gate refused blank/absent/aliased/previously-used probes before every boundary (loads=0 reads=0 adds=0 clears=0 dispatches=0)");
+            // Provision the FRESH isolated empty directory the scenario admits.
+            if (System.IO.Directory.Exists(freshEqualStore))
+            {
+                System.IO.Directory.Delete(freshEqualStore, recursive: true);
+            }
+            System.IO.Directory.CreateDirectory(freshEqualStore);
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6EqualControlGateForQa();
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6EqualControlStoreEnvironmentVariable,
+                freshEqualStore);
             Environment.SetEnvironmentVariable(
                 global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
                 "equal");
@@ -4002,6 +4053,16 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     + " storeAdds=" + equalObserved.Adds + " storeClears=" + equalObserved.Clears
                     + " dispatches=" + equalObserved.Dispatches);
             }
+            string? equalGateAdmittedPath = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6EqualControlAdmittedPathForQa;
+            bool equalGateAdmittedFresh = equalGateAdmittedPath is not null
+                && string.Equals(System.IO.Path.GetFullPath(equalGateAdmittedPath), System.IO.Path.GetFullPath(freshEqualStore), StringComparison.OrdinalIgnoreCase);
+            if (!equalGateAdmittedFresh)
+            {
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: the gate did not admit the fresh isolated empty directory (admitted="
+                    + (equalGateAdmittedPath ?? "none") + " expected=" + freshEqualStore + ").");
+            }
+            RecordStep(steps, "sr6 equal-ID control: gate admitted the fresh isolated empty directory " + equalGateAdmittedPath);
             RecordStep(steps, "sr6 equal-ID control: " + equalRejection + " (observed loads="
                 + equalObserved.Loads + " storeReads=" + equalObserved.Reads + " dispatches=" + equalObserved.Dispatches + ")");
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6RecoverControlReceipt(
@@ -4101,7 +4162,13 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     ["missing_hold_stopped_before_any_boundary"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(missingObserved),
                     ["unexpected_completion_fails_the_leg"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6MismatchScenarioRejectedAsExpected(mismatchCaught, mismatchObserved),
                     ["control_receipts_distinct_one_writer_each"] = receiptsDistinct,
-                    ["counting_instrumentation_live_at_store_boundary"] = instrumentationLive
+                    ["counting_instrumentation_live_at_store_boundary"] = instrumentationLive,
+                    ["equal_control_gate_refused_blank_path"] = blankProbe.Refused && blankProbe.Reason == "blank",
+                    ["equal_control_gate_refused_absent_path"] = absentProbe.Refused && absentProbe.Reason == "absent",
+                    ["equal_control_gate_refused_aliased_junction"] = aliasProbe.Refused && aliasProbe.Reason == "aliased-reparse",
+                    ["equal_control_gate_refused_previously_used"] = usedProbe.Refused && usedProbe.Reason == "previously-used",
+                    ["equal_control_gate_probes_zero_real_calls"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(probesObserved),
+                    ["equal_control_gate_admitted_fresh_empty_dir"] = equalGateAdmittedFresh
                 },
                 InteractionNotes:
                 [
@@ -4128,6 +4195,10 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             Environment.SetEnvironmentVariable(
                 global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable,
                 previousHoldPath);
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6EqualControlStoreEnvironmentVariable,
+                previousEqualControlStore);
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6EqualControlGateForQa();
         }
     }
 

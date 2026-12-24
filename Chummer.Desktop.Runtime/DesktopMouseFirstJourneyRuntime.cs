@@ -449,6 +449,68 @@ public static class DesktopMouseFirstJourneyRuntime
         => observed.Loads == 0 && observed.Reads == 0 && observed.Adds == 0
             && observed.Clears == 0 && observed.Dispatches == 0;
 
+    /// <summary>Gen37 (item 3): drive the REAL equal-control store gate
+    /// (the exact validator the counting store resolves through) with a
+    /// candidate path WITHOUT touching any real store. Returns
+    /// (refused, reason) where reason is blank/relative-path/absent/
+    /// aliased-reparse/aliased-second-path/previously-used, or
+    /// (false, "admitted") when a fresh empty directory is accepted.</summary>
+    public static (bool Refused, string Reason) ProbeSr6EqualControlStoreGate(string? candidate)
+    {
+        try
+        {
+            CountingSr6CareerAttributeRecoveryStore.ValidateSr6EqualControlStoreDirectory(candidate);
+            return (false, "admitted");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("refused (", StringComparison.Ordinal))
+        {
+            const string marker = "refused (";
+            int start = ex.Message.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+            int end = ex.Message.IndexOf(')', start);
+            return (true, ex.Message[start..end]);
+        }
+    }
+
+    /// <summary>Gen37 (item 3): clear the process-pinned equal-control
+    /// admission (QA-only; refusal probes run before the real admission).</summary>
+    public static void ResetSr6EqualControlGateForQa()
+        => CountingSr6CareerAttributeRecoveryStore.ResetSr6EqualControlAdmissionForQa();
+
+    /// <summary>Gen37 (item 3): the directory the gate admitted for the
+    /// equal-ID control this process, for receipt evidence.</summary>
+    public static string? Sr6EqualControlAdmittedPathForQa
+        => CountingSr6CareerAttributeRecoveryStore.Sr6EqualControlAdmittedPath;
+
+    /// <summary>Gen37 (item 3): create a directory junction (no admin rights
+    /// required for junctions) for the aliased-path refusal probe. The
+    /// junction points at an existing empty directory, so a naive exists-
+    /// check admits it; the reparse-point gate must refuse it.</summary>
+    public static string CreateSr6EqualControlJunctionForQa(string junctionPath, string targetPath)
+    {
+        if (Directory.Exists(junctionPath))
+        {
+            Directory.Delete(junctionPath, recursive: true);
+        }
+        var psi = new System.Diagnostics.ProcessStartInfo(
+            "cmd.exe", "/c mklink /J \"" + junctionPath + "\" \"" + targetPath + "\"")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        using System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)
+            ?? throw new InvalidOperationException("sr6 equal-ID control QA: junction process could not start.");
+        _ = p.StandardOutput.ReadToEnd();
+        _ = p.StandardError.ReadToEnd();
+        if (!p.WaitForExit(10000) || p.ExitCode != 0 || !Directory.Exists(junctionPath))
+        {
+            throw new InvalidOperationException(
+                "sr6 equal-ID control QA: junction probe could not be created (exit " + p.ExitCode + ").");
+        }
+        return junctionPath;
+    }
+
     /// <summary>Gen36 (T65): TRUE when the equal-ID control stopped at the
     /// EMPTY store: exactly the pre-open TryRead happened (reads==1) and no
     /// load, no add, no clear, no dispatch followed.</summary>

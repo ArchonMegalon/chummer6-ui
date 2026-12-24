@@ -30,6 +30,66 @@ namespace Chummer.Desktop.Runtime
         private static ISr6CareerAttributeRecoveryStore? _isolatedStore;
         private static readonly object _isolatedLock = new();
 
+        // Gen37 (item 3): the equal-ID control is admitted ONLY against a FRESH
+        // ISOLATED EMPTY test directory. Validation happens BEFORE any real
+        // read/write and before any store construction; a refused path NEVER
+        // falls back to the real store (the previous blank-path fallback is
+        // exactly the hole this gate closes). The admitted path is pinned for
+        // the process lifetime: a later call with a different path refuses
+        // (no mid-run aliasing).
+        internal static string? Sr6EqualControlAdmittedPath => _admittedPath;
+        internal static string? Sr6EqualControlLastRefusal => _lastRefusal;
+        private static string? _admittedPath;
+        private static string? _lastRefusal;
+
+        /// <summary>Gen37 (item 3): validate a candidate equal-control store
+        /// directory. Returns the full path when admitted; throws with a
+        /// specific reason when refused. Refusals: null/blank path, relative
+        /// path, nonexistent directory, reparse point (junction/symlink alias),
+        /// non-empty directory (previously used), or a second validation with a
+        /// DIFFERENT path than the one already admitted this process.</summary>
+        internal static string ValidateSr6EqualControlStoreDirectory(string? candidate)
+        {
+            _lastRefusal = null;
+            string refusal;
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                refusal = "blank";
+            }
+            else
+            {
+                string full = Path.GetFullPath(candidate);
+                if (!Path.IsPathRooted(candidate) || !string.Equals(full, candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                {
+                    refusal = "relative-path";
+                }
+                else if (_admittedPath is { } pinned && !string.Equals(pinned, full, StringComparison.OrdinalIgnoreCase))
+                {
+                    refusal = "aliased-second-path";
+                }
+                else if (!Directory.Exists(full))
+                {
+                    refusal = "absent";
+                }
+                else if ((new DirectoryInfo(full).Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    refusal = "aliased-reparse";
+                }
+                else if (Directory.EnumerateFileSystemEntries(full).Any())
+                {
+                    refusal = "previously-used";
+                }
+                else
+                {
+                    _admittedPath = full;
+                    return full;
+                }
+            }
+            _lastRefusal = refusal;
+            throw new InvalidOperationException(
+                "sr6 equal-ID control store refused (" + refusal + "): the equal scenario requires a fresh isolated EMPTY directory and must never fall back to the real store.");
+        }
+
         private static ISr6CareerAttributeRecoveryStore ResolveInner(ISr6CareerAttributeRecoveryStore real)
         {
             if (!DesktopMouseFirstJourneyRuntime.Sr6EqualControlActive)
@@ -37,22 +97,36 @@ namespace Chummer.Desktop.Runtime
                 return real;
             }
 
+            // Gen37 (item 3): fail CLOSED. While the equal scenario is active a
+            // blank/absent/aliased/previously-used isolated path REFUSES the
+            // read/write outright - the real store is never touched and the
+            // previous silent fallback cannot reintroduce real-store coupling.
             string? isolated = Environment.GetEnvironmentVariable(
                 DesktopMouseFirstJourneyRuntime.Sr6EqualControlStoreEnvironmentVariable);
-            if (string.IsNullOrWhiteSpace(isolated))
-            {
-                return real;
-            }
+            string full = ValidateSr6EqualControlStoreDirectory(isolated);
 
             if (_isolatedStore is null)
             {
                 lock (_isolatedLock)
                 {
-                    _isolatedStore ??= new FileSr6CareerAttributeRecoveryStore(isolated);
+                    _isolatedStore ??= new FileSr6CareerAttributeRecoveryStore(full);
                 }
             }
 
             return _isolatedStore;
+        }
+
+        /// <summary>Gen37 (item 3): reset the process-pinned admission state
+        /// (QA-only; lets the refusal sub-legs run before the admitted path is
+        /// pinned and lets a lane test clear the pin between scenarios).</summary>
+        internal static void ResetSr6EqualControlAdmissionForQa()
+        {
+            lock (_isolatedLock)
+            {
+                _admittedPath = null;
+                _lastRefusal = null;
+                _isolatedStore = null;
+            }
         }
 
         public CountingSr6CareerAttributeRecoveryStore(ISr6CareerAttributeRecoveryStore inner)
