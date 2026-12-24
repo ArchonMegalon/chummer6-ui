@@ -19660,6 +19660,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         Point point = default;
         bool hitTestAuthorized = false;
         string hitTestDetail = "none";
+        Control? resolvedGestureTarget = null;
         for (int probeAttempt = 0; probeAttempt < 3 && !hitTestAuthorized; probeAttempt++)
         {
             ForceHeadlessLayoutPump(dialog);
@@ -19695,20 +19696,36 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                     + " :: client=" + dialogClient.Width.ToString(System.Globalization.CultureInfo.InvariantCulture)
                     + "x" + dialogClient.Height.ToString(System.Globalization.CultureInfo.InvariantCulture));
             object? hitResult = dialog.InputHitTest(point);
-            if (hitResult is Visual resolvedHit)
+            if (hitResult is Visual resolvedHit && resolvedHit is Control resolvedControl)
             {
-                if (ReferenceEquals(resolvedHit, slider) || slider.IsVisualAncestorOf(resolvedHit))
+                // gen37 item 1: authorize only the REAL gesture surface — the
+                // track subtree (track itself or a template descendant: the
+                // decrease/increase RepeatButtons and their borders). A target
+                // inside the slider but outside the track is an overlay inside
+                // the same slider intercepting the point -> covered refusal.
+                bool inSlider = ReferenceEquals(resolvedHit, slider) || slider.IsVisualAncestorOf(resolvedHit);
+                bool inTrack = ReferenceEquals(resolvedHit, track) || track.IsVisualAncestorOf(resolvedHit);
+                if (inSlider && inTrack)
                 {
                     hitTestAuthorized = true;
-                    hitTestDetail = resolvedHit.GetType().Name;
+                    hitTestDetail = resolvedControl.GetType().Name;
+                    resolvedGestureTarget = resolvedControl;
+                }
+                else if (inSlider)
+                {
+                    throw new InvalidOperationException(
+                        "Priority slider gesture point is covered by an overlay inside the same slider (strict acceptance): "
+                        + attribute + " :: point=" + point
+                        + " :: resolved=" + resolvedControl.GetType().Name
+                        + " :: automationId=" + (AutomationProperties.GetAutomationId(resolvedControl) ?? "none"));
                 }
                 else
                 {
                     throw new InvalidOperationException(
                         "Priority slider gesture point is covered by another control (strict acceptance): "
                         + attribute + " :: point=" + point
-                        + " :: resolved=" + resolvedHit.GetType().Name
-                        + " :: automationId=" + (AutomationProperties.GetAutomationId(resolvedHit) ?? "none"));
+                        + " :: resolved=" + resolvedControl.GetType().Name
+                        + " :: automationId=" + (AutomationProperties.GetAutomationId(resolvedControl) ?? "none"));
                 }
             }
             else
@@ -19720,8 +19737,12 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             throw new InvalidOperationException(
                 "Priority slider gesture point has no hit target (strict acceptance): "
                 + attribute + " :: resolved=none");
-        recordGestureDetail?.Invoke("slider hit-target=" + hitTestDetail);
-        Control hit = track;
+        // gen37 item 1: the gesture is delivered through the actual hit
+        // target resolved by the window input path (root-anchored pointer
+        // args against the dialog), NOT a hard-coded track assumption.
+        // The probe loop above already proved the target is live and inside
+        // the track subtree; resolvedGestureTarget is non-null here.
+        Control hit = resolvedGestureTarget!;
 
         var pointer = new Pointer(_nextSyntheticPointerId++, PointerType.Mouse, isPrimary: true);
         ulong stamp = unchecked((ulong)Environment.TickCount64);
@@ -19750,6 +19771,26 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         if (!released || !press.Handled || slider.Value != target
             || AutomationProperties.GetAutomationId(slider) != id || TopLevel.GetTopLevel(slider) != dialog)
             throw new InvalidOperationException("Priority slider did not accept the requested step: " + attribute);
+
+        // gen37 item 1: verify the resulting ROUTE after the gesture — the
+        // same point must still hit-test inside the slider subtree (thumb
+        // moved under the cursor is fine; an overlay swallowing the release
+        // is not). Route detail records press target -> post-gesture target.
+        string routeRelease = "none";
+        if (dialog.InputHitTest(point) is Visual postHit)
+        {
+            bool postInSlider = ReferenceEquals(postHit, slider) || slider.IsVisualAncestorOf(postHit);
+            if (!postInSlider)
+                throw new InvalidOperationException(
+                    "Priority slider gesture route changed after the gesture (strict acceptance): "
+                    + attribute + " :: point=" + point
+                    + " :: post-gesture resolved=" + postHit.GetType().Name
+                    + " :: automationId=" + (AutomationProperties.GetAutomationId(postHit) ?? "none"));
+            routeRelease = postHit.GetType().Name;
+        }
+        recordGestureDetail?.Invoke(
+            "slider gesture input=routed-synthetic (not physical mouse testing); target="
+            + hit.GetType().Name + " -> route after=" + routeRelease);
         recordPointerAction();
         return true;
     }

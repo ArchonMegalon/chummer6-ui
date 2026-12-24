@@ -853,4 +853,69 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
 
     private static T FindAttributeControl<T>(Control root, string id) where T : Control
         => root.GetVisualDescendants().OfType<T>().Single(control => AutomationProperties.GetAutomationId(control) == id);
+
+    [TestMethod]
+    public void Journey_slider_gesture_refuses_overlay_inside_the_same_slider()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+            try
+            {
+                void RenderFrame()
+                {
+                    Pump(window);
+                    global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                RenderFrame();
+                var slider = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+                var track = slider.GetVisualDescendants().OfType<Track>().Single();
+                Assert.IsTrue(slider.IsVisible);
+                // gen37 item 1: the overlay lives INSIDE the slider's own visual
+                // tree (a child of the template Border that hosts the track), so
+                // the resolved hit target is inside the slider subtree but OUTSIDE
+                // the track subtree - exactly the in-slider cover the strict gate
+                // must refuse (distinct from the whole-window cover case).
+                // gen37 item 1: wrap the TRACK in a Grid inside the slider's own
+                // visual tree and add the overlay as the topmost sibling of the
+                // track inside that wrapper. The overlay is a visual descendant
+                // OF the slider (in-slider) but NOT inside the track subtree
+                // (out-of-track) - the exact in-slider cover the strict gate must
+                // refuse. The wrapper takes the track's layout slot, so the
+                // overlay really covers the gesture point.
+                var trackParent = (global::Avalonia.Controls.Panel)track.GetVisualParent()!;
+                var wrapper = new global::Avalonia.Controls.Grid();
+                var overlay = new global::Avalonia.Controls.Border
+                {
+                    Background = global::Avalonia.Media.Brushes.Transparent,
+                    IsHitTestVisible = true,
+                };
+                trackParent.Children.Remove(track);
+                wrapper.Children.Add(track);
+                wrapper.Children.Add(overlay);
+                trackParent.Children.Add(wrapper);
+                RenderFrame();
+                Assert.IsTrue(slider.IsVisible, "the priority slider must stay visible under the in-slider overlay");
+                var ex = Assert.Throws<InvalidOperationException>(() =>
+                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.StepPrioritySlider(
+                        window, "BOD", 1, () => { }));
+                Assert.IsTrue(
+                    ex.Message.Contains("covered by an overlay inside the same slider"),
+                    ex.Message);
+                Assert.AreEqual(0d, slider.Value, "the covered gesture must not change the slider");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
 }
