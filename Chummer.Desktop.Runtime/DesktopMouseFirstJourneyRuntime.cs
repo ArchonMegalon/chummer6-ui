@@ -64,6 +64,42 @@ public static class DesktopMouseFirstJourneyRuntime
         File.WriteAllText(path, JsonSerializer.Serialize(receipt, new JsonSerializerOptions { WriteIndented = true }));
     }
 
+    /// <summary>Gen36 item 1: gear-amend price verification leg (AppliedAmend9967
+    /// contract). Requires the fixture root, config name and receipt path envs.</summary>
+    public static bool GearAmendRequested => string.Equals(
+        Environment.GetEnvironmentVariable(GearAmendEnvironmentVariable), "1", StringComparison.Ordinal);
+
+    public const string GearAmendEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND";
+    public const string GearAmendReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_RECEIPT";
+    public const string GearAmendFixtureEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_FIXTURE";
+    public const string GearAmendConfigEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_CONFIG";
+    public const string GearAmendWorkspaceEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_WORKSPACE";
+
+    public sealed record GearAmendObservation(
+        string WorkspaceId,
+        long SavedRevision,
+        string Config,
+        string ExpectedCost,
+        string ObservedUnitCost,
+        bool Observed,
+        string FixtureXmlCount,
+        string FixtureDigest,
+        string RuntimeCommit,
+        string RecipeCommit,
+        string AppVersion,
+        string Details);
+
+    public static void WriteGearAmendReceipt(GearAmendObservation observation)
+    {
+        string? path = Environment.GetEnvironmentVariable(GearAmendReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(path))
+            throw new InvalidOperationException("Gear amend receipt path is not configured.");
+        string dir = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(dir);
+        var options = new JsonSerializerOptions { WriteIndented = true };
+        File.WriteAllText(path, JsonSerializer.Serialize(observation, options), new System.Text.UTF8Encoding(false));
+    }
+
     public const string WizardCancelEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_WIZARD_CANCEL";
     public const string KeyboardMatrixEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_KEYBOARD_MATRIX";
 

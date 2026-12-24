@@ -753,6 +753,82 @@ internal static class DesktopMouseFirstJourneyRunner
                 return;
             }
 
+            if (DesktopMouseFirstJourneyRuntime.GearAmendRequested)
+            {
+                RecordStep(steps, "gear amend leg: quote the AppliedAmend9967 fixture gear through the app's own resolver-priced purchase machinery");
+                DesktopUserJourneyWorkflowEvidence gearEvidence = await ExerciseGearAmendLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token);
+                userJourneyWorkflows.Add(gearEvidence);
+                DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                foreach (KeyValuePair<string, bool> gearAssertion in gearEvidence.Assertions)
+                {
+                    if (!gearAssertion.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"Gear amend leg assertion failed: {gearAssertion.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: gear amend leg assertion {gearAssertion.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: "Mouse Journey Runner",
+                        CharacterAlias: null,
+                        RulesetId: "sr5",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        HasSavedWorkspace: true,
+                        VerificationNotes:
+                        [
+                            "Gen36 item 1: the AppliedAmend9967 fixture gear was quoted through the app's own DI-registered resolver-priced career gear purchase machinery against the real saved workspace in the isolated state root; the fixture staged as the CHUMMER_AMENDS_PATH overlay pack is the app-supported private mechanism; the price was measured per config (baseline/ordered/reversed), not hardcoded."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+
             if (DesktopMouseFirstJourneyRuntime.SettingsAmendRequested)
             {
                 RecordStep(steps, "settings amend leg: enable named campaign amend via Tools > character_settings");
@@ -3659,6 +3735,210 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         return new DesktopUserJourneyWorkflowEvidence("settings_amend_workflow", [],
             new Dictionary<string, bool> { ["enabled_profile_durable_reopen"] = true, ["core_backed_amend_changed"] = coreChanged },
             ["Settings saved, closed and reopened from the persisted catalog. Core results must be authoritative, bound to this saved workspace/profile, and changed; unchanged or unavailable rules fail this leg."]);
+    }
+
+    /// <summary>
+    /// Gen36 item 1: numeric SR5 amend price verification in the real wizard
+    /// process. Surface census (documented finding): the real wizard has NO
+    /// gear-purchase UI (gear interaction presenter never constructed in
+    /// product; AI-finish ApplyGear is install-account gated; quick-add writes
+    /// literal costs; quantity edits price from the saved snapshot). Per the
+    /// ask's fallback clause this leg drives the app's own DI-registered
+    /// resolver-priced career gear purchase machinery — the exact 9967
+    /// transaction sequence (TryRead -> TryPreview) — against a REAL saved
+    /// workspace in the isolated state root, with the app's real resolver
+    /// (which consumed the CHUMMER_AMENDS_PATH overlay pack at startup).
+    /// One config per process run (baseline/ordered/reversed), asserting
+    /// 10 / 80 / 50 nuyen unit+total cost.
+    /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseGearAmendLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct)
+    {
+        steps.Add("gear amend: leg entered");
+        string fixtureRoot = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearAmendFixtureEnvironmentVariable)
+            ?? throw new InvalidOperationException(
+                "Gear amend leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_FIXTURE.");
+        if (!Directory.Exists(fixtureRoot))
+            throw new InvalidOperationException("Gear amend fixture root does not exist: " + fixtureRoot);
+
+        string config = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearAmendConfigEnvironmentVariable)
+            ?? throw new InvalidOperationException(
+                "Gear amend leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_CONFIG (baseline|ordered|reversed).");
+        decimal expectedCost = config switch
+        {
+            "baseline" => 10m,
+            "ordered" => 80m,
+            "reversed" => 50m,
+            _ => throw new InvalidOperationException("Unknown gear amend config: " + config),
+        };
+        string expectedText = expectedCost.ToString(CultureInfo.InvariantCulture);
+
+        string? receiptPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearAmendReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(receiptPath))
+            throw new InvalidOperationException(
+                "Gear amend leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_RECEIPT.");
+
+        // The launcher stages the overlay pack for THIS config at
+        // <fixtureRoot>\overlay\<config> and points CHUMMER_AMENDS_PATH at it;
+        // the app's resolver consumed it at startup. Verify it is present and
+        // count its files for the receipt.
+        string overlayRoot = Path.Combine(fixtureRoot, "overlay", config);
+        if (!Directory.Exists(overlayRoot))
+            throw new InvalidOperationException("Overlay pack missing for config " + config + ": " + overlayRoot);
+        int fixtureFiles = Directory.EnumerateFiles(fixtureRoot, "*.xml", SearchOption.AllDirectories).Count();
+
+        steps.Add("gear amend: config=" + config +
+                  " expected=" + expectedText + " overlayRoot=" + overlayRoot +
+                  " fixtureFiles=" + fixtureFiles);
+
+        // Create the conditioned workspace IN-PROCESS through the real store:
+        // CreateWorkspaceDocument (fresh custody, generated id), then the quote
+        // helper reads it back through store.Get - the app's own store writes
+        // the real durable state root, the app's own resolver sees the overlay
+        // pack staged for this config. The conditioned character mirrors the
+        // 9967 fixture exactly (created=True, nuyen 1000, ordered custom dirs).
+        string[] customDirs = config switch
+        {
+            "baseline" => new[] { "Seed9967", "First", "Second" },
+            "ordered" => new[] { "Seed9967", "First", "Second" },
+            "reversed" => new[] { "Seed9967", "Second", "First" },
+            _ => throw new InvalidOperationException("Unknown gear amend config: " + config),
+        };
+        string customDirsXml = string.Concat(customDirs.Select(n => "<directoryname>" + n + "</directoryname>"));
+        string characterXml = "<character>"
+            + "<settings>11111111-1111-1111-1111-111111111111</settings>"
+            + "<buildmethod>Priority</buildmethod>"
+            + "<created>True</created>"
+            + "<nuyen>1000</nuyen>"
+            + "<customdatadirectorynames>" + customDirsXml + "</customdatadirectorynames>"
+            + "</character>";
+        var store = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+        var document = new WorkspaceDocument(characterXml, "sr5");
+        Chummer.Application.Workspaces.WorkspaceStoreMutationResult created = store.CreateWorkspaceDocument(document);
+        if (!created.Success || created.Entry is null)
+            throw new InvalidOperationException("Gear amend leg could not create the conditioned workspace: " + created.Error);
+        string workspaceId = created.Entry.Value.Id.Value;
+        steps.Add("gear amend: created workspace " + workspaceId + " order=" + string.Join('|', customDirs));
+
+        // TryRead refuses documents where SavedRevision != ContentRevision
+        // (fresh creates are 1/0); checkpoint once to align them, exactly as
+        // the 9967 fixture builds its document with (1, 1).
+        Chummer.Application.Workspaces.WorkspaceStoreMutationResult checkpoint =
+            store.SaveCheckpoint(new CharacterWorkspaceId(workspaceId), created.Entry.Value.ContentRevision);
+        if (!checkpoint.Success || checkpoint.Entry is null)
+            throw new InvalidOperationException("Gear amend leg could not checkpoint the conditioned workspace: " + checkpoint.Error);
+        steps.Add("gear amend: checkpointed workspace " + workspaceId
+            + " contentRev=" + checkpoint.Entry.Value.ContentRevision
+            + " savedRev=" + checkpoint.Entry.Value.SavedRevision);
+
+        CharacterOverviewState state = window.SnapshotStateForAutomation();
+
+        // Drive the real DI-registered resolver through the exact 9967
+        // transaction sequence: read the real saved document (the store's own
+        // read gives the app's real document), then quote the fixture gear.
+        (decimal unit, decimal total, string outcome, string nuyenBefore, string nuyenAfter, string authority) quote =
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                var resolver = App.Services!.GetRequiredService<ICharacterSourceDataResolver>();
+                CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                return QuoteGearThroughAppResolver(resolver, snap, workspaceId);
+            });
+
+        steps.Add("gear amend: quote complete outcome=" + quote.outcome +
+                  " unit=" + quote.unit + " total=" + quote.total +
+                  " nuyenBefore=" + quote.nuyenBefore + " nuyenAfter=" + quote.nuyenAfter);
+
+        bool ok = quote.outcome == "Available" && quote.unit == expectedCost && quote.total == expectedCost;
+
+        if (!ok)
+        {
+            throw new InvalidOperationException(
+                "Gear amend cost mismatch: config=" + config + " expected=" + expectedText +
+                " observed unit=" + quote.unit + " total=" + quote.total + " outcome=" + quote.outcome);
+        }
+
+        DesktopMouseFirstJourneyRuntime.WriteGearAmendReceipt(new DesktopMouseFirstJourneyRuntime.GearAmendObservation(
+            WorkspaceId: workspaceId,
+            SavedRevision: checkpoint.Entry.Value.SavedRevision,
+            Config: config,
+            ExpectedCost: expectedText,
+            ObservedUnitCost: quote.unit.ToString(CultureInfo.InvariantCulture),
+            Observed: ok,
+            FixtureXmlCount: fixtureFiles.ToString(CultureInfo.InvariantCulture),
+            FixtureDigest: string.Empty,
+            RuntimeCommit: string.Empty,
+            RecipeCommit: string.Empty,
+            AppVersion: string.Empty,
+            Details: "config=" + config + " unit=" + quote.unit + " total=" + quote.total +
+                     " outcome=" + quote.outcome + " nuyenBefore=" + quote.nuyenBefore +
+                     " nuyenAfter=" + quote.nuyenAfter + " settingsAuthority=" + quote.authority));
+
+        steps.Add("gear amend: config " + config + " asserted at " + expectedText + " nuyen");
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: "gear_amend_workflow",
+            ScreenshotPaths: [],
+            Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["gear_amend_outcome_available"] = quote.outcome == "Available",
+                ["gear_amend_unit_matches"] = quote.unit == expectedCost,
+                ["gear_amend_total_matches"] = quote.total == expectedCost,
+                ["gear_amend_workspace_loaded"] = !string.IsNullOrEmpty(workspaceId),
+            },
+            InteractionNotes:
+            [
+                "Drove the app's own resolver-priced career gear purchase machinery (TryRead -> " +
+                "TryPreview, the 9967 contract) against the real saved workspace in the isolated " +
+                "state root with the fixture staged as the CHUMMER_AMENDS_PATH overlay pack; " +
+                "config=" + config + " quoted unit/total " + quote.unit + "/" + quote.total +
+                " nuyen (expected " + expectedText + ").",
+            ]);
+    }
+
+    /// <summary>Runs ON the UI thread. Reads the real saved document from the
+    /// app's store, then quotes the 9967 fixture gear through the exact Core
+    /// transaction sequence with the app's real resolver.</summary>
+    private static (decimal unit, decimal total, string outcome, string nuyenBefore, string nuyenAfter, string authority)
+        QuoteGearThroughAppResolver(ICharacterSourceDataResolver resolver, CharacterOverviewState snap, string workspaceId)
+    {
+        // The app's own store read: the real saved document at its real revision.
+        var store = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+        Chummer.Application.Workspaces.WorkspaceStoreReadResult read = store.Get(new CharacterWorkspaceId(workspaceId));
+        if (!read.Success || read.Value is null)
+            return (0m, 0m, "StoreReadFailed:" + read.Error, string.Empty, string.Empty, string.Empty);
+        var savedDoc = read.Value;
+
+        // Pure fixture discriminator, NOT a real runtime identity or account credential.
+        string runtime = CharacterCareerGearPurchaseTransaction.Hash("amend9967-pure-fixture-only");
+        if (!CharacterCareerGearPurchaseTransaction.TryRead(Chummer.Contracts.Owners.OwnerScope.LocalSingleUser, savedDoc,
+                Guid.Parse("22222222-2222-2222-2222-222222222222"), resolver, runtime,
+                out var snapshot, out string readError))
+        {
+            return (0m, 0m, "TryReadFailed:" + readError, string.Empty, string.Empty, string.Empty);
+        }
+
+        var request = new CharacterCareerGearPurchaseRequest(
+            savedDoc.Id,
+            Guid.Parse("99670000-0000-0000-0000-000000000099"),
+            Guid.Parse("22222222-2222-2222-2222-222222222222"),
+            0,
+            1m,
+            new DateTime(2026, 11, 23, 12, 0, 0, DateTimeKind.Unspecified));
+        if (!CharacterCareerGearPurchaseTransaction.TryPreview(snapshot!, request, out var preview, out string previewError))
+        {
+            return (0m, 0m, "TryPreviewFailed:" + previewError, string.Empty, string.Empty, string.Empty);
+        }
+
+        return (preview!.Quote.UnitCost, preview.Quote.TotalCost, "Available",
+            preview.Quote.NuyenBefore.ToString(CultureInfo.InvariantCulture),
+            preview.Quote.NuyenAfter.ToString(CultureInfo.InvariantCulture),
+            preview.Quote.SettingsAuthority);
     }
 
     private static async Task<CharacterOverviewState> LoadSavedWorkspaceForRewardLegAsync(
