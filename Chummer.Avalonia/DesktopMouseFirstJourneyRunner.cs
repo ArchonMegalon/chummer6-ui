@@ -17165,6 +17165,26 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         return digits > 0;
     }
 
+    internal static void VerifyBackNextProjections(
+        CreationAttributesAllocationWindow backnextDialog,
+        IReadOnlyDictionary<string, (int Cur, int Max)> confirmedProjections)
+    {
+        // A closed allocation window can retain locally visible projection controls.
+        if (!backnextDialog.IsVisible)
+            throw new InvalidOperationException("backnext: the reopened attributes allocation window is closed");
+
+        foreach (var (attr, expected) in confirmedProjections)
+        {
+            string? text = FindAutomationTextBlock(
+                backnextDialog, CreationAttributesAllocationWindow.ProjectionAutomationIdPrefix + attr)?.Text;
+            if (!TryParseProjection(text, out int backCur, out int backMax)
+                || backCur != expected.Cur || backMax != expected.Max)
+                throw new InvalidOperationException(
+                    "backnext: allocation for " + attr + " did not survive the Back/Next round trip: expected "
+                    + expected.Cur + "/" + expected.Max);
+        }
+    }
+
     private static bool TryParseProjection(string? text, out int current, out int maximum)
     {
         current = 0;
@@ -20253,18 +20273,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             if (backnextDialog is null)
                 throw new InvalidOperationException(
                     "backnext: the attributes allocation modal did not re-open after Back");
-            foreach (string attr in attrOrder)
-            {
-                if (!confirmedProjections.TryGetValue(attr, out (int Cur, int Max) expected))
-                    continue;
-                if (!TryParseProjection(
-                        FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
-                        out int backCur, out int backMax)
-                    || backCur != expected.Cur || backMax != expected.Max)
-                    throw new InvalidOperationException(
-                        "backnext: allocation for " + attr + " did not survive the Back/Next round trip: expected "
-                        + expected.Cur + "/" + expected.Max);
-            }
+            VerifyBackNextProjections(backnextDialog, confirmedProjections);
             RecordStep(steps, "backnext: all " + confirmedProjections.Count
                 + " confirmed projections survived the Back/Next round trip");
             await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-reopen-modal");

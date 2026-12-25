@@ -823,6 +823,59 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
     }
 
     [TestMethod]
+    public void Journey_back_next_checks_the_reopened_allocation_instead_of_the_closed_projection()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            CreationAttributesAllocationWindow OpenAllocation()
+            {
+                var fixture = CreateFixture();
+                var service = new FakeAttributesService(fixture.State);
+                var overview = CreateOverview(fixture.State, service);
+                var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+                var state = presenter.Load(overview).State!;
+                var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+                window.Show();
+                Pump(window);
+                return window;
+            }
+
+            var confirmed = new Dictionary<string, (int Cur, int Max)> { ["BOD"] = (2, 6) };
+            var original = OpenAllocation();
+            try
+            {
+                FindAttributeControl<Slider>(original, "creation-attributes-priority-slider-BOD").Value = 1;
+                Pump(original);
+                global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.VerifyBackNextProjections(original, confirmed);
+            }
+            finally
+            {
+                original.Close();
+            }
+
+            var reopened = OpenAllocation();
+            try
+            {
+                Assert.IsFalse(original.IsVisible);
+                Assert.IsTrue(reopened.IsVisible);
+                var closed = Assert.Throws<InvalidOperationException>(() =>
+                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.VerifyBackNextProjections(original, confirmed));
+                Assert.Contains("closed", closed.Message);
+                var mismatch = Assert.Throws<InvalidOperationException>(() =>
+                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.VerifyBackNextProjections(reopened, confirmed));
+                Assert.Contains("allocation for BOD did not survive", mismatch.Message);
+
+                var current = new Dictionary<string, (int Cur, int Max)> { ["BOD"] = (1, 6) };
+                global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.VerifyBackNextProjections(reopened, current);
+            }
+            finally
+            {
+                reopened.Close();
+            }
+        });
+    }
+
+    [TestMethod]
     public void Journey_slider_release_refuses_overlay_inside_slider_outside_track()
     {
         // Gen38 (item 1): the post-release route check must refuse an overlay
@@ -853,10 +906,11 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
                 var slider = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
                 var track = slider.GetVisualDescendants().OfType<global::Avalonia.Controls.Primitives.Track>().Single();
                 double before = slider.Value;
+                int counted = 0;
 
                 var ex = Assert.Throws<InvalidOperationException>(() =>
                     global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.StepPrioritySlider(
-                        window, "BOD", 1, () => { },
+                        window, "BOD", 1, () => counted++,
                         beforeRelease: () =>
                         {
                             // Place the overlay in the track's ancestor Grid at a
@@ -873,34 +927,33 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
                                 Background = global::Avalonia.Media.Brushes.Transparent,
                                 IsHitTestVisible = true,
                             };
-                            grid.Children.Add(overlay);
                             overlay.ZIndex = 1000;
                             global::Avalonia.Controls.Grid.SetColumnSpan(overlay, int.MaxValue);
                             global::Avalonia.Controls.Grid.SetRowSpan(overlay, int.MaxValue);
-                            // Pump until the overlay actually occupies the track region
-                            // (a zero-bounds overlay is skipped by hit testing).
+                            grid.Children.Add(overlay);
+
+                            // Layout can precede the hit-test update. Wait for the overlay itself
+                            // to receive the hit at the current track center before releasing.
+                            global::Avalonia.Visual? interceptor = null;
                             for (int pump = 0; pump < 40; pump++)
                             {
                                 RenderFrame();
-                                if (overlay.Bounds.Width >= 1 && overlay.Bounds.Height >= 1)
+                                var center = track.TranslatePoint(
+                                    new global::Avalonia.Point(track.Bounds.Width / 2, track.Bounds.Height / 2), window);
+                                interceptor = center is { } point ? window.InputHitTest(point) as global::Avalonia.Visual : null;
+                                if (ReferenceEquals(interceptor, overlay) || (interceptor is not null && overlay.IsVisualAncestorOf(interceptor)))
                                     break;
                             }
                             if (overlay.Bounds.Width < 1 || overlay.Bounds.Height < 1)
                                 throw new InvalidOperationException(
                                     "overlay never arranged (bounds remain degenerate after 40 pumps)");
-                            // Self-verify the constructed interception shape at the
-                            // track's center: the overlay must genuinely win the hit
-                            // test there, inside the slider subtree but OUTSIDE the
-                            // track subtree - otherwise this test's premise is void.
-                            var center = track.TranslatePoint(
-                                new global::Avalonia.Point(track.Bounds.Width / 2, track.Bounds.Height / 2),
-                                window)!.Value;
-                            var interceptor = window.InputHitTest(center) as global::Avalonia.Visual;
                             if (interceptor is null
                                 || !(ReferenceEquals(interceptor, overlay) || overlay.IsVisualAncestorOf(interceptor)))
                                 throw new InvalidOperationException(
                                     "overlay does not intercept the track center (premise void): resolved="
                                     + (interceptor?.GetType().Name ?? "null"));
+                            if (!slider.IsVisualAncestorOf(interceptor))
+                                throw new InvalidOperationException("interceptor is outside the slider (premise void)");
                             if (track.IsVisualAncestorOf(interceptor))
                                 throw new InvalidOperationException(
                                     "interceptor is inside the track subtree (premise void): "
@@ -909,6 +962,7 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
                 Assert.IsTrue(
                     ex.Message.Contains("no longer hit-tests inside the authorized track (strict acceptance)"),
                     ex.Message);
+                Assert.AreEqual(0, counted, "an intercepted release must not count as an action");
                 Assert.AreEqual(before + 1d, slider.Value,
                     "the value moved but the intercepted route must still be refused");
             }
