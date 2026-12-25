@@ -538,24 +538,24 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "e23bf27bd71449cf555d703de03e8776066e36aa",
-            "commit": "c82560478a11ed1e8d75b24b5a490b2101418144",
+            "blob": "035a7c5474f7b4d29cbd77cf0354d8f14861c02e",
+            "commit": "e2282c0be14f07825c0b1f7205fc8ff3a89c4c46",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "c1325f4025e13d28a037d4d175b77b9176fffdf8da4445966d0172a09ee0d606",
-            "rawSizeBytes": 82338,
-            "semanticCanonicalSha256": "c1325f4025e13d28a037d4d175b77b9176fffdf8da4445966d0172a09ee0d606",
-            "semanticCanonicalSizeBytes": 82338,
-            "tree": "165eb72613ca586c1273a4109ff7020dbe168a29",
+            "rawSha256": "2bb2b3d59874d871065362269ba55bc85cd249684d86662140145dd80aa74c8a",
+            "rawSizeBytes": 82354,
+            "semanticCanonicalSha256": "2bb2b3d59874d871065362269ba55bc85cd249684d86662140145dd80aa74c8a",
+            "semanticCanonicalSizeBytes": 82354,
+            "tree": "e2c45df43c3740a913db80eff15f5f1de2d6ba3c",
         },
         "producerLock": {
             "absentAtCommit": True,
             "path": "config/ui-owner-package-plane.lock.json",
         },
     }
-    assert len(package_plane.encoded_json(next_lock)) == 82338
+    assert len(package_plane.encoded_json(next_lock)) == 82354
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "c1325f4025e13d28a037d4d175b77b9176fffdf8da4445966d0172a09ee0d606"
+        "2bb2b3d59874d871065362269ba55bc85cd249684d86662140145dd80aa74c8a"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -2814,6 +2814,48 @@ def test_canonical_and_ui_package_planes_are_exact_atomic_and_disjoint() -> None
     assert "3b72367cc13e76d3d50db9eeec3224785037fb5e" not in SCRIPT.read_text(
         encoding="utf-8"
     )
+
+
+def test_extensions_servicing_only_accepts_the_old_closure_in_the_exact_historical_lock() -> None:
+    historical = json.loads(LOCK.read_bytes())
+    package_plane.validate_lock(historical)
+    proposed = package_plane.build_next_unsealed_authority_lock(REPO_ROOT, historical)
+    proposed["externalPackages"] = historical["externalPackages"]
+    with pytest.raises(package_plane.VerificationError, match="historical sealed lock"):
+        package_plane.validate_lock(proposed, allow_unsealed_ui_owner=True)
+    sources = historical["consumer"]["sourceFiles"]
+    sources["Chummer.Tests/Chummer.Tests.csproj"] = "0" * 64
+    with pytest.raises(package_plane.VerificationError, match="historical sealed lock"):
+        package_plane.validate_lock(historical)
+
+
+def test_extensions_servicing_preserves_other_inputs_and_rejects_replaced_digests() -> None:
+    previous = json.loads(LOCK.read_bytes())
+    original_bytes = package_plane.encoded_json(previous)
+    proposed = package_plane.build_next_unsealed_authority_lock(REPO_ROOT, previous)
+    assert package_plane.encoded_json(previous) == original_bytes
+    old = {row["packageId"]: row for row in previous["externalPackages"]}
+    new = {row["packageId"]: row for row in proposed["externalPackages"]}
+    assert old.keys() == new.keys()
+    assert {k for k in old if old[k] != new[k]} == {
+        "Microsoft.Extensions.DependencyInjection.Abstractions",
+        "Microsoft.Extensions.Options",
+        "Microsoft.Extensions.Primitives",
+        "Microsoft.Extensions.Validation",
+    }
+    assert all(new[k]["version"] == "10.0.16" for k in old if old[k] != new[k])
+    assert hashlib.sha256(
+        json.dumps(proposed["externalPackages"], sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest() == "165f7f3f3248f4f464e47175f0aa012bfde146cec385d7763eca0b451bbc48e0"
+    old["Microsoft.Extensions.Validation"]["sha256"] = "0" * 64
+    with pytest.raises(package_plane.VerificationError, match="authority differs before servicing"):
+        package_plane.build_next_unsealed_authority_lock(REPO_ROOT, previous)
+    new["Microsoft.Extensions.Validation"].update(
+        next(r for r in json.loads(LOCK.read_bytes())["externalPackages"]
+             if r["packageId"] == "Microsoft.Extensions.Validation")
+    )
+    with pytest.raises(package_plane.VerificationError, match="external package authority"):
+        package_plane.validate_lock(proposed, allow_unsealed_ui_owner=True)
 
 
 def test_mutable_external_package_source_is_rejected() -> None:

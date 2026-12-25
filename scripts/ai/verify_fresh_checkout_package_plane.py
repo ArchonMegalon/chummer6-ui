@@ -46,15 +46,15 @@ SEALED_NEXT_AUTHORITY_ORACLE_PATH = "config/ui-next-authority-oracle-v10.json"
 SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
     "chummer6-ui.sealed-next-authority-cache-production/v1"
 )
-SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'e23bf27bd71449cf555d703de03e8776066e36aa',
-                   'commit': 'c82560478a11ed1e8d75b24b5a490b2101418144',
+SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '035a7c5474f7b4d29cbd77cf0354d8f14861c02e',
+                   'commit': 'e2282c0be14f07825c0b1f7205fc8ff3a89c4c46',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': 'c1325f4025e13d28a037d4d175b77b9176fffdf8da4445966d0172a09ee0d606',
-                   'rawSizeBytes': 82338,
-                   'semanticCanonicalSha256': 'c1325f4025e13d28a037d4d175b77b9176fffdf8da4445966d0172a09ee0d606',
-                   'semanticCanonicalSizeBytes': 82338,
-                   'tree': '165eb72613ca586c1273a4109ff7020dbe168a29'},
+                   'rawSha256': '2bb2b3d59874d871065362269ba55bc85cd249684d86662140145dd80aa74c8a',
+                   'rawSizeBytes': 82354,
+                   'semanticCanonicalSha256': '2bb2b3d59874d871065362269ba55bc85cd249684d86662140145dd80aa74c8a',
+                   'semanticCanonicalSizeBytes': 82354,
+                   'tree': 'e2c45df43c3740a913db80eff15f5f1de2d6ba3c'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 SPLIT_PRESEAL_VERIFIER_PATH = Path(__file__).with_name(
@@ -328,7 +328,15 @@ PRODUCT_TEST_ASSEMBLY = (
 )
 CREATION_INITIAL_AUTHORITY_BUDGET_SECONDS = 90
 EXPECTED_EXTERNAL_PACKAGE_COUNT = 87
-EXPECTED_EXTERNAL_AUTHORITY_SHA256 = "cd1054a9eeb9e36cbb5223c91d1e259746c848a41bc55c98fab1da5d355422a7"
+HISTORICAL_SEALED_LOCK_SHA256 = "e4515d70e37b7f36e3ba14ecaddda173e6e948c74990881664b9d2cb3f512251"
+PREVIOUS_EXTERNAL_AUTHORITY_SHA256 = "cd1054a9eeb9e36cbb5223c91d1e259746c848a41bc55c98fab1da5d355422a7"
+EXPECTED_EXTERNAL_AUTHORITY_SHA256 = "165f7f3f3248f4f464e47175f0aa012bfde146cec385d7763eca0b451bbc48e0"
+SERVICED_EXTENSIONS = {
+    "Microsoft.Extensions.DependencyInjection.Abstractions": "21dad509c3aadc685fbc2582c0025cd47b8e8aac3e22298c427b6a88e8713b9a",
+    "Microsoft.Extensions.Options": "4f90d08579dc7791da395cfa5943823d4f8f8e031150250e0ed5a2a8d1998680",
+    "Microsoft.Extensions.Primitives": "940c23bf8d7b27a99bbcb2b2dd07de4f93914e24cfa0494c8bfb921350913ff4",
+    "Microsoft.Extensions.Validation": "b9b730c27cb41be2eb9a1a3d2e1d2315edd594d2600c3d12a63f170dac30cd25"
+}
 WINDOWS_PUBLISH_PROJECT = "Chummer.Avalonia/Chummer.Avalonia.csproj"
 WINDOWS_PUBLISH_FRAMEWORK = "net10.0"
 WINDOWS_PUBLISH_RID = "win-x64"
@@ -1002,9 +1010,8 @@ def validate_lock(
     external_authority_sha256 = hashlib.sha256(
         json.dumps(external_packages, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
-    if (
-        external_authority_sha256 != EXPECTED_EXTERNAL_AUTHORITY_SHA256
-    ):
+    historical = external_authority_sha256 == PREVIOUS_EXTERNAL_AUTHORITY_SHA256
+    if not historical and external_authority_sha256 != EXPECTED_EXTERNAL_AUTHORITY_SHA256:
         raise VerificationError("external package authority differs from the fixed package/source set")
     external_by_name = {row["fileName"]: row for row in external_packages}
     for expected in EXPECTED_WINDOWS_RUNTIME_PACKAGES:
@@ -1191,6 +1198,11 @@ def validate_lock(
         if not isinstance(digest, str) or not SHA256_RE.fullmatch(digest):
             raise VerificationError("consumer source-file digest is invalid")
 
+    # Preserve verification of the sealed record. Its dependency set is
+    # never sufficient for a replacement lock or an unsealed proposal.
+    if historical and hashlib.sha256(encoded_json(lock)).hexdigest() != HISTORICAL_SEALED_LOCK_SHA256:
+        raise VerificationError("external package authority is restricted to the historical sealed lock")
+
 
 def load_split_preseal_verifier() -> Any:
     spec = importlib.util.spec_from_file_location(
@@ -1255,6 +1267,28 @@ def build_next_unsealed_authority_lock(
     """Derive the exact next upstream authority without mutating sealed bytes."""
 
     next_lock = copy.deepcopy(previous_lock)
+    # Bind the complete input before replacing any row. Otherwise a forged
+    # package digest could be silently erased during the transition.
+    external = next_lock.get("externalPackages")
+    previous_digest = hashlib.sha256(
+        json.dumps(external, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    if previous_digest == PREVIOUS_EXTERNAL_AUTHORITY_SHA256:
+        for package in external:
+            package_id = package["packageId"]
+            if package_id not in SERVICED_EXTENSIONS:
+                continue
+            version = "10.0.16"
+            lower_id = package_id.lower()
+            filename = f"{lower_id}.{version}.nupkg"
+            package.update(
+                fileName=filename,
+                version=version,
+                sha256=SERVICED_EXTENSIONS[package_id],
+                source=f"https://api.nuget.org/v3-flatcontainer/{lower_id}/{version}/{filename}",
+            )
+    elif previous_digest != EXPECTED_EXTERNAL_AUTHORITY_SHA256:
+        raise VerificationError("external package authority differs before servicing")
     next_lock["contractVersion"] = LEGACY_UNSEALED_CONTRACT_VERSION
     next_lock["canonicalOwnerFeed"] = copy.deepcopy(EXPECTED_HUB_CANONICAL_FEED)
     core_authority = copy.deepcopy(EXPECTED_CORE_RUNTIME_FEED_METADATA)
