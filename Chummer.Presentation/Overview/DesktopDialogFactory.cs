@@ -21,6 +21,49 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
     private const string OriginDossierOnlineRoute = "/app";
     private const string NewCharacterPriorityWorkflowStateFieldId = "newCharacterPriorityWorkflowState";
     private const string NewCharacterPriorityLastChangedFieldId = "newCharacterPriorityLastChangedFieldId";
+    /// <summary>Hidden dialog-state field carrying resolver-priced gear catalog rows as JSON.</summary>
+    public const string GearCatalogPayloadFieldId = "uiGearCatalogPayload";
+
+    /// <summary>One resolver-priced catalog row serialized into the hidden payload field.</summary>
+    public sealed record GearCatalogPayloadRow(
+        string Name,
+        string Group,
+        string Branch,
+        string Book,
+        string Source,
+        string Availability,
+        decimal BaseCost,
+        bool Affordable)
+    {
+        public static GearCatalogPayloadRow FromDialogRow(DesktopDialogGearCatalogRow row) =>
+            new(row.Name, row.Group, row.Branch, row.Book, row.Source, row.Availability, row.BaseCost, row.Affordable);
+
+        public DesktopDialogGearCatalogRow ToDialogRow() =>
+            new(Name, Group, Branch, Book, Source, Availability, BaseCost, Affordable);
+    }
+
+    /// <summary>Serialize rows into the hidden payload field value.</summary>
+    public static string EncodeGearCatalogPayload(IReadOnlyList<GearCatalogPayloadRow> rows) =>
+        System.Text.Json.JsonSerializer.Serialize(
+            rows,
+            new System.Text.Json.JsonSerializerOptions());
+
+    /// <summary>Parse the hidden payload field value back into rows.</summary>
+    public static IReadOnlyList<GearCatalogPayloadRow> DecodeGearCatalogPayload(string? payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload)) return System.Array.Empty<GearCatalogPayloadRow>();
+        try
+        {
+            var parsed = System.Text.Json.JsonSerializer.Deserialize<GearCatalogPayloadRow[]>(payload,
+                new System.Text.Json.JsonSerializerOptions());
+            return parsed ?? System.Array.Empty<GearCatalogPayloadRow>();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return System.Array.Empty<GearCatalogPayloadRow>();
+        }
+    }
+
     private const string NewCharacterMetatypeSearchFieldId = "newCharacterMetatypeSearch";
     private const string NewCharacterMetavariantFieldId = "newCharacterMetavariant";
     private const string NewCharacterForceFieldId = "newCharacterForce";
@@ -57,8 +100,6 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         }
     }
 
-    /// <summary>Optional resolver-priced gear catalog feed. Null (default) keeps the legacy hardcoded catalog.</summary>
-    public static Func<IReadOnlyList<DesktopDialogGearCatalogRow>?>? GearCatalogFeed { get; set; }
 
     public DesktopDialogState CreateExplainTraceDialog(
         LocalizedRulesetExplainTrace? trace,
@@ -5170,7 +5211,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string requestedName = DesktopDialogFieldValueParser.GetValue(dialog, "uiGearName") ?? "Ares Predator V";
 
         // T73 item 2: resolver-priced options when a feed is present; legacy hardcoded catalog otherwise.
-        DesktopDialogGearCatalogRow[] options = ResolveGearCatalogOptions().ToArray();
+        DesktopDialogGearCatalogRow[] options = ResolveGearCatalogOptions(dialog).ToArray();
 
         var filtered = options
             .Where(option => MatchesSelectionCategory(category, option.Branch, option.Group))
@@ -5262,19 +5303,15 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
     }
 
     /// <summary>Resolver-priced rows when a feed is present; otherwise the legacy hardcoded catalog.</summary>
-    private static IReadOnlyList<DesktopDialogGearCatalogRow> ResolveGearCatalogOptions()
+    private static IReadOnlyList<DesktopDialogGearCatalogRow> ResolveGearCatalogOptions(DesktopDialogState dialog)
     {
-        try
+        // Owner-bound transport: resolver-priced rows ride inside the dialog state
+        // as the hidden uiGearCatalogPayload field (no ambient statics; no leakage).
+        string? payload = dialog.Fields.FirstOrDefault(f => string.Equals(f.Id, GearCatalogPayloadFieldId, StringComparison.Ordinal))?.Value;
+        var rows = DecodeGearCatalogPayload(payload);
+        if (rows.Count > 0)
         {
-            IReadOnlyList<DesktopDialogGearCatalogRow>? fed = GearCatalogFeed?.Invoke();
-            if (fed is { Count: > 0 })
-            {
-                return fed;
-            }
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
-        {
-            // Feed failure falls back to the legacy catalog: the dialog never blocks on the feed.
+            return rows.Select(r => r.ToDialogRow()).ToArray();
         }
         return LegacyGearCatalogOptions;
     }

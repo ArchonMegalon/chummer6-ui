@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -4163,34 +4163,98 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             ct,
             TimeSpan.FromMinutes(1));
 
-        // ---- Resolver-priced catalog rows from the REAL Core catalog ----
-        var catalog = await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            var resolver = App.Services!.GetRequiredService<ICharacterSourceDataResolver>();
-            CharacterOverviewState snap = window.SnapshotStateForAutomation();
-            return ReadGearCatalogThroughAppResolver(resolver, snap, workspaceId);
-        });
-        if (catalog.rows.Length == 0)
-            throw new InvalidOperationException("Gear wizard leg: resolver-priced catalog empty (config=" + config + "): " + catalog.error);
-        DesktopDialogFactory.DesktopDialogGearCatalogRow? target = catalog.rows.FirstOrDefault(r => r.BaseCost == expectedCost)
-            ?? throw new InvalidOperationException("Gear wizard leg: no catalog row at the expected config price " + expectedText);
-        steps.Add("gear wizard: catalog rows=" + catalog.rows.Length +
-                  " target=" + target.Name + " cost=" + target.BaseCost.ToString(CultureInfo.InvariantCulture));
-
-        // ---- Set the feed; open the REAL dialog; observe the quote; confirm ONE purchase ----
-        DesktopDialogFactory.GearCatalogFeed = () => catalog.rows;
+        // ---- Open the REAL gear_add dialog through the REAL shell quick-action ----
+        // No static feed: the presenter attaches resolver-priced rows into the dialog
+        // state as the hidden uiGearCatalogPayload field when gear_add opens.
+        // Route: summary nav tab "tab-gear" (real control) => the gear section
+        // surface hosts SectionQuickAction_gear_add (proven gate-test route).
+        await ClickSummaryNavigationTabAsync(window, "tab-gear", steps, ct, () => { });
+        await WaitForAsync(
+            steps,
+            "gear wizard: quick-action gear_add visible on the gear section",
+            () =>
+            {
+                Control? quick = FindVisibleDescendant<Control>(window, "SectionQuickAction_gear_add");
+                return quick?.IsVisible == true;
+            },
+            ct,
+            TimeSpan.FromSeconds(30));
+        // The shell quick-action button carries Name="SectionQuickAction_<id>"
+        // (no AutomationId), so resolve by NAME and click via the real pointer
+        // route with a click-observed gate (same discipline as dialog buttons).
+        Button gearAddButton = FindVisibleDescendant<Button>(window, "SectionQuickAction_gear_add")
+            ?? throw new InvalidOperationException(
+                "Gear wizard leg: SectionQuickAction_gear_add button not found by name.");
+        bool quickClickObserved = false;
+        void OnGearAddClick(object? sender, RoutedEventArgs args) => quickClickObserved = true;
+        await Dispatcher.UIThread.InvokeAsync(() => gearAddButton.Click += OnGearAddClick);
+        string quickDiag;
         try
         {
-            await Dispatcher.UIThread.InvokeAsync(async () =>
+            // waitForClick:true keeps the bounded re-raise loop whose layout
+            // pumps between raises are the readiness work that lets a later
+            // raise land on a freshly-composed section surface.
+            quickDiag = await RoutePointerClickAsync(gearAddButton, waitForClick: true);
+        }
+        finally
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => gearAddButton.Click -= OnGearAddClick);
+        }
+        steps.Add("gear wizard: quick-action gear_add clicked (delivered=" + quickClickObserved
+                  + "; diag=" + quickDiag + ")");
+        if (!quickClickObserved)
+        {
+            // Disclosed selection fallback (same press-state-machine swallow
+            // hazard as dialog buttons): re-resolve the live button and raise
+            // the Click routed event on the REAL control so the wired shell
+            // handler still runs. Not a presenter mutation.
+            Button? liveGearAdd = await Dispatcher.UIThread.InvokeAsync(
+                () => FindVisibleDescendant<Button>(window, "SectionQuickAction_gear_add"));
+            if (liveGearAdd is { IsEffectivelyEnabled: true })
             {
-                await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
-            });
-            await WaitForAsync(
-                steps,
-                "gear wizard: dialog.ui.gear_add opened via HandleUiControlAsync",
-                () => window.SnapshotStateForAutomation().ActiveDialog?.Id == "dialog.ui.gear_add",
-                ct,
-                TimeSpan.FromSeconds(30));
+                if (AcceptanceFallbacksOff)
+                {
+                    throw new InvalidOperationException(
+                        "Gear wizard leg: gear_add click not delivered and fallback SUPPRESSED (acceptance mode); diag=" + quickDiag);
+                }
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                    liveGearAdd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, liveGearAdd)));
+                steps.Add("gear wizard: disclosed fallback raised Click routed event for SectionQuickAction_gear_add after swallowed pointer click");
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "Gear wizard leg: gear_add click not delivered and live re-resolve failed; diag=" + quickDiag);
+            }
+        }
+        await WaitForAsync(
+            steps,
+            "gear wizard: dialog.ui.gear_add opened via quick-action gear_add",
+            () => window.SnapshotStateForAutomation().ActiveDialog?.Id == "dialog.ui.gear_add",
+            ct,
+            TimeSpan.FromSeconds(30));
+        DesktopDialogState openedDialog = window.SnapshotStateForAutomation().ActiveDialog
+            ?? throw new InvalidOperationException("Gear wizard leg: dialog.ui.gear_add not open after quick-action dispatch.");
+        string? payloadPresent = openedDialog.Fields.FirstOrDefault(f =>
+            string.Equals(f.Id, DesktopDialogFactory.GearCatalogPayloadFieldId, StringComparison.Ordinal))?.Value;
+        steps.Add("gear wizard: payload attached=" + !string.IsNullOrEmpty(payloadPresent) +
+                  " rows=" + (payloadPresent is null ? 0 : DesktopDialogFactory.DecodeGearCatalogPayload(payloadPresent).Count) +
+                  " fields=" + openedDialog.Fields.Count.ToString(CultureInfo.InvariantCulture));
+        if (string.IsNullOrEmpty(payloadPresent))
+            throw new InvalidOperationException(
+                "Gear wizard leg: owner-bound uiGearCatalogPayload not attached by the presenter open path (leak-free transport broken).");
+
+        var payloadRows = DesktopDialogFactory.DecodeGearCatalogPayload(payloadPresent);
+        if (payloadRows.Count == 0)
+            throw new InvalidOperationException("Gear wizard leg: uiGearCatalogPayload decodes to zero rows.");
+        DesktopDialogFactory.GearCatalogPayloadRow? target = payloadRows.FirstOrDefault(r => r.BaseCost == expectedCost)
+            ?? throw new InvalidOperationException("Gear wizard leg: no payload row at the expected config price " + expectedText);
+        steps.Add("gear wizard: payload rows=" + payloadRows.Count.ToString(CultureInfo.InvariantCulture) +
+                  " target=" + target.Name + " cost=" + target.BaseCost.ToString(CultureInfo.InvariantCulture));
+
+        try
+        {
+            // (dialog already opened via the real quick-action click above)
             DesktopDialogState dialog = window.SnapshotStateForAutomation().ActiveDialog
                 ?? throw new InvalidOperationException("Gear wizard leg: dialog.ui.gear_add not open after dispatch.");
             steps.Add("gear wizard: dialog fields=" + dialog.Fields.Count.ToString(CultureInfo.InvariantCulture));
@@ -4199,10 +4263,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // resolver-priced target FIRST, then observe the displayed quote:
             // reading uiGearCost before the selection lands observes the
             // default row's price, not the target's resolver-priced quote.
-            await Dispatcher.UIThread.InvokeAsync(async () =>
-            {
-                await presenter.UpdateDialogFieldAsync("uiGearName", target.Name, CancellationToken.None);
-            });
+            await SetDialogTextFieldAsync(window, "uiGearName", target.Name, steps, ct);
             await WaitForAsync(
                 steps,
                 "gear wizard: target row selected (uiGearName updated)",
@@ -4223,11 +4284,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             steps.Add("gear wizard: displayed cost=" + costField.Value + " parsed=" + displayedCost.ToString(CultureInfo.InvariantCulture) + " quoteOk=" + quoteOk);
 
             // Confirm ONCE (quantity + add).
-            await Dispatcher.UIThread.InvokeAsync(async () =>
-            {
-                await presenter.UpdateDialogFieldAsync("uiGearQuantity", "1", CancellationToken.None);
-                await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
-            });
+            await SetDialogTextFieldAsync(window, "uiGearQuantity", "1", steps, ct);
+            await ClickDialogActionAsync(window, "add", steps, ct, () => { });
             await WaitForAsync(
                 steps,
                 "gear wizard: quick-add confirm applied (dialog closed)",
@@ -4304,7 +4362,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 RuntimeCommit: string.Empty,
                 RecipeCommit: string.Empty,
                 AppVersion: string.Empty,
-                Details: "wizard route: rows=" + catalog.rows.Length +
+                Details: "wizard route: payloadRows=" + payloadRows.Count +
                          " target=" + target.Name +
                          " displayed=" + displayedCost.ToString(CultureInfo.InvariantCulture) +
                          " confirmError=" + (confirmError ?? "none") +
@@ -4329,8 +4387,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 },
                 InteractionNotes:
                 [
-                    "Drove the REAL gear purchase wizard (dialog.ui.gear_add) on a newly saved synthetic runner: " +
-                    "the resolver-priced feed supplied the option list (rows=" + catalog.rows.Length + "), the displayed " +
+                    "Drove the REAL gear purchase wizard (dialog.ui.gear_add) through the real quick-action route: " +
+                    "the presenter-attached owner-bound payload supplied the option list (rows=" + payloadRows.Count + "), the displayed " +
                     "quote " + displayedCost.ToString(CultureInfo.InvariantCulture) + " was observed before confirm (expected " +
                     expectedText + "), ONE purchase was confirmed through the product quick-add route, the deducting Core " +
                     "transaction (TryRead -> TryPreview -> TryBuild) committed the balance+history change (nuyen " +
@@ -4338,62 +4396,10 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     "saved gear row, balance and expense history.",
                 ]);
         }
-        finally
-        {
-            DesktopDialogFactory.GearCatalogFeed = null;
-        }
-    }
-
-    /// <summary>Runs ON the UI thread. Builds the resolver-priced gear catalog
-    /// row for the 9967 fixture from the REAL Core transaction preview quote
-    /// (TryRead -> TryPreview with the app's real resolver), the same quote the
-    /// gen36 amend leg proved. Prices come only from Preview.Quote.</summary>
-    private static (DesktopDialogFactory.DesktopDialogGearCatalogRow[] rows, string error) ReadGearCatalogThroughAppResolver(
-        ICharacterSourceDataResolver resolver,
-        CharacterOverviewState snap,
-        string workspaceId)
-    {
-        try
-        {
-            var store = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
-            Chummer.Application.Workspaces.WorkspaceStoreReadResult read = store.Get(new CharacterWorkspaceId(workspaceId));
-            if (!read.Success || read.Value is null)
-                return ([], "StoreReadFailed:" + read.Error);
-            var savedDoc = read.Value;
-            string runtime = CharacterCareerGearPurchaseTransaction.Hash("amend9967-pure-fixture-only");
-            if (!CharacterCareerGearPurchaseTransaction.TryRead(Chummer.Contracts.Owners.OwnerScope.LocalSingleUser, savedDoc,
-                    Guid.Parse("22222222-2222-2222-2222-222222222222"), resolver, runtime,
-                    out var snapshot, out string readError))
-            {
-                return ([], "TryReadFailed:" + readError);
-            }
-            var request = new CharacterCareerGearPurchaseRequest(
-                savedDoc.Id,
-                Guid.Parse("99670000-0000-0000-0000-000000000099"),
-                Guid.Parse("22222222-2222-2222-2222-222222222222"),
-                0,
-                1m,
-                new DateTime(2026, 11, 23, 12, 0, 0, DateTimeKind.Unspecified));
-            if (!CharacterCareerGearPurchaseTransaction.TryPreview(snapshot!, request, out var preview, out string previewError))
-            {
-                return ([], "TryPreviewFailed:" + previewError);
-            }
-            var quote = preview!.Quote;
-            string availability = quote.Availability.ToString(System.Globalization.CultureInfo.InvariantCulture) + quote.Legality;
-            var row = new DesktopDialogFactory.DesktopDialogGearCatalogRow(
-                quote.Source.Name,
-                "General",
-                "General",
-                quote.Source.SourceBook,
-                quote.Source.SourceBook,
-                availability,
-                quote.UnitCost,
-                true);
-            return ([row], string.Empty);
-        }
         catch (Exception ex)
         {
-            return ([], "Exception:" + ex.Message);
+            steps.Add("gear wizard: REAL route failed: " + ex.GetType().Name + ": " + ex.Message);
+            throw;
         }
     }
 

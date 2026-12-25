@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -8,22 +8,54 @@ using Chummer.Presentation.Overview;
 namespace Chummer.Tests.Presentation
 {
     /// <summary>
-    /// Gen37 item 2: dialog.ui.gear_add renders resolver-priced rows when a
-    /// catalog feed is set on DesktopDialogFactory.GearCatalogFeed, and falls
-    /// back to the legacy hardcoded catalog when the feed is null (zero
-    /// regression). Drives the REAL factory entry CreateUiControlDialog and
-    /// asserts the dialog projection the wizard user actually sees:
-    /// uiGearCandidateList / uiGearName / uiGearSelectionDetails / uiGearSource.
+    /// Gen38 item 2: dialog.ui.gear_add renders resolver-priced rows when the
+    /// hidden owner-bound uiGearCatalogPayload field is present in the dialog
+    /// state, and falls back to the legacy hardcoded catalog when the payload
+    /// is absent or unreadable (zero regression). No ambient statics: the
+    /// payload rides inside the dialog state (leak-free transport), mirroring
+    /// exactly how the presenter attaches Core-priced rows on open. Drives the
+    /// REAL factory entries CreateUiControlDialog + RebuildDynamicDialog (the
+    /// compliance-pinned rebuild the presenter dispatches) and asserts the
+    /// dialog projection the wizard user actually sees:
+    /// uiGearCandidateList / uiGearName / uiGearSelectionDetails.
     /// </summary>
     [TestClass]
     public sealed class GearPurchaseDialogFeedSeamTests
     {
-        private static DesktopDialogFactory.DesktopDialogGearCatalogRow Row(
-            string name, decimal cost) =>
-            new(name, "Ammunition", "General", "SR5", "SR5", "6A", cost, true);
+        private static string Payload(
+            string name, decimal cost, string branch = "General", string group = "General") =>
+            DesktopDialogFactory.EncodeGearCatalogPayload(
+                new List<DesktopDialogFactory.GearCatalogPayloadRow>
+                {
+                    new(name, group, branch, "SR5", "SR5", "6A", cost, true),
+                });
 
-        private static DesktopDialogState OpenGearAdd() =>
-            new DesktopDialogFactory().CreateUiControlDialog("gear_add", DesktopPreferenceState.Default);
+        private static DesktopDialogField PayloadField(string? value) =>
+            new(
+                DesktopDialogFactory.GearCatalogPayloadFieldId,
+                "GearCatalog",
+                value ?? string.Empty,
+                string.Empty,
+                IsReadOnly: true,
+                InputType: "hidden",
+                LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden);
+
+        private static DesktopDialogState RebuiltGearAdd(string? payload)
+        {
+            DesktopDialogState opened = new DesktopDialogFactory().CreateUiControlDialog(
+                "gear_add", DesktopPreferenceState.Default);
+            if (payload is null)
+            {
+                // Absent-payload case: rebuild directly, exactly as the presenter
+                // dispatches the pinned static rebuild on field updates.
+                return DesktopDialogFactory.RebuildDynamicDialog(opened, DesktopPreferenceState.Default);
+            }
+            DesktopDialogState attached = opened with
+            {
+                Fields = opened.Fields.Append(PayloadField(payload)).ToArray(),
+            };
+            return DesktopDialogFactory.RebuildDynamicDialog(attached, DesktopPreferenceState.Default);
+        }
 
         private static string Field(DesktopDialogState dialog, string id)
         {
@@ -33,10 +65,9 @@ namespace Chummer.Tests.Presentation
         }
 
         [TestMethod]
-        public void Legacy_catalog_shown_when_feed_is_null()
+        public void Legacy_catalog_shown_when_payload_is_absent()
         {
-            DesktopDialogFactory.GearCatalogFeed = null;
-            DesktopDialogState dialog = OpenGearAdd();
+            DesktopDialogState dialog = RebuiltGearAdd(null);
             string candidates = Field(dialog, "uiGearCandidateList");
             Assert.IsTrue(candidates.Contains("Ares Predator V", StringComparison.Ordinal),
                 "legacy hardcoded catalog must include Ares Predator V: " + candidates);
@@ -46,47 +77,41 @@ namespace Chummer.Tests.Presentation
         }
 
         [TestMethod]
-        public void Feed_supplies_resolver_priced_rows_and_fully_replaces_legacy()
+        public void Payload_supplies_resolver_priced_rows_and_fully_replaces_legacy()
         {
-            try
-            {
-                DesktopDialogFactory.GearCatalogFeed = () => new List<DesktopDialogFactory.DesktopDialogGearCatalogRow>
-                {
-                    Row("Ammunition (Heavy Pistol, 10)", 10m),
-                };
-                DesktopDialogState dialog = OpenGearAdd();
-                string candidates = Field(dialog, "uiGearCandidateList");
-                Assert.IsFalse(candidates.Contains("Ares Predator V", StringComparison.Ordinal),
-                    "legacy catalog must NOT leak when the feed is set: " + candidates);
-                Assert.IsTrue(candidates.Contains("Ammunition (Heavy Pistol, 10)", StringComparison.Ordinal),
-                    "fed resolver-priced row must appear in the candidate list: " + candidates);
-                Assert.AreEqual("Ammunition (Heavy Pistol, 10)", Field(dialog, "uiGearName"));
-                // The displayed quote is the resolver price: 10 nuyen (no markup, no discount)
-                Assert.IsTrue(Field(dialog, "uiGearSelectionDetails").Contains("Cost | \u00a510", StringComparison.Ordinal),
-                    "displayed quote must equal the fed resolver price 10: "
-                    + Field(dialog, "uiGearSelectionDetails"));
-            }
-            finally
-            {
-                DesktopDialogFactory.GearCatalogFeed = null;
-            }
+            DesktopDialogState dialog = RebuiltGearAdd(Payload("Ammunition (Heavy Pistol, 10)", 10m));
+            string candidates = Field(dialog, "uiGearCandidateList");
+            Assert.IsFalse(candidates.Contains("Ares Predator V", StringComparison.Ordinal),
+                "legacy catalog must NOT leak when the payload is attached: " + candidates);
+            Assert.IsTrue(candidates.Contains("Ammunition (Heavy Pistol, 10)", StringComparison.Ordinal),
+                "payload resolver-priced row must appear in the candidate list: " + candidates);
+            Assert.AreEqual("Ammunition (Heavy Pistol, 10)", Field(dialog, "uiGearName"));
+            // The displayed quote is the resolver price: 10 nuyen (no markup, no discount)
+            Assert.IsTrue(Field(dialog, "uiGearSelectionDetails").Contains("Cost | \u00a510", StringComparison.Ordinal),
+                "displayed quote must equal the payload resolver price 10: "
+                + Field(dialog, "uiGearSelectionDetails"));
         }
 
         [TestMethod]
-        public void Feed_failure_falls_back_to_legacy_catalog()
+        public void Unreadable_payload_falls_back_to_legacy_catalog()
         {
-            try
-            {
-                DesktopDialogFactory.GearCatalogFeed = () => throw new InvalidOperationException("simulated feed failure");
-                DesktopDialogState dialog = OpenGearAdd();
-                string candidates = Field(dialog, "uiGearCandidateList");
-                Assert.IsTrue(candidates.Contains("Ares Predator V", StringComparison.Ordinal),
-                    "feed failure must fall back to the legacy catalog: " + candidates);
-            }
-            finally
-            {
-                DesktopDialogFactory.GearCatalogFeed = null;
-            }
+            DesktopDialogState dialog = RebuiltGearAdd("{not-json-at-all");
+            string candidates = Field(dialog, "uiGearCandidateList");
+            Assert.IsTrue(candidates.Contains("Ares Predator V", StringComparison.Ordinal),
+                "unreadable payload must fall back to the legacy catalog: " + candidates);
+        }
+
+        [TestMethod]
+        public void Payload_field_survives_rebuild_replace_dialog_fields()
+        {
+            // The hidden payload field is unlisted in ReplaceDialogFields, so the
+            // compliance-pinned static rebuild must PRESERVE it: two successive
+            // rebuilds keep the priced rows (no leakage, no loss).
+            DesktopDialogState once = RebuiltGearAdd(Payload("Ammunition (Heavy Pistol, 10)", 10m));
+            DesktopDialogState twice = DesktopDialogFactory.RebuildDynamicDialog(once, DesktopPreferenceState.Default);
+            Assert.IsTrue(Field(twice, "uiGearCandidateList").Contains("Ammunition (Heavy Pistol, 10)", StringComparison.Ordinal),
+                "payload must survive the second rebuild (ReplaceDialogFields preserves unlisted fields): "
+                + Field(twice, "uiGearCandidateList"));
         }
     }
 }
