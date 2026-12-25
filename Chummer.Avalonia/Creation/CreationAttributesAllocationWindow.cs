@@ -96,10 +96,21 @@ namespace Chummer.Avalonia.Creation
             CanResize = true;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
-            var scroll = new ScrollViewer { Padding = new Thickness(16) };
+            // gen36: the status/Confirm/Cancel action row used to be the last
+            // children of the scrolling panel. At the 560px default height and
+            // 150% scaling the 8-row content exceeded the viewport, leaving the
+            // buttons below the fold and unreachable by any scroll position.
+            // Pin the action row in a docked bottom bar OUTSIDE the scroll so
+            // it stays visible and hit-reachable at every height and DPI.
+            var root = new DockPanel { LastChildFill = true };
+            var scroll = new ScrollViewer { Padding = new Thickness(16, 16, 16, 4) };
             var panel = new StackPanel { Spacing = 10 };
             scroll.Content = panel;
-            Content = scroll;
+            var actionBar = new StackPanel { Spacing = 8, Margin = new Thickness(16, 8, 16, 16) };
+            DockPanel.SetDock(actionBar, Dock.Bottom);
+            root.Children.Add(actionBar);
+            root.Children.Add(scroll);
+            Content = root;
 
             panel.Children.Add(Caption(
                 "Priority points first, karma levels second. Every change previews through Core; the button below applies the shown allocation explicitly."));
@@ -145,20 +156,26 @@ namespace Chummer.Avalonia.Creation
 
             panel.Children.Add(new Separator());
             _statusCaption = Caption(string.Empty);
-            panel.Children.Add(_statusCaption);
+            actionBar.Children.Add(_statusCaption);
             _confirmButton = new Button
             {
                 Content = "Confirm allocation",
                 IsEnabled = false,
                 HorizontalAlignment = HorizontalAlignment.Left,
+                MinHeight = 32,
             };
             AutomationProperties.SetAutomationId(_confirmButton, AllocateButtonAutomationId);
             _confirmButton.Click += OnConfirmClicked;
-            panel.Children.Add(_confirmButton);
-            var cancelButton = new Button { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Left };
+            actionBar.Children.Add(_confirmButton);
+            var cancelButton = new Button
+            {
+                Content = "Cancel",
+                HorizontalAlignment = HorizontalAlignment.Left,
+                MinHeight = 32,
+            };
             AutomationProperties.SetAutomationId(cancelButton, CancelButtonAutomationId);
             cancelButton.Click += (_, _) => Close();
-            panel.Children.Add(cancelButton);
+            actionBar.Children.Add(cancelButton);
 
             SetStatus(string.Empty);
             Reprepare();

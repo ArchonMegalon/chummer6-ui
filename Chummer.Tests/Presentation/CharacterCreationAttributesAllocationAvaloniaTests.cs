@@ -710,6 +710,215 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
         });
     }
 
+    [TestMethod]
+    public void Journey_slider_gesture_refuses_covered_track()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+            try
+            {
+                void RenderFrame()
+                {
+                    Pump(window);
+                    global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                RenderFrame();
+                // Wrap the window content in a Grid and add an overlay Border in
+                // the same cell. The overlay is drawn LAST (topmost) and has a
+                // non-null (transparent) background, so it participates in hit
+                // testing and covers the whole modal - including the priority
+                // slider's track. The strict gate must refuse the gesture.
+                var original = (global::Avalonia.Controls.Control)window.Content!;
+                Assert.IsNotNull(original);
+                var overlay = new global::Avalonia.Controls.Border
+                {
+                    Background = global::Avalonia.Media.Brushes.Transparent,
+                    IsHitTestVisible = true,
+                };
+                var host = new global::Avalonia.Controls.Grid();
+                window.Content = host;
+                host.Children.Add(original);
+                host.Children.Add(overlay);
+                RenderFrame();
+                var slider = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+                Assert.IsTrue(slider.IsVisible, "the priority slider must stay visible under the overlay");
+
+                var ex = Assert.Throws<InvalidOperationException>(() =>
+                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.StepPrioritySlider(
+                        window, "BOD", 1, () => { }));
+                Assert.IsTrue(
+                    ex.Message.Contains("covered by another control (strict acceptance)"),
+                    ex.Message);
+                Assert.AreEqual(0d, slider.Value, "the covered gesture must not change the slider");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+
+    [TestMethod]
+    public void Journey_slider_release_refuses_missing_final_hit()
+    {
+        // Gen38 (item 1): the post-release route check must refuse a MISSING
+        // final hit - if nothing hit-tests at the release point after the
+        // gesture, the route is unverifiable and the gesture is refused even
+        // though the value itself moved. The beforeRelease hook disables hit
+        // testing on the whole content between press and release.
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+            try
+            {
+                void RenderFrame()
+                {
+                    Pump(window);
+                    global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                RenderFrame();
+                var slider = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+                double before = slider.Value;
+
+                var ex = Assert.Throws<InvalidOperationException>(() =>
+                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.StepPrioritySlider(
+                        window, "BOD", 1, () => { },
+                        beforeRelease: () =>
+                        {
+                            // Disabling the WINDOW root makes the whole composed tree
+                            // non-hit-testable; InputHitTest then returns null at the
+                            // release point (the true missing-final-hit shape).
+                            window.IsHitTestVisible = false;
+                            RenderFrame();
+                        }));
+                Assert.IsTrue(
+                    ex.Message.Contains("NO hit target after the gesture (strict acceptance)"),
+                    ex.Message);
+                Assert.AreEqual(before + 1d, slider.Value,
+                    "the value moved but the unverifiable route must still be refused");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [TestMethod]
+    public void Journey_slider_release_refuses_overlay_inside_slider_outside_track()
+    {
+        // Gen38 (item 1): the post-release route check must refuse an overlay
+        // INSIDE the same slider but OUTSIDE the authorized track subtree -
+        // the gen37 post-release check accepted it because it only required
+        // the post-gesture hit to be inside the SLIDER. The overlay is added
+        // to the track's parent panel (inside the slider template) between
+        // press and release, spanning the track region.
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+            try
+            {
+                void RenderFrame()
+                {
+                    Pump(window);
+                    global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                RenderFrame();
+                var slider = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+                var track = slider.GetVisualDescendants().OfType<global::Avalonia.Controls.Primitives.Track>().Single();
+                double before = slider.Value;
+
+                var ex = Assert.Throws<InvalidOperationException>(() =>
+                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.StepPrioritySlider(
+                        window, "BOD", 1, () => { },
+                        beforeRelease: () =>
+                        {
+                            // Place the overlay in the track's ancestor Grid at a
+                            // ZIndex ABOVE the track branch: measured fact - the
+                            // thumb (authorized post-release shape) otherwise sits
+                            // at the release point and wins the hit test at equal
+                            // z-order, making the scenario a template race. The
+                            // ZIndex pin is the deterministic interception shape.
+                            var grid = track.GetVisualAncestors()
+                                .OfType<global::Avalonia.Controls.Grid>()
+                                .First(g => g.Bounds.Width >= track.Bounds.Width);
+                            var overlay = new global::Avalonia.Controls.Border
+                            {
+                                Background = global::Avalonia.Media.Brushes.Transparent,
+                                IsHitTestVisible = true,
+                            };
+                            grid.Children.Add(overlay);
+                            overlay.ZIndex = 1000;
+                            global::Avalonia.Controls.Grid.SetColumnSpan(overlay, int.MaxValue);
+                            global::Avalonia.Controls.Grid.SetRowSpan(overlay, int.MaxValue);
+                            // Pump until the overlay actually occupies the track region
+                            // (a zero-bounds overlay is skipped by hit testing).
+                            for (int pump = 0; pump < 40; pump++)
+                            {
+                                RenderFrame();
+                                if (overlay.Bounds.Width >= 1 && overlay.Bounds.Height >= 1)
+                                    break;
+                            }
+                            if (overlay.Bounds.Width < 1 || overlay.Bounds.Height < 1)
+                                throw new InvalidOperationException(
+                                    "overlay never arranged (bounds remain degenerate after 40 pumps)");
+                            // Self-verify the constructed interception shape at the
+                            // track's center: the overlay must genuinely win the hit
+                            // test there, inside the slider subtree but OUTSIDE the
+                            // track subtree - otherwise this test's premise is void.
+                            var center = track.TranslatePoint(
+                                new global::Avalonia.Point(track.Bounds.Width / 2, track.Bounds.Height / 2),
+                                window)!.Value;
+                            var interceptor = window.InputHitTest(center) as global::Avalonia.Visual;
+                            if (interceptor is null
+                                || !(ReferenceEquals(interceptor, overlay) || overlay.IsVisualAncestorOf(interceptor)))
+                                throw new InvalidOperationException(
+                                    "overlay does not intercept the track center (premise void): resolved="
+                                    + (interceptor?.GetType().Name ?? "null"));
+                            if (track.IsVisualAncestorOf(interceptor))
+                                throw new InvalidOperationException(
+                                    "interceptor is inside the track subtree (premise void): "
+                                    + interceptor.GetType().Name);
+                        }));
+                Assert.IsTrue(
+                    ex.Message.Contains("no longer hit-tests inside the authorized track (strict acceptance)"),
+                    ex.Message);
+                Assert.AreEqual(before + 1d, slider.Value,
+                    "the value moved but the intercepted route must still be refused");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     // Routed track tap on a slider's real track (two-slider window: used on
     // BOTH the priority and the karma sliders). Same idiom as the drag test.
     private static void RoutedTrackTap(Window window, Slider slider, ulong stamp)
@@ -795,4 +1004,69 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
 
     private static T FindAttributeControl<T>(Control root, string id) where T : Control
         => root.GetVisualDescendants().OfType<T>().Single(control => AutomationProperties.GetAutomationId(control) == id);
+
+    [TestMethod]
+    public void Journey_slider_gesture_refuses_overlay_inside_the_same_slider()
+    {
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+            try
+            {
+                void RenderFrame()
+                {
+                    Pump(window);
+                    global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                RenderFrame();
+                var slider = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+                var track = slider.GetVisualDescendants().OfType<Track>().Single();
+                Assert.IsTrue(slider.IsVisible);
+                // gen37 item 1: the overlay lives INSIDE the slider's own visual
+                // tree (a child of the template Border that hosts the track), so
+                // the resolved hit target is inside the slider subtree but OUTSIDE
+                // the track subtree - exactly the in-slider cover the strict gate
+                // must refuse (distinct from the whole-window cover case).
+                // gen37 item 1: wrap the TRACK in a Grid inside the slider's own
+                // visual tree and add the overlay as the topmost sibling of the
+                // track inside that wrapper. The overlay is a visual descendant
+                // OF the slider (in-slider) but NOT inside the track subtree
+                // (out-of-track) - the exact in-slider cover the strict gate must
+                // refuse. The wrapper takes the track's layout slot, so the
+                // overlay really covers the gesture point.
+                var trackParent = (global::Avalonia.Controls.Panel)track.GetVisualParent()!;
+                var wrapper = new global::Avalonia.Controls.Grid();
+                var overlay = new global::Avalonia.Controls.Border
+                {
+                    Background = global::Avalonia.Media.Brushes.Transparent,
+                    IsHitTestVisible = true,
+                };
+                trackParent.Children.Remove(track);
+                wrapper.Children.Add(track);
+                wrapper.Children.Add(overlay);
+                trackParent.Children.Add(wrapper);
+                RenderFrame();
+                Assert.IsTrue(slider.IsVisible, "the priority slider must stay visible under the in-slider overlay");
+                var ex = Assert.Throws<InvalidOperationException>(() =>
+                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.StepPrioritySlider(
+                        window, "BOD", 1, () => { }));
+                Assert.IsTrue(
+                    ex.Message.Contains("covered by an overlay inside the same slider"),
+                    ex.Message);
+                Assert.AreEqual(0d, slider.Value, "the covered gesture must not change the slider");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
 }
