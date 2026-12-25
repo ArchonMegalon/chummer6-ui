@@ -46,8 +46,9 @@ namespace Chummer.Desktop.Runtime
         /// directory. Returns the full path when admitted; throws with a
         /// specific reason when refused. Refusals: null/blank path, relative
         /// path, nonexistent directory, reparse point (junction/symlink alias),
-        /// non-empty directory (previously used), or a second validation with a
-        /// DIFFERENT path than the one already admitted this process.</summary>
+        /// aliased ancestor (reparse-point parent), non-empty directory
+        /// (previously used), or a second validation with a DIFFERENT path than
+        /// the one already admitted this process.</summary>
         internal static string ValidateSr6EqualControlStoreDirectory(string? candidate)
         {
             _lastRefusal = null;
@@ -75,6 +76,10 @@ namespace Chummer.Desktop.Runtime
                 {
                     refusal = "aliased-reparse";
                 }
+                else if (HasAliasedAncestor(full))
+                {
+                    refusal = "aliased-parent";
+                }
                 else if (Directory.EnumerateFileSystemEntries(full).Any())
                 {
                     refusal = "previously-used";
@@ -88,6 +93,23 @@ namespace Chummer.Desktop.Runtime
             _lastRefusal = refusal;
             throw new InvalidOperationException(
                 "sr6 equal-ID control store refused (" + refusal + "): the equal scenario requires a fresh isolated EMPTY directory and must never fall back to the real store.");
+        }
+
+        /// <summary>Gen38 (item 3): TRUE when any ancestor of the candidate
+        /// directory is a reparse point (junction/symlink parent). The leaf
+        /// reparse check alone admits a real empty directory placed UNDER a
+        /// junction parent, whose effective location is elsewhere; the
+        /// equal-ID control must not run inside aliased storage.</summary>
+        private static bool HasAliasedAncestor(string full)
+        {
+            for (DirectoryInfo? cursor = Directory.GetParent(full); cursor is not null; cursor = cursor.Parent)
+            {
+                if ((cursor.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static ISr6CareerAttributeRecoveryStore ResolveInner(ISr6CareerAttributeRecoveryStore real)

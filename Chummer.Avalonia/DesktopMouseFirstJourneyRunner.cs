@@ -3984,18 +3984,28 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             string probeJunctionTarget = System.IO.Path.Combine(qaDir, "equal_probe_jtarget_" + Guid.NewGuid().ToString("N"));
             string probeJunction = System.IO.Path.Combine(qaDir, "equal_probe_junction_" + Guid.NewGuid().ToString("N"));
             string probeUsed = System.IO.Path.Combine(qaDir, "equal_probe_used_" + Guid.NewGuid().ToString("N"));
+            string probeParentTarget = System.IO.Path.Combine(qaDir, "equal_probe_ptarget_" + Guid.NewGuid().ToString("N"));
+            string probeParentJunction = System.IO.Path.Combine(qaDir, "equal_probe_pjunction_" + Guid.NewGuid().ToString("N"));
+            string probeParentChild = System.IO.Path.Combine(probeParentJunction, "equal_probe_child_" + Guid.NewGuid().ToString("N"));
             string freshEqualStore = System.IO.Path.Combine(qaDir, "equal_control_store_fresh_" + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(probeJunctionTarget);
             System.IO.Directory.CreateDirectory(probeUsed);
             System.IO.File.WriteAllText(System.IO.Path.Combine(probeUsed, "stale-ledger.json"), "{}");
+            System.IO.Directory.CreateDirectory(probeParentTarget);
             _ = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.CreateSr6EqualControlJunctionForQa(probeJunction, probeJunctionTarget);
+            _ = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.CreateSr6EqualControlJunctionForQa(probeParentJunction, probeParentTarget);
+            // Gen38 (item 3): a REAL EMPTY directory UNDER a junction parent -
+            // the leaf reparse check alone admits it; the ancestor walk must refuse it.
+            System.IO.Directory.CreateDirectory(probeParentChild);
             (bool Refused, string Reason) blankProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate("");
             (bool Refused, string Reason) absentProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeAbsent);
             (bool Refused, string Reason) aliasProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeJunction);
+            (bool Refused, string Reason) parentProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeParentChild);
             (bool Refused, string Reason) usedProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeUsed);
             bool probesRefusedAsExpected = blankProbe.Refused && blankProbe.Reason == "blank"
                 && absentProbe.Refused && absentProbe.Reason == "absent"
                 && aliasProbe.Refused && aliasProbe.Reason == "aliased-reparse"
+                && parentProbe.Refused && parentProbe.Reason == "aliased-parent"
                 && usedProbe.Refused && usedProbe.Reason == "previously-used";
             (int Loads, int Reads, int Adds, int Clears, int Dispatches) probesObserved =
                 global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
@@ -4005,15 +4015,24 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 throw new InvalidOperationException(
                     "sr6 equal-ID control: the store gate did not refuse the invalid candidates before every boundary (blank="
                     + blankProbe.Refused + "/" + blankProbe.Reason + " absent=" + absentProbe.Refused + "/" + absentProbe.Reason
-                    + " aliased=" + aliasProbe.Refused + "/" + aliasProbe.Reason + " used=" + usedProbe.Refused + "/" + usedProbe.Reason
+                    + " aliased=" + aliasProbe.Refused + "/" + aliasProbe.Reason + " aliased-parent=" + parentProbe.Refused + "/" + parentProbe.Reason
+                    + " used=" + usedProbe.Refused + "/" + usedProbe.Reason
                     + " loads=" + probesObserved.Loads + " reads=" + probesObserved.Reads + " adds=" + probesObserved.Adds
                     + " clears=" + probesObserved.Clears + " dispatches=" + probesObserved.Dispatches + ").");
             }
-            RecordStep(steps, "sr6 equal-ID control: gate refused blank/absent/aliased/previously-used probes before every boundary (loads=0 reads=0 adds=0 clears=0 dispatches=0)");
-            // Provision the FRESH isolated empty directory the scenario admits.
+            RecordStep(steps, "sr6 equal-ID control: gate refused blank/absent/aliased/aliased-parent/previously-used probes before every boundary (loads=0 reads=0 adds=0 clears=0 dispatches=0)");
+            // Gen38 (item 3): the fresh equal-control store is DERIVED ABSENT -
+            // a pre-existing candidate is NEVER deleted (recursive or otherwise).
+            // If the derived path somehow exists, derive a new name; after the
+            // bounded loop an existing path is a hard refusal, not a delete.
+            for (int freshAttempt = 0; freshAttempt < 8 && System.IO.Directory.Exists(freshEqualStore); freshAttempt++)
+            {
+                freshEqualStore = System.IO.Path.Combine(qaDir, "equal_control_store_fresh_" + Guid.NewGuid().ToString("N"));
+            }
             if (System.IO.Directory.Exists(freshEqualStore))
             {
-                System.IO.Directory.Delete(freshEqualStore, recursive: true);
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: could not derive an absent fresh store directory; deleting a pre-existing candidate is forbidden.");
             }
             System.IO.Directory.CreateDirectory(freshEqualStore);
             global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6EqualControlGateForQa();
@@ -4062,6 +4081,18 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     "sr6 equal-ID control: the gate did not admit the fresh isolated empty directory (admitted="
                     + (equalGateAdmittedPath ?? "none") + " expected=" + freshEqualStore + ").");
             }
+            // Gen38 (item 3): refused pre-existing candidates must SURVIVE the
+            // probes untouched - the gate refuses, it never deletes.
+            bool equalControlPreexistingNotDeleted = System.IO.File.Exists(System.IO.Path.Combine(probeUsed, "stale-ledger.json"))
+                && System.IO.Directory.Exists(probeParentChild);
+            if (!equalControlPreexistingNotDeleted)
+            {
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: a refused pre-existing candidate was deleted or vanished (used-marker present="
+                    + System.IO.File.Exists(System.IO.Path.Combine(probeUsed, "stale-ledger.json"))
+                    + " aliased-parent-child present=" + System.IO.Directory.Exists(probeParentChild) + ").");
+            }
+            RecordStep(steps, "sr6 equal-ID control: refused candidates preserved (previously-used marker + aliased-parent child untouched; no recursive delete)");
             RecordStep(steps, "sr6 equal-ID control: gate admitted the fresh isolated empty directory " + equalGateAdmittedPath);
             RecordStep(steps, "sr6 equal-ID control: " + equalRejection + " (observed loads="
                 + equalObserved.Loads + " storeReads=" + equalObserved.Reads + " dispatches=" + equalObserved.Dispatches + ")");
@@ -4166,6 +4197,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     ["equal_control_gate_refused_blank_path"] = blankProbe.Refused && blankProbe.Reason == "blank",
                     ["equal_control_gate_refused_absent_path"] = absentProbe.Refused && absentProbe.Reason == "absent",
                     ["equal_control_gate_refused_aliased_junction"] = aliasProbe.Refused && aliasProbe.Reason == "aliased-reparse",
+                    ["equal_control_gate_refused_aliased_parent"] = parentProbe.Refused && parentProbe.Reason == "aliased-parent",
+                    ["equal_control_gate_preexisting_candidate_not_deleted"] = equalControlPreexistingNotDeleted,
                     ["equal_control_gate_refused_previously_used"] = usedProbe.Refused && usedProbe.Reason == "previously-used",
                     ["equal_control_gate_probes_zero_real_calls"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(probesObserved),
                     ["equal_control_gate_admitted_fresh_empty_dir"] = equalGateAdmittedFresh

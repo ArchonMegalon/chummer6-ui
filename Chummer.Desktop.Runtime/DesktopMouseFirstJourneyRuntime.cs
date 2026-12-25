@@ -453,7 +453,7 @@ public static class DesktopMouseFirstJourneyRuntime
     /// (the exact validator the counting store resolves through) with a
     /// candidate path WITHOUT touching any real store. Returns
     /// (refused, reason) where reason is blank/relative-path/absent/
-    /// aliased-reparse/aliased-second-path/previously-used, or
+    /// aliased-reparse/aliased-parent/aliased-second-path/previously-used, or
     /// (false, "admitted") when a fresh empty directory is accepted.</summary>
     public static (bool Refused, string Reason) ProbeSr6EqualControlStoreGate(string? candidate)
     {

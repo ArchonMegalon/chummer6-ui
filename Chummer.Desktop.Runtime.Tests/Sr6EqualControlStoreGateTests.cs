@@ -92,4 +92,55 @@ public sealed class Sr6EqualControlStoreGateTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [TestMethod]
+    public void Gate_refuses_aliased_parent_directory()
+    {
+        // Gen38 (item 3): a REAL EMPTY directory UNDER a junction parent -
+        // the leaf reparse check alone would admit it; the ancestor walk refuses it.
+        string target = Path.Combine(Path.GetTempPath(), "t79_ptarget_" + Guid.NewGuid().ToString("N"));
+        string junction = Path.Combine(Path.GetTempPath(), "t79_pjunction_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(target);
+        try
+        {
+            _ = DesktopMouseFirstJourneyRuntime.CreateSr6EqualControlJunctionForQa(junction, target);
+            string child = Path.Combine(junction, "child");
+            Directory.CreateDirectory(child);
+            (bool Refused, string Reason) = DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(child);
+            Assert.IsTrue(Refused);
+            Assert.AreEqual("aliased-parent", Reason);
+            // the refused candidate must SURVIVE the probe (the gate never deletes)
+            Assert.IsTrue(Directory.Exists(child));
+        }
+        finally
+        {
+            if (Directory.Exists(junction))
+            {
+                Directory.Delete(junction, recursive: false);
+            }
+            Directory.Delete(target, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void Gate_refusal_preserves_preexisting_candidate()
+    {
+        // Gen38 (item 3): a refused pre-existing candidate is never deleted by the gate.
+        string dir = Path.Combine(Path.GetTempPath(), "t79_used_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string marker = Path.Combine(dir, "stale-ledger.json");
+        File.WriteAllText(marker, "{}");
+        try
+        {
+            (bool Refused, string Reason) = DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(dir);
+            Assert.IsTrue(Refused);
+            Assert.AreEqual("previously-used", Reason);
+            Assert.IsTrue(File.Exists(marker));
+            Assert.IsTrue(Directory.Exists(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
