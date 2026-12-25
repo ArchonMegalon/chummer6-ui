@@ -46,15 +46,15 @@ SEALED_NEXT_AUTHORITY_ORACLE_PATH = "config/ui-next-authority-oracle-v10.json"
 SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
     "chummer6-ui.sealed-next-authority-cache-production/v1"
 )
-SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'd6f4e5e999a62d99e937c9142df1e5f7d7bb955e',
-                   'commit': 'b1191b77bf3d331f2c3c3626735570a640625d53',
+SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'e23bf27bd71449cf555d703de03e8776066e36aa',
+                   'commit': 'c82560478a11ed1e8d75b24b5a490b2101418144',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': '5032a5b1f677c56b8e95f0c163caa0bb86c615b16f1ac1b3edb7db89c7c3ac88',
+                   'rawSha256': 'c1325f4025e13d28a037d4d175b77b9176fffdf8da4445966d0172a09ee0d606',
                    'rawSizeBytes': 82338,
-                   'semanticCanonicalSha256': '5032a5b1f677c56b8e95f0c163caa0bb86c615b16f1ac1b3edb7db89c7c3ac88',
+                   'semanticCanonicalSha256': 'c1325f4025e13d28a037d4d175b77b9176fffdf8da4445966d0172a09ee0d606',
                    'semanticCanonicalSizeBytes': 82338,
-                   'tree': '0bba056c9fbcda9cb7e8b5d6764097456860aa31'},
+                   'tree': '165eb72613ca586c1273a4109ff7020dbe168a29'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 SPLIT_PRESEAL_VERIFIER_PATH = Path(__file__).with_name(
