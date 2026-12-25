@@ -768,6 +768,157 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
     }
 
 
+    [TestMethod]
+    public void Journey_slider_release_refuses_missing_final_hit()
+    {
+        // Gen38 (item 1): the post-release route check must refuse a MISSING
+        // final hit - if nothing hit-tests at the release point after the
+        // gesture, the route is unverifiable and the gesture is refused even
+        // though the value itself moved. The beforeRelease hook disables hit
+        // testing on the whole content between press and release.
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+            try
+            {
+                void RenderFrame()
+                {
+                    Pump(window);
+                    global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                RenderFrame();
+                var slider = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+                double before = slider.Value;
+
+                var ex = Assert.Throws<InvalidOperationException>(() =>
+                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.StepPrioritySlider(
+                        window, "BOD", 1, () => { },
+                        beforeRelease: () =>
+                        {
+                            // Disabling the WINDOW root makes the whole composed tree
+                            // non-hit-testable; InputHitTest then returns null at the
+                            // release point (the true missing-final-hit shape).
+                            window.IsHitTestVisible = false;
+                            RenderFrame();
+                        }));
+                Assert.IsTrue(
+                    ex.Message.Contains("NO hit target after the gesture (strict acceptance)"),
+                    ex.Message);
+                Assert.AreEqual(before + 1d, slider.Value,
+                    "the value moved but the unverifiable route must still be refused");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [TestMethod]
+    public void Journey_slider_release_refuses_overlay_inside_slider_outside_track()
+    {
+        // Gen38 (item 1): the post-release route check must refuse an overlay
+        // INSIDE the same slider but OUTSIDE the authorized track subtree -
+        // the gen37 post-release check accepted it because it only required
+        // the post-gesture hit to be inside the SLIDER. The overlay is added
+        // to the track's parent panel (inside the slider template) between
+        // press and release, spanning the track region.
+        CharacterCreationAiFinishGateAvaloniaTests.WithHeadlessUi(() =>
+        {
+            var fixture = CreateFixture();
+            var service = new FakeAttributesService(fixture.State);
+            var overview = CreateOverview(fixture.State, service);
+            var presenter = new CharacterCreationAttributesInteractionPresenter(service);
+            var state = presenter.Load(overview).State!;
+            var window = new CreationAttributesAllocationWindow(presenter, state, () => overview);
+            window.Show();
+            try
+            {
+                void RenderFrame()
+                {
+                    Pump(window);
+                    global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                RenderFrame();
+                var slider = FindAttributeControl<Slider>(window, "creation-attributes-priority-slider-BOD");
+                var track = slider.GetVisualDescendants().OfType<global::Avalonia.Controls.Primitives.Track>().Single();
+                double before = slider.Value;
+
+                var ex = Assert.Throws<InvalidOperationException>(() =>
+                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.StepPrioritySlider(
+                        window, "BOD", 1, () => { },
+                        beforeRelease: () =>
+                        {
+                            // Place the overlay in the track's ancestor Grid at a
+                            // ZIndex ABOVE the track branch: measured fact - the
+                            // thumb (authorized post-release shape) otherwise sits
+                            // at the release point and wins the hit test at equal
+                            // z-order, making the scenario a template race. The
+                            // ZIndex pin is the deterministic interception shape.
+                            var grid = track.GetVisualAncestors()
+                                .OfType<global::Avalonia.Controls.Grid>()
+                                .First(g => g.Bounds.Width >= track.Bounds.Width);
+                            var overlay = new global::Avalonia.Controls.Border
+                            {
+                                Background = global::Avalonia.Media.Brushes.Transparent,
+                                IsHitTestVisible = true,
+                            };
+                            grid.Children.Add(overlay);
+                            overlay.ZIndex = 1000;
+                            global::Avalonia.Controls.Grid.SetColumnSpan(overlay, int.MaxValue);
+                            global::Avalonia.Controls.Grid.SetRowSpan(overlay, int.MaxValue);
+                            // Pump until the overlay actually occupies the track region
+                            // (a zero-bounds overlay is skipped by hit testing).
+                            for (int pump = 0; pump < 40; pump++)
+                            {
+                                RenderFrame();
+                                if (overlay.Bounds.Width >= 1 && overlay.Bounds.Height >= 1)
+                                    break;
+                            }
+                            if (overlay.Bounds.Width < 1 || overlay.Bounds.Height < 1)
+                                throw new InvalidOperationException(
+                                    "overlay never arranged (bounds remain degenerate after 40 pumps)");
+                            // Self-verify the constructed interception shape at the
+                            // track's center: the overlay must genuinely win the hit
+                            // test there, inside the slider subtree but OUTSIDE the
+                            // track subtree - otherwise this test's premise is void.
+                            var center = track.TranslatePoint(
+                                new global::Avalonia.Point(track.Bounds.Width / 2, track.Bounds.Height / 2),
+                                window)!.Value;
+                            var interceptor = window.InputHitTest(center) as global::Avalonia.Visual;
+                            if (interceptor is null
+                                || !(ReferenceEquals(interceptor, overlay) || overlay.IsVisualAncestorOf(interceptor)))
+                                throw new InvalidOperationException(
+                                    "overlay does not intercept the track center (premise void): resolved="
+                                    + (interceptor?.GetType().Name ?? "null"));
+                            if (track.IsVisualAncestorOf(interceptor))
+                                throw new InvalidOperationException(
+                                    "interceptor is inside the track subtree (premise void): "
+                                    + interceptor.GetType().Name);
+                        }));
+                Assert.IsTrue(
+                    ex.Message.Contains("no longer hit-tests inside the authorized track (strict acceptance)"),
+                    ex.Message);
+                Assert.AreEqual(before + 1d, slider.Value,
+                    "the value moved but the intercepted route must still be refused");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     // Routed track tap on a slider's real track (two-slider window: used on
     // BOTH the priority and the karma sliders). Same idiom as the drag test.
     private static void RoutedTrackTap(Window window, Slider slider, ulong stamp)
