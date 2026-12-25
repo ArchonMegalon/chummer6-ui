@@ -1932,6 +1932,18 @@ internal static class DesktopMouseFirstJourneyRunner
                 await WaitForWizardControlAsync(window, steps, journeyTimeout.Token);
             await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "02-creation-wizard-open");
 
+            // Gen38 (item 1, part 2): compact-wizard ordinary-creation leg.
+            // Env-gated so canonical scenarios are untouched. The leg drives
+            // the first two Next actions with ordinary clicks, verifies the
+            // bottom status, no side rails, slider-only attributes, writes its
+            // own receipt, and exits the process with pass.
+            if (string.Equals(Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_COMPACT_WIZARD"),
+                "1", StringComparison.OrdinalIgnoreCase))
+            {
+                await ExerciseCompactWizardOrdinaryCreationAsync(
+                    window, wizard, context, screenshotPaths, steps, journeyTimeout.Token, recordPointerAction);
+            }
+
             // The method step gates the rest of creation on an authoritative
             // Priority assignment (prerequisite draft). Drive the Priority
             // table with the canonical spread from the Core prerequisite tests.
@@ -15710,6 +15722,32 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         return "center=no-scrollviewer;";
     }
 
+    // gen36 strict acceptance (T64): a control is a reachable hit target
+    // only when its FULL translated bounds lie inside the owning window's
+    // client area. A clipped or obscured control has no real hit target;
+    // strict acceptance requires reach=reachable and rejects anything else.
+    private static string DescribeReachabilityForProbe(Control control)
+    {
+        global::Avalonia.Controls.TopLevel? topLevel = global::Avalonia.Controls.TopLevel.GetTopLevel(control);
+        if (topLevel is null)
+            return "reach=no-toplevel;";
+        global::Avalonia.Point? topLeft = control.TranslatePoint(new global::Avalonia.Point(0, 0), topLevel);
+        global::Avalonia.Point? bottomRight = control.TranslatePoint(
+            new global::Avalonia.Point(control.Bounds.Width, control.Bounds.Height), topLevel);
+        if (topLeft is not { } tl || bottomRight is not { } br)
+            return "reach=no-transform;";
+        double clientW = topLevel.ClientSize.Width;
+        double clientH = topLevel.ClientSize.Height;
+        bool reachable = tl.X >= 0 && tl.Y >= 0 && br.X <= clientW && br.Y <= clientH
+            && br.X > tl.X && br.Y > tl.Y;
+        return "reach=" + (reachable ? "reachable" : "obscured")
+            + ";tl=" + tl.ToString()
+            + ";br=" + br.ToString()
+            + ";client=" + clientW.ToString("F0", global::System.Globalization.CultureInfo.InvariantCulture)
+            + "x" + clientH.ToString("F0", global::System.Globalization.CultureInfo.InvariantCulture)
+            + ";";
+    }
+
     // T957b: receipt evidence - the pressed target's ancestor chain with
     // per-node visibility/hit-test flags, so a swallowed press is diagnosable
     // from the journey receipt alone.
@@ -19309,10 +19347,321 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         RecordStep(steps, "manual deep-stage leg complete; returning to ordinary Next walk");
     }
 
+    // Gen38 (item 1, part 2): ORDINARY creation at 150% DPI through the compact
+    // wizard: the leg drives exactly the FIRST TWO Next actions (the method
+    // step's Continue and the priority step's Continue) with ordinary clicks,
+    // then verifies the three asked properties: the bottom status text
+    // (creation-wizard-status) is populated after each Next; NO side rails
+    // render (exactly one navigation rail); and the attributes step is
+    // slider-only. The leg writes its own receipt (env
+    // CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_COMPACT_WIZARD_RECEIPT) and EXITS the
+    // journey process with status pass. Distinct evidence: the two Next actions
+    // are genuine pointer gestures recorded in the observed-input trace; the
+    // status/rail/slider observations are direct property reads recorded in the
+    // receipt with the exact observed values.
+    private static async Task ExerciseCompactWizardOrdinaryCreationAsync(
+        MainWindow window,
+        CharacterCreationWizardControl wizard,
+        DesktopMouseFirstJourneyContext context,
+        List<string> screenshotPaths,
+        List<string> steps,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        RecordStep(steps, "compact-wizard leg: ordinary creation through the first two Next actions");
+
+        // Next 1 is the method screen's Next: the wizard renders the priority
+        // table directly on the method step and its bottom-bar Next stays
+        // disabled until the prerequisite draft is confirmed. The leg first
+        // drives the priority table with the same ordinary pointer clicks the
+        // canonical flow uses, then presses the screen's Next ("Confirm
+        // priorities"), then presses the bottom-bar Next ("Next") into
+        // attributes. All interactions are genuine pointer gestures recorded
+        // in the observed-input trace; the status/rail/slider observations
+        // are direct property reads recorded with the exact observed values.
+        await WaitForAsync(
+            steps,
+            "priority confirm affordance available on the method step",
+            () => wizard.PriorityGridHost.Children.Count > 0
+                && wizard.PriorityConfirmButton.IsVisible,
+            ct);
+
+        string statusBefore = ReadWizardStatusText(wizard);
+        RecordStep(steps, "compact-wizard status before Next 1: " + statusBefore);
+        if (string.IsNullOrWhiteSpace(statusBefore))
+        {
+            throw new InvalidOperationException(
+                "compact-wizard leg: the bottom status text is EMPTY on the method step");
+        }
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "02c-compact-method");
+
+        foreach ((string Category, string Rank) priorityPick in new[]
+                 {
+                     ("heritage", "A"),
+                     ("talent", "E"),
+                     ("attributes", "B"),
+                     ("skills", "C"),
+                     ("resources", "D"),
+                 })
+        {
+            string categoryLocal = priorityPick.Category;
+            string rankLocal = priorityPick.Rank;
+            await ClickWizardButtonUntilEffectAsync(
+                wizard,
+                $"creation-wizard-priority-{categoryLocal}-{rankLocal}",
+                $"compact-wizard priority selection recorded for {categoryLocal}={rankLocal}",
+                () => wizard.GetPrioritySelections().TryGetValue(categoryLocal, out string? picked)
+                    && string.Equals(picked, rankLocal, StringComparison.Ordinal),
+                steps,
+                ct,
+                recordPointerAction);
+        }
+
+        await WaitForAsync(
+            steps,
+            "compact-wizard heritage choices rendered for rank A",
+            () => wizard.GetPriorityHeritageChoices().Any(choice => choice.IsEnabled),
+            ct);
+        string heritageChoiceId = await Dispatcher.UIThread.InvokeAsync(() =>
+            wizard.GetPriorityHeritageChoices().FirstOrDefault(c => c.IsEnabled).SelectionId);
+        await ClickWizardButtonUntilEffectAsync(
+            wizard,
+            "creation-wizard-priority-heritage-choice-" + heritageChoiceId,
+            "compact-wizard heritage choice recorded",
+            () => string.Equals(wizard.GetPriorityHeritageSelectionId(), heritageChoiceId, StringComparison.Ordinal),
+            steps,
+            ct,
+            recordPointerAction);
+
+        await WaitForAsync(
+            steps,
+            "compact-wizard talent choices rendered for rank E",
+            () => wizard.GetPriorityTalentChoices().Any(choice => choice.IsEnabled),
+            ct);
+        string talentChoiceId = await Dispatcher.UIThread.InvokeAsync(() =>
+            wizard.GetPriorityTalentChoices().FirstOrDefault(c => c.IsEnabled).SelectionId);
+        await ClickWizardButtonUntilEffectAsync(
+            wizard,
+            "creation-wizard-priority-talent-choice-" + talentChoiceId,
+            "compact-wizard talent choice recorded",
+            () => string.Equals(wizard.GetPriorityTalentSelectionId(), talentChoiceId, StringComparison.Ordinal),
+            steps,
+            ct,
+            recordPointerAction);
+
+        await WaitForAsync(
+            steps,
+            "compact-wizard priority confirm enabled with a complete assignment",
+            () => wizard.PriorityConfirmButton.IsEnabled,
+            ct);
+
+        // Next 1: the method screen's own Next ("Confirm priorities").
+        await ClickWizardButtonUntilEffectAsync(
+            wizard,
+            "creation-wizard-priority-confirm",
+            "compact-wizard Next 1 accepted (priority draft recorded)",
+            () => wizard.IsPriorityConfirmed,
+            steps,
+            ct,
+            recordPointerAction);
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "02c-compact-priority-confirmed");
+
+        string statusAfterFirst = ReadWizardStatusText(wizard);
+        RecordStep(steps, "compact-wizard status after Next 1: " + statusAfterFirst);
+        if (string.IsNullOrWhiteSpace(statusAfterFirst))
+        {
+            throw new InvalidOperationException(
+                "compact-wizard leg: the bottom status text is EMPTY after the first Next action");
+        }
+
+        // Next 2: the advance into attributes. On Priority builds the wizard
+        // auto-advances to attributes the moment the authoritative draft is
+        // recorded (proven ordinary behavior: "no nav click needed"); otherwise
+        // the bottom-bar Next becomes enabled on the method step. Accept either.
+        bool attributesAutoAdvanced = await WaitForConditionWithinAsync(
+            () => string.Equals(
+                wizard.StateForAutomation()?.Steps.FirstOrDefault(step => step.IsSelected)?.StepId,
+                "attributes",
+                StringComparison.Ordinal),
+            ct,
+            TimeSpan.FromSeconds(8));
+        string next2Path = attributesAutoAdvanced ? "auto-advance" : "continue-press";
+        if (!attributesAutoAdvanced)
+        {
+            await WaitForAsync(
+                steps,
+                "compact-wizard continue affordance enabled after the priority draft",
+                () => wizard.StateForAutomation() is { CanContinue: true, ActiveStepId: "method" },
+                ct);
+            await ClickWizardButtonUntilEffectAsync(
+                wizard,
+                "creation-wizard-continue",
+                "compact-wizard Next 2 accepted (attributes step reached)",
+                () => string.Equals(
+                    wizard.StateForAutomation()?.Steps.FirstOrDefault(step => step.IsSelected)?.StepId,
+                    "attributes",
+                    StringComparison.Ordinal),
+                steps,
+                ct,
+                recordPointerAction);
+        }
+        else
+        {
+            RecordStep(steps, "compact-wizard Next 2: wizard auto-advanced to attributes after the priority draft (no nav click needed)");
+        }
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "02c-compact-attributes");
+
+        string statusAfterSecond = ReadWizardStatusText(wizard);
+        RecordStep(steps, "compact-wizard status after Next 2: " + statusAfterSecond);
+        if (string.IsNullOrWhiteSpace(statusAfterSecond))
+        {
+            throw new InvalidOperationException(
+                "compact-wizard leg: the bottom status text is EMPTY after the second Next action");
+        }
+
+        // NO side rails: the compact wizard renders NO rail-like panel
+        // (automation id containing 'rail') anywhere in its visual tree - the
+        // step navigation is the WizardStepCounter caption, not a side rail.
+        int railCount = wizard.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.Panel>()
+            .Count(p => AutomationProperties.GetAutomationId(p) is string aid
+                && aid.Contains("rail", StringComparison.OrdinalIgnoreCase));
+        if (railCount != 0)
+        {
+            throw new InvalidOperationException(
+                "compact-wizard leg: expected NO side rails on the compact wizard, observed " + railCount);
+        }
+
+        // Slider-only attributes: the wizard's attributes step itself embeds NO
+        // sliders - it offers the allocate-attributes affordance that opens the
+        // sliders-only CreationAttributesAllocationWindow modal (the same modal
+        // the canonical deep leg drives). The census therefore:
+        //   1. asserts the allocate affordance is present and enabled;
+        //   2. opens the modal through the genuine pointer path;
+        //   3. inside the MODAL: priority sliders >= 1, attribute ComboBoxes == 0;
+        //   4. closes the modal with Cancel (no mutation) and records the counts.
+        await WaitForAsync(
+            steps,
+            "compact-wizard allocate-attributes affordance available",
+            () => FindWizardAutomationButton(wizard, "creation-wizard-allocate-attributes") is { } ab
+                && ab.IsVisible
+                && ab.IsEffectivelyEnabled,
+            ct);
+        await ClickWizardButtonUntilEffectAsync(
+            wizard,
+            "creation-wizard-allocate-attributes",
+            "compact-wizard leg: attributes allocation modal opened",
+            () => App.Current.ApplicationLifetime switch
+            {
+                IClassicDesktopStyleApplicationLifetime desktop => desktop.Windows
+                    .OfType<CreationAttributesAllocationWindow>()
+                    .Any(),
+                _ => false,
+            },
+            steps,
+            ct,
+            recordPointerAction);
+        CreationAttributesAllocationWindow? attrModal = null;
+        await WaitForConditionWithinAsync(
+            () =>
+            {
+                attrModal = App.Current.ApplicationLifetime switch
+                {
+                    IClassicDesktopStyleApplicationLifetime desktop => desktop.Windows
+                        .OfType<CreationAttributesAllocationWindow>()
+                        .FirstOrDefault(),
+                    _ => null,
+                };
+                return attrModal is not null;
+            },
+            ct,
+            TimeSpan.FromSeconds(10));
+        if (attrModal is null)
+        {
+            throw new InvalidOperationException(
+                "compact-wizard leg: the attributes allocation modal did not open (slider-only census unavailable)");
+        }
+        ForceHeadlessLayoutPump(attrModal);
+        attrModal.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        var attrCombos = attrModal.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.ComboBox>()
+            .Where(cb => AutomationProperties.GetAutomationId(cb) is string aid
+                && aid.Contains("attribute", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (attrCombos.Count != 0)
+        {
+            throw new InvalidOperationException(
+                "compact-wizard leg: the attributes modal must be slider-only; observed "
+                + attrCombos.Count + " attribute picker ComboBox(es)");
+        }
+        int attrSliders = attrModal.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.Slider>()
+            .Count(s => AutomationProperties.GetAutomationId(s) is string aid
+                && aid.StartsWith(CreationAttributesAllocationWindow.PrioritySliderAutomationIdPrefix, StringComparison.Ordinal));
+        if (attrSliders < 1)
+        {
+            throw new InvalidOperationException(
+                "compact-wizard leg: the attributes modal shows no priority sliders (slider-only requirement)");
+        }
+        RecordStep(steps, "compact-wizard modal census: sliders=" + attrSliders + " attributeCombos=0");
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "02c-compact-attributes-modal");
+        // No-mutation close via the modal's own Cancel affordance (the same
+        // atomic-click discipline the deep leg uses for its confirm press).
+        string cancelDiag = await ClickControlAtomicallyAsync(
+            attrModal, CreationAttributesAllocationWindow.CancelButtonAutomationId);
+        recordPointerAction();
+        RecordStep(steps, "compact-wizard modal cancel click " + cancelDiag);
+        bool modalClosed = await WaitForConditionWithinAsync(
+            () => !attrModal.IsVisible,
+            ct,
+            TimeSpan.FromSeconds(20));
+        if (!modalClosed)
+        {
+            throw new InvalidOperationException(
+                "compact-wizard leg: the attributes allocation modal did not close after cancel");
+        }
+        RecordStep(steps, "compact-wizard modal closed (no mutation)");
+
+        string? receiptPath = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_COMPACT_WIZARD_RECEIPT");
+        if (string.IsNullOrWhiteSpace(receiptPath))
+        {
+            throw new InvalidOperationException(
+                "compact-wizard leg: CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_COMPACT_WIZARD_RECEIPT is not set.");
+        }
+        File.WriteAllText(receiptPath, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workflowId = "win012-gen38-compact-wizard-ordinary-creation",
+            status = "pass",
+            next2Path,
+            statusBeforeNext1 = statusBefore,
+            statusAfterNext1 = statusAfterFirst,
+            statusAfterNext2 = statusAfterSecond,
+            railCount,
+            attributeSliderCount = attrSliders,
+            attributeComboBoxCount = 0,
+            timestamp = DateTime.UtcNow.ToString("o")
+        }));
+        RecordStep(steps, "compact-wizard leg: receipt written " + receiptPath);
+        RecordStep(steps, "compact-wizard leg: PASS - ordinary creation through first two Next actions verified");
+        Console.WriteLine("[mouse-first-journey] compact-wizard leg: PASS - status/rails/sliders verified");
+        Environment.Exit(0);
+    }
+
+
+    private static string ReadWizardStatusText(CharacterCreationWizardControl wizard)
+    {
+        return wizard.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.TextBlock>()
+            .FirstOrDefault(tb => AutomationProperties.GetAutomationId(tb) == "creation-wizard-status")
+            ?.Text ?? string.Empty;
+    }
+
     // Exercise the same track and funding pool for both allocation and undo.
     // Count only a complete pointer gesture observed on the intended slider.
     internal static bool StepPrioritySlider(
-        CreationAttributesAllocationWindow dialog, string attribute, int step, Action recordPointerAction)
+        CreationAttributesAllocationWindow dialog, string attribute, int step, Action recordPointerAction,
+        Action<string>? recordGestureDetail = null, Action? beforeRelease = null)
     {
         if (step is not (1 or -1))
             throw new ArgumentOutOfRangeException(nameof(step));
@@ -19333,27 +19682,109 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             || TopLevel.GetTopLevel(slider) != dialog || slider.Value != before)
             throw new InvalidOperationException("Priority slider is not ready for input: " + attribute);
 
-        // A thumb can overlap the center of the target interval while it
-        // moves. Hit-test inside the interval before dispatching one gesture.
+        // Dispatch one gesture on the track itself. gen36 (T69): the gesture
+        // target is re-derived through the window input path - pump the
+        // freshly opened modal scene, then run a FRESH hit test at the
+        // actual gesture point. The R260-era note that the window hit test
+        // mis-fires at 150% DPI is superseded: the gen36 receipts show the
+        // miss only happened without a layout pump. A null hit-test result
+        // fails closed; a target outside the slider subtree is a
+        // covered-slider refusal. The gesture is still raised on the track
+        // through the real pointer path (the same idiom the merged headless
+        // tests assert in RoutedTrackTap); press/release observation and
+        // the post-condition asserts below are unchanged.
         double left = Math.Max(slider.Minimum, target - 0.5);
         double right = Math.Min(slider.Maximum, target + 0.5);
-        Control? hit = null;
+        double value = left + 0.5 * (right - left);
+        // default satisfies definite assignment only; every authorized path
+        // (hitTestAuthorized == true) has assigned point = pt inside the probe loop,
+        // and the !hitTestAuthorized guard throws before any use below.
         Point point = default;
-        foreach (double fraction in new[] { 0.5, 0.8, 0.2 })
+        bool hitTestAuthorized = false;
+        string hitTestDetail = "none";
+        Control? resolvedGestureTarget = null;
+        for (int probeAttempt = 0; probeAttempt < 3 && !hitTestAuthorized; probeAttempt++)
         {
-            double value = left + fraction * (right - left);
+            ForceHeadlessLayoutPump(dialog);
+            dialog.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
             double x = (value - slider.Minimum) / (slider.Maximum - slider.Minimum) * track.Bounds.Width;
-            if (track.TranslatePoint(new Point(x, track.Bounds.Height / 2), dialog) is not { } candidate
-                || dialog.InputHitTest(candidate) is not Control control
-                || !(ReferenceEquals(control, slider) || slider.IsVisualAncestorOf(control))
-                || control is Thumb || control.GetVisualAncestors().OfType<Thumb>().Any())
-                continue;
-            hit = control;
-            point = candidate;
-            break;
+            var local = new Point(x, track.Bounds.Height / 2);
+            if (track.TranslatePoint(local, dialog) is not { } pt)
+            {
+                throw new InvalidOperationException(
+                    "Priority slider track is unmapped in the dialog: " + attribute);
+            }
+
+            point = pt;
+            var sliderTopLeft = slider.TranslatePoint(new Point(0, 0), dialog);
+            var sliderBottomRight = slider.TranslatePoint(
+                new Point(slider.Bounds.Width, slider.Bounds.Height), dialog);
+            if (sliderTopLeft is not { } st || sliderBottomRight is not { } sb)
+                throw new InvalidOperationException(
+                    "Priority slider track geometry is unmapped: " + attribute);
+            if (point.X < st.X || point.X > sb.X || point.Y < st.Y || point.Y > sb.Y)
+                throw new InvalidOperationException(
+                    "Priority slider track geometry is inconsistent: " + attribute
+                    + " :: point=" + point + " sliderTopLeft=" + st + " sliderBottomRight=" + sb
+                    + " :: renderScaling=" + dialog.RenderScaling.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture));
+            global::Avalonia.Size dialogClient = dialog.ClientSize;
+            if (point.X < 0 || point.Y < 0
+                || point.X > dialogClient.Width || point.Y > dialogClient.Height)
+                throw new InvalidOperationException(
+                    "Priority slider gesture point is obscured (outside the dialog viewport): " + attribute
+                    + " :: point=" + point
+                    + " :: client=" + dialogClient.Width.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + "x" + dialogClient.Height.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            object? hitResult = dialog.InputHitTest(point);
+            if (hitResult is Visual resolvedHit && resolvedHit is Control resolvedControl)
+            {
+                // gen37 item 1: authorize only the REAL gesture surface — the
+                // track subtree (track itself or a template descendant: the
+                // decrease/increase RepeatButtons and their borders). A target
+                // inside the slider but outside the track is an overlay inside
+                // the same slider intercepting the point -> covered refusal.
+                bool inSlider = ReferenceEquals(resolvedHit, slider) || slider.IsVisualAncestorOf(resolvedHit);
+                bool inTrack = ReferenceEquals(resolvedHit, track) || track.IsVisualAncestorOf(resolvedHit);
+                if (inSlider && inTrack)
+                {
+                    hitTestAuthorized = true;
+                    hitTestDetail = resolvedControl.GetType().Name;
+                    resolvedGestureTarget = resolvedControl;
+                }
+                else if (inSlider)
+                {
+                    throw new InvalidOperationException(
+                        "Priority slider gesture point is covered by an overlay inside the same slider (strict acceptance): "
+                        + attribute + " :: point=" + point
+                        + " :: resolved=" + resolvedControl.GetType().Name
+                        + " :: automationId=" + (AutomationProperties.GetAutomationId(resolvedControl) ?? "none"));
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        "Priority slider gesture point is covered by another control (strict acceptance): "
+                        + attribute + " :: point=" + point
+                        + " :: resolved=" + resolvedControl.GetType().Name
+                        + " :: automationId=" + (AutomationProperties.GetAutomationId(resolvedControl) ?? "none"));
+                }
+            }
+            else
+            {
+                hitTestDetail = "null";
+            }
         }
-        if (hit is null)
-            throw new InvalidOperationException("Priority slider track is obscured: " + attribute);
+        if (!hitTestAuthorized)
+            throw new InvalidOperationException(
+                "Priority slider gesture point has no hit target (strict acceptance): "
+                + attribute + " :: resolved=none");
+        // gen37 item 1: the gesture is delivered through the actual hit
+        // target resolved by the window input path (root-anchored pointer
+        // args against the dialog), NOT a hard-coded track assumption.
+        // The probe loop above already proved the target is live and inside
+        // the track subtree; resolvedGestureTarget is non-null here.
+        Control hit = resolvedGestureTarget!;
 
         var pointer = new Pointer(_nextSyntheticPointerId++, PointerType.Mouse, isPrimary: true);
         ulong stamp = unchecked((ulong)Environment.TickCount64);
@@ -19371,6 +19802,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         try
         {
             hit.RaiseEvent(press);
+            beforeRelease?.Invoke();
             hit.RaiseEvent(release);
         }
         finally
@@ -19382,6 +19814,41 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         if (!released || !press.Handled || slider.Value != target
             || AutomationProperties.GetAutomationId(slider) != id || TopLevel.GetTopLevel(slider) != dialog)
             throw new InvalidOperationException("Priority slider did not accept the requested step: " + attribute);
+
+        // gen38 item 1: STRICT post-release route check. The gesture is
+        // accepted ONLY when the same point still hit-tests INSIDE the
+        // authorized track subtree:
+        //  - a MISSING final hit (no visual at the release point) is refused;
+        //  - an overlay INSIDE the slider but OUTSIDE the track (e.g. a
+        //    transparent cover over the track) intercepts the final hit and is refused;
+        //  - the MOVED THUMB (a track descendant still under the release
+        //    point) is the accepted shape.
+        // Route detail records press target -> post-gesture target.
+        string routeRelease = "missing";
+        if (dialog.InputHitTest(point) is Visual postHit)
+        {
+            bool postInTrack = ReferenceEquals(track, postHit) || track.IsVisualAncestorOf(postHit);
+            bool postInSlider = ReferenceEquals(postHit, slider) || slider.IsVisualAncestorOf(postHit);
+            if (!postInTrack)
+            {
+                throw new InvalidOperationException(
+                    "Priority slider release point no longer hit-tests inside the authorized track (strict acceptance): "
+                    + attribute + " :: point=" + point
+                    + " :: post-gesture resolved=" + postHit.GetType().Name
+                    + " :: inSliderOnly=" + postInSlider
+                    + " :: automationId=" + (AutomationProperties.GetAutomationId(postHit) ?? "none"));
+            }
+            routeRelease = postHit.GetType().Name;
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                "Priority slider release point has NO hit target after the gesture (strict acceptance): "
+                + attribute + " :: point=" + point);
+        }
+        recordGestureDetail?.Invoke(
+            "slider gesture input=routed-synthetic (not physical mouse testing); target="
+            + hit.GetType().Name + " -> route after=" + routeRelease);
         recordPointerAction();
         return true;
     }
@@ -19484,6 +19951,98 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             + " (restricted to normal attributes)");
         int bumps = 0;
         int undos = 0;
+        // gen35 item-1 (T57): targeted racial-maxima drive. When
+        // CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_ATTR_TARGETS lists entries
+        // ("STR,BOD=8"), drive each named row to its projected maximum
+        // ("STR") or to the requested absolute rating ("BOD=8") through the
+        // same single-step slider gestures before the round-robin spends the
+        // remaining budget. This is the "Strength at maximum and Body 9"
+        // leg of the item-1 verification matrix: the shipped default rules
+        // allow only ONE attribute at its racial maximum at creation
+        // (CharacterCreationAttributePolicyAuthority.ResolveMaximumAttributesAtCap
+        // over allow2ndmaxattribute=false -> limit 1), so the legal positive
+        // variant is STR at its maximum plus BOD one rating below its own
+        // maximum; the two-at-max allocation is separately verified to be
+        // refused by the modal authority (recorded failure packet).
+        string? attrTargetsRaw = Environment.GetEnvironmentVariable(
+            "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_ATTR_TARGETS");
+        var attrTargets = new List<KeyValuePair<string, int?>>();
+
+        int? ParseTargetRating(string raw)
+        {
+            return string.Equals(raw, "MAX", StringComparison.OrdinalIgnoreCase)
+                ? (int?)null
+                : int.TryParse(raw, out int parsed)
+                    ? parsed
+                    : throw new InvalidOperationException(
+                        "attr-targets: unparsable requested rating: " + raw);
+        }
+
+        if (!string.IsNullOrWhiteSpace(attrTargetsRaw))
+        {
+            foreach (string part in attrTargetsRaw.Split(
+                ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                int separator = part.IndexOf('=');
+                if (separator < 0)
+                    attrTargets.Add(new KeyValuePair<string, int?>(
+                        part.Trim().ToUpperInvariant(), null));
+                else
+                    attrTargets.Add(new KeyValuePair<string, int?>(
+                        part[..separator].Trim().ToUpperInvariant(),
+                        ParseTargetRating(part[(separator + 1)..].Trim())));
+            }
+        }
+        var confirmedProjections = new Dictionary<string, (int Cur, int Max)>(StringComparer.Ordinal);
+        if (attrTargets.Count > 0)
+        {
+            foreach (KeyValuePair<string, int?> attrTarget in attrTargets)
+            {
+                string attr = attrTarget.Key;
+                int? requested = attrTarget.Value;
+                if (Array.IndexOf(attrOrder, attr) < 0)
+                    throw new InvalidOperationException(
+                        "attr-targets: requested attribute is not an allocatable row: " + attr);
+                if (!TryParseProjection(
+                        FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
+                        out int targetCurrent, out int targetMax))
+                    throw new InvalidOperationException(
+                        "attr-targets: projection unreadable for " + attr);
+                int targetRating = requested ?? targetMax;
+                if (targetRating > targetMax)
+                    throw new InvalidOperationException(
+                        "attr-targets: requested rating exceeds the projected maximum for " + attr
+                        + ": " + targetRating + " > " + targetMax);
+                RecordStep(steps, "attr-targets: driving " + attr + " from " + targetCurrent + "/" + targetMax
+                    + " to " + targetRating + (requested is null ? " (projected maximum)" : " (requested)"));
+                int guard = 0;
+                while (targetCurrent < targetRating)
+                {
+                    if (++guard > 12)
+                        throw new InvalidOperationException(
+                            "attr-targets: " + attr + " did not reach its requested rating within 12 single steps");
+                    if (!await Dispatcher.UIThread.InvokeAsync(() =>
+                            StepPrioritySlider(attrDialog, attr, 1, recordPointerAction,
+                                d => RecordStep(steps, "attr-gesture " + attr + ": " + d))))
+                        throw new InvalidOperationException(
+                            "attr-targets: slider refused the step toward the requested rating: " + attr);
+                    bumps++;
+                    Dispatcher.UIThread.RunJobs();
+                    if (!TryParseProjection(
+                            FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
+                            out targetCurrent, out targetMax))
+                        throw new InvalidOperationException(
+                            "attr-targets: projection unreadable after step for " + attr);
+                }
+                if (targetCurrent != targetRating)
+                    throw new InvalidOperationException(
+                        "attr-targets: " + attr + " ended below its requested rating: "
+                        + targetCurrent + " < " + targetRating);
+                RecordStep(steps, "attr-targets: " + attr + " driven to " + targetCurrent
+                    + "/" + targetMax + (requested is null ? " (projected maximum reached)" : " (requested rating reached)")
+                    + " through " + guard + " slider gestures");
+            }
+        }
         for (int round = 0; round < 64; round++)
         {
             bool progressed = false;
@@ -19503,7 +20062,8 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                     continue;
 
                 bool bumped = await Dispatcher.UIThread.InvokeAsync(() =>
-                    StepPrioritySlider(attrDialog, attr, 1, recordPointerAction));
+                    StepPrioritySlider(attrDialog, attr, 1, recordPointerAction,
+                        d => RecordStep(steps, "attr-gesture " + attr + ": " + d)));
                 if (!bumped)
                     continue;
 
@@ -19518,7 +20078,8 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
 
                 // Core rejected this change. Undo through the same input route.
                 if (!await Dispatcher.UIThread.InvokeAsync(() =>
-                        StepPrioritySlider(attrDialog, attr, -1, recordPointerAction)))
+                        StepPrioritySlider(attrDialog, attr, -1, recordPointerAction,
+                            d => RecordStep(steps, "attr-gesture-undo " + attr + ": " + d))))
                     throw new InvalidOperationException("Cannot undo the Priority slider step: " + attr);
                 undos++;
                 Dispatcher.UIThread.RunJobs();
@@ -19538,6 +20099,18 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             RecordStep(steps, "manual leg: attributes priority allocation spent " + bumps
                 + " bumps with " + undos + " budget-rejected undos; final projections: "
                 + string.Join(",", finalProjections));
+        }
+        {
+            // gen35 item-1 (T57): capture the confirmed allocation so the
+            // Back/Next persistence leg below can assert the applied draft
+            // survived the round trip exactly as confirmed.
+            foreach (string attr in attrOrder)
+            {
+                if (TryParseProjection(
+                        FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
+                        out int confirmedCur, out int confirmedMax))
+                    confirmedProjections[attr] = (confirmedCur, confirmedMax);
+            }
         }
 
         await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-manual-attributes-typed");
@@ -19629,6 +20202,193 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             }
         }
 
+        if (string.Equals(
+                Environment.GetEnvironmentVariable(
+                    "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_BACKNEXT_CHECK"),
+                "1", StringComparison.Ordinal))
+        {
+            // gen35 item-1 (T57): Back/Next persistence leg. The wizard rests
+            // on the attributes step after the modal closes: walk Next to the
+            // following step, walk Back again, re-open the allocation modal,
+            // assert every confirmed projection survived the round trip
+            // exactly, re-confirm the identical allocation, and leave the
+            // wizard on the attributes step for the ordinary Next walk.
+            RecordStep(steps, "backnext: starting from active step "
+                + (wizard.StateForAutomation()?.ActiveStepId ?? "<none>"));
+            await ContinueWizardUntilStepAsync(window, wizard, CharacterCreationWizardStepIds.Skills, steps, ct);
+            await ClickWizardButtonUntilEffectAsync(
+                wizard,
+                "creation-wizard-back",
+                "backnext: Back returned the wizard to the attributes step",
+                () => string.Equals(
+                    wizard.StateForAutomation()?.ActiveStepId,
+                    CharacterCreationWizardStepIds.Attributes,
+                    StringComparison.Ordinal),
+                steps,
+                ct,
+                recordPointerAction);
+            CreationAttributesAllocationWindow? backnextDialog = null;
+            await ClickWizardButtonUntilEffectAsync(
+                wizard,
+                "creation-wizard-allocate-attributes",
+                "backnext: attributes allocation modal re-opened",
+                () =>
+                {
+                    backnextDialog = App.Current.ApplicationLifetime switch
+                    {
+                        IClassicDesktopStyleApplicationLifetime desktop => desktop.Windows
+                            .OfType<CreationAttributesAllocationWindow>()
+                            .FirstOrDefault(),
+                        _ => null,
+                    };
+                    return backnextDialog is not null;
+                },
+                steps,
+                ct,
+                recordPointerAction);
+            await WaitForConditionWithinAsync(
+                () => backnextDialog is not null,
+                ct,
+                TimeSpan.FromSeconds(10));
+            if (backnextDialog is null)
+                throw new InvalidOperationException(
+                    "backnext: the attributes allocation modal did not re-open after Back");
+            foreach (string attr in attrOrder)
+            {
+                if (!confirmedProjections.TryGetValue(attr, out (int Cur, int Max) expected))
+                    continue;
+                if (!TryParseProjection(
+                        FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
+                        out int backCur, out int backMax)
+                    || backCur != expected.Cur || backMax != expected.Max)
+                    throw new InvalidOperationException(
+                        "backnext: allocation for " + attr + " did not survive the Back/Next round trip: expected "
+                        + expected.Cur + "/" + expected.Max);
+            }
+            RecordStep(steps, "backnext: all " + confirmedProjections.Count
+                + " confirmed projections survived the Back/Next round trip");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-reopen-modal");
+            Button? backnextConfirm = FindWizardAutomationButton(backnextDialog, "creation-attributes-allocate-confirm");
+            RecordStep(steps, "backnext: re-opened modal confirm probe: " + (backnextConfirm is null
+                ? "absent"
+                : $"visible={backnextConfirm.IsVisible} enabled={backnextConfirm.IsEffectivelyEnabled}"));
+            // gen36 (T64): strict acceptance for the gen36 docked-action-bar
+            // fix. Direct dispatch and Close() cleanup cannot count: the
+            // cancel action must be delivered by the real synthetic-pointer
+            // input path to a REACHABLE hit target (full translated bounds
+            // inside the window client area), and the applied allocation
+            // must be unchanged when the modal re-opens after the cancel.
+            backnextDialog.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Button? backnextCancel = FindWizardAutomationButton(backnextDialog, "creation-attributes-cancel");
+            if (backnextCancel is null)
+                throw new InvalidOperationException(
+                    "backnext: the re-opened attributes modal has no cancel control");
+            string backnextCancelReach = DescribeReachabilityForProbe(backnextCancel);
+            RecordStep(steps, "backnext: cancel reachability " + backnextCancelReach);
+            if (!backnextCancelReach.Contains("reach=reachable", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel control is not a reachable hit target (strict acceptance): "
+                    + backnextCancelReach);
+            string backnextCancelDiag = await ClickControlAtomicallyAsync(backnextDialog, "creation-attributes-cancel");
+            recordPointerAction();
+            RecordStep(steps, "backnext: cancel click " + backnextCancelDiag);
+            if (!backnextCancelDiag.Contains("delivered=True", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel pointer not delivered to a reachable target (strict acceptance): "
+                    + backnextCancelDiag);
+            if (backnextCancelDiag.Contains("routedFallback", StringComparison.Ordinal)
+                && !backnextCancelDiag.Contains("routedFallbackSuppressed", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel was accepted via a routed-event fallback (strict acceptance): "
+                    + backnextCancelDiag);
+            bool backnextClosed = await WaitForConditionWithinAsync(
+                () => backnextDialog.IsVisible == false,
+                ct,
+                TimeSpan.FromSeconds(20));
+            if (!backnextClosed)
+                throw new InvalidOperationException(
+                    "backnext: the re-opened attributes modal did not close after cancel");
+            RecordStep(steps, "backnext: modal dismissed by real input; allocation draft retained");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-dismissed");
+            // Unchanged allocation on reopen: re-open the modal through the
+            // same wizard affordance and require every confirmed projection
+            // to still match; then dismiss once more through real input.
+            CreationAttributesAllocationWindow? backnextDialog2 = null;
+            await ClickWizardButtonUntilEffectAsync(
+                wizard,
+                "creation-wizard-allocate-attributes",
+                "backnext: attributes allocation modal re-opened after cancel",
+                () =>
+                {
+                    backnextDialog2 = App.Current.ApplicationLifetime switch
+                    {
+                        IClassicDesktopStyleApplicationLifetime desktop => desktop.Windows
+                            .OfType<CreationAttributesAllocationWindow>()
+                            .FirstOrDefault(),
+                        _ => null,
+                    };
+                    return backnextDialog2 is not null;
+                },
+                steps,
+                ct,
+                recordPointerAction);
+            await WaitForConditionWithinAsync(
+                () => backnextDialog2 is not null,
+                ct,
+                TimeSpan.FromSeconds(10));
+            if (backnextDialog2 is null)
+                throw new InvalidOperationException(
+                    "backnext: the attributes allocation modal did not re-open after cancel");
+            foreach (string attr in attrOrder)
+            {
+                if (!confirmedProjections.TryGetValue(attr, out (int Cur, int Max) expected))
+                    continue;
+                if (!TryParseProjection(
+                        FindAutomationTextBlock(backnextDialog2, "creation-attributes-projection-" + attr)?.Text,
+                        out int reopenCur, out int reopenMax)
+                    || reopenCur != expected.Cur || reopenMax != expected.Max)
+                    throw new InvalidOperationException(
+                        "backnext: allocation for " + attr + " changed after cancel-dismiss and reopen: expected "
+                        + expected.Cur + "/" + expected.Max);
+            }
+            RecordStep(steps, "backnext: allocation unchanged on reopen after cancel; all "
+                + confirmedProjections.Count + " projections still match");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-reopen-unchanged");
+            backnextDialog2.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Button? backnextCancel2 = FindWizardAutomationButton(backnextDialog2, "creation-attributes-cancel");
+            if (backnextCancel2 is null)
+                throw new InvalidOperationException(
+                    "backnext: the re-opened attributes modal has no cancel control (second pass)");
+            string backnextCancel2Reach = DescribeReachabilityForProbe(backnextCancel2);
+            RecordStep(steps, "backnext: cancel reachability (second pass) " + backnextCancel2Reach);
+            if (!backnextCancel2Reach.Contains("reach=reachable", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel control is not a reachable hit target on reopen (strict acceptance): "
+                    + backnextCancel2Reach);
+            string backnextCancel2Diag = await ClickControlAtomicallyAsync(backnextDialog2, "creation-attributes-cancel");
+            recordPointerAction();
+            RecordStep(steps, "backnext: cancel click (second pass) " + backnextCancel2Diag);
+            if (!backnextCancel2Diag.Contains("delivered=True", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel pointer not delivered on reopen (strict acceptance): "
+                    + backnextCancel2Diag);
+            if (backnextCancel2Diag.Contains("routedFallback", StringComparison.Ordinal)
+                && !backnextCancel2Diag.Contains("routedFallbackSuppressed", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "backnext: cancel on reopen was accepted via a routed-event fallback (strict acceptance): "
+                    + backnextCancel2Diag);
+            bool backnextClosed2 = await WaitForConditionWithinAsync(
+                () => backnextDialog2.IsVisible == false,
+                ct,
+                TimeSpan.FromSeconds(20));
+            if (!backnextClosed2)
+                throw new InvalidOperationException(
+                    "backnext: the re-opened attributes modal did not close after the second cancel");
+            RecordStep(steps, "backnext: strict cancel cycle complete; wizard rests on the attributes step");
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-strict-complete");
+        }
     }
 
     private static async Task RunDeepStageQualitiesAsync(
