@@ -21,6 +21,58 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
     private const string OriginDossierOnlineRoute = "/app";
     private const string NewCharacterPriorityWorkflowStateFieldId = "newCharacterPriorityWorkflowState";
     private const string NewCharacterPriorityLastChangedFieldId = "newCharacterPriorityLastChangedFieldId";
+    /// <summary>Hidden dialog-state field carrying resolver-priced gear catalog rows as JSON.</summary>
+    public const string GearCatalogPayloadFieldId = "uiGearCatalogPayload";
+
+    /// <summary>Hidden dialog-state field carrying the gear picker load status.</summary>
+    public const string GearCatalogStatusFieldId = "uiGearCatalogStatus";
+    /// <summary>Status value: resolver-priced rows are still loading off the UI thread.</summary>
+    public const string GearCatalogStatusLoading = "loading";
+    /// <summary>Status value: the load finished and the payload holds the priced rows.</summary>
+    public const string GearCatalogStatusReady = "ready";
+    /// <summary>Status value: the load failed or the catalog is unavailable (empty picker).</summary>
+    public const string GearCatalogStatusUnavailable = "unavailable";
+
+    /// <summary>One resolver-priced catalog row serialized into the hidden payload field.</summary>
+    public sealed record GearCatalogPayloadRow(
+        string Name,
+        string Group,
+        string Branch,
+        string Book,
+        string Source,
+        string Availability,
+        decimal BaseCost,
+        bool Affordable)
+    {
+        public static GearCatalogPayloadRow FromDialogRow(DesktopDialogGearCatalogRow row) =>
+            new(row.Name, row.Group, row.Branch, row.Book, row.Source, row.Availability, row.BaseCost, row.Affordable);
+
+        public DesktopDialogGearCatalogRow ToDialogRow() =>
+            new(Name, Group, Branch, Book, Source, Availability, BaseCost, Affordable);
+    }
+
+    /// <summary>Serialize rows into the hidden payload field value.</summary>
+    public static string EncodeGearCatalogPayload(IReadOnlyList<GearCatalogPayloadRow> rows) =>
+        System.Text.Json.JsonSerializer.Serialize(
+            rows,
+            new System.Text.Json.JsonSerializerOptions());
+
+    /// <summary>Parse the hidden payload field value back into rows.</summary>
+    public static IReadOnlyList<GearCatalogPayloadRow> DecodeGearCatalogPayload(string? payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload)) return System.Array.Empty<GearCatalogPayloadRow>();
+        try
+        {
+            var parsed = System.Text.Json.JsonSerializer.Deserialize<GearCatalogPayloadRow[]>(payload,
+                new System.Text.Json.JsonSerializerOptions());
+            return parsed ?? System.Array.Empty<GearCatalogPayloadRow>();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return System.Array.Empty<GearCatalogPayloadRow>();
+        }
+    }
+
     private const string NewCharacterMetatypeSearchFieldId = "newCharacterMetatypeSearch";
     private const string NewCharacterMetavariantFieldId = "newCharacterMetavariant";
     private const string NewCharacterForceFieldId = "newCharacterForce";
@@ -30,6 +82,33 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
     private const string NewCharacterPrioritySkillChoice2FieldId = "newCharacterPrioritySkillChoice2";
     private const string NewCharacterPrioritySkillChoice3FieldId = "newCharacterPrioritySkillChoice3";
     private const string NewCharacterPriorityWorkflowCanCommitFieldId = "newCharacterPriorityWorkflowCanCommit";
+
+    /// <summary>One resolver-priced gear catalog row offered to the gear selection dialog.</summary>
+    public sealed record DesktopDialogGearCatalogRow(
+        string Name,
+        string Group,
+        string Branch,
+        string Book,
+        string Source,
+        string Availability,
+        decimal BaseCost,
+        bool Affordable)
+    {
+        public string CandidateLine => Name + " — " + Branch + " — " + FormatNuyen(BaseCost);
+
+        public int AvailScore
+        {
+            get
+            {
+                int index = 0;
+                while (index < Availability.Length && !char.IsDigit(Availability[index])) index++;
+                int start = index;
+                while (index < Availability.Length && char.IsDigit(Availability[index])) index++;
+                return start == index ? int.MaxValue : int.Parse(Availability[start..index], CultureInfo.InvariantCulture);
+            }
+        }
+    }
+
 
     public DesktopDialogState CreateExplainTraceDialog(
         LocalizedRulesetExplainTrace? trace,
@@ -5140,13 +5219,18 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string search = (DesktopDialogFieldValueParser.GetValue(dialog, "uiGearSearch") ?? string.Empty).Trim();
         string requestedName = DesktopDialogFieldValueParser.GetValue(dialog, "uiGearName") ?? "Ares Predator V";
 
-        var options = new[]
+        // T73 item 2: resolver-priced options when a feed is present; legacy hardcoded catalog otherwise.
+        DesktopDialogGearCatalogRow[] options = ResolveGearCatalogOptions(dialog).ToArray();
+        string? catalogStatus = DesktopDialogFieldValueParser.GetValue(dialog, GearCatalogStatusFieldId);
+        bool statusPending = catalogStatus is not null
+            && !string.Equals(catalogStatus, GearCatalogStatusReady, StringComparison.Ordinal);
+        if (options.Length == 0 || statusPending)
         {
-            new { Name = "Ares Predator V", Group = "Firearms", Branch = "Pistols", Book = "Core Rulebook", Source = "Core Rulebook p. 424", CandidateLine = "Ares Predator V · Pistol · ¥725", Availability = "5R", AvailScore = 5, BaseCost = 725m, Affordable = true },
-            new { Name = "Armor Jacket", Group = "Armor", Branch = "Armor", Book = "Core Rulebook", Source = "Core Rulebook p. 437", CandidateLine = "Armor Jacket · Armor · ¥1,000", Availability = "12", AvailScore = 12, BaseCost = 1000m, Affordable = true },
-            new { Name = "Medkit Rating 6", Group = "General", Branch = "Medical", Book = "Core Rulebook", Source = "Core Rulebook p. 450", CandidateLine = "Medkit Rating 6 · Gear · ¥1,500", Availability = "8", AvailScore = 8, BaseCost = 1500m, Affordable = true },
-            new { Name = "Micro Trid Projector", Group = "Electronics", Branch = "Visual", Book = "Data Trails", Source = "Data Trails p. 58", CandidateLine = "Micro Trid Projector · Electronics · ¥2,100", Availability = "10", AvailScore = 10, BaseCost = 2100m, Affordable = false }
-        };
+            // Gen39 item 2: an empty picker never offers add actions or sample
+            // pricing; only the close route remains available, so a Career
+            // path can never confirm a sample purchase.
+            return BuildEmptyGearSelectionDialog(dialog);
+        }
 
         var filtered = options
             .Where(option => MatchesSelectionCategory(category, option.Branch, option.Group))
@@ -5222,6 +5306,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
                 ("uiGearCandidateList", candidateList, candidateList),
                 ("uiGearBrowseGrid", browseGrid, browseGrid),
                 ("uiGearName", selected.Name, selected.Name),
+                ("uiGearCost", cost.ToString("0.##", CultureInfo.InvariantCulture), cost.ToString("0.##", CultureInfo.InvariantCulture)),
                 ("uiGearSelectedBranch", selected.Branch, selected.Branch),
                 ("uiGearSource", selected.Source, selected.Source),
                 ("uiGearSelectionDetails", details, details),
@@ -5235,6 +5320,110 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             ("add", $"Add {selected.Name}", true),
             ("add_more", $"Add & More {selected.Name}", false));
     }
+
+    /// <summary>Resolver-priced rows when a feed is present; otherwise the legacy hardcoded catalog.</summary>
+    /// <summary>
+    /// Gen39 item 2: empty-picker render for dialogs whose payload field is
+    /// present but holds no priced rows, or whose catalog status is still
+    /// pending. Every pricing-derived field is cleared (no sample name, no
+    /// sample price ever shows) and the whole action list is replaced with a
+    /// single close route, so a Career path can never confirm a sample
+    /// purchase while rows load or when the catalog is unavailable.
+    /// </summary>
+    private static DesktopDialogState BuildEmptyGearSelectionDialog(DesktopDialogState dialog)
+    {
+        string? status = DesktopDialogFieldValueParser.GetValue(dialog, GearCatalogStatusFieldId);
+        bool loading = string.Equals(status, GearCatalogStatusLoading, StringComparison.Ordinal);
+        string note = loading
+            ? "Catalog loading | Resolver-priced rows are loading; the list stays empty until pricing completes."
+            : "Catalog unavailable | No resolver-priced rows are available for this career workspace.";
+        DesktopDialogState emptied = ReplaceDialogFields(
+            dialog,
+            ("uiGearCandidateList", "(no catalog rows)", "(no catalog rows)"),
+            ("uiGearBrowseGrid", string.Empty, string.Empty),
+            ("uiGearName", string.Empty, string.Empty),
+            ("uiGearCost", string.Empty, string.Empty),
+            ("uiGearSelectedBranch", string.Empty, string.Empty),
+            ("uiGearSource", string.Empty, string.Empty),
+            ("uiGearFilterSummary", note, note));
+        return emptied with { Actions = [new DesktopDialogAction("cancel", "Close", true)] };
+    }
+
+    /// <summary>
+    /// Gen39 item 2: converts a freshly opened gear_add dialog into the pending
+    /// resolver-priced picker: appends the hidden loading status field and
+    /// renders the empty state, so the first published dialog never offers the
+    /// legacy sample catalog on a Career path.
+    /// </summary>
+    public static DesktopDialogState PrepareGearCatalogPending(DesktopDialogState dialog)
+    {
+        if (dialog.Fields.Any(f => string.Equals(f.Id, GearCatalogStatusFieldId, StringComparison.Ordinal)))
+        {
+            return dialog; // already prepared
+        }
+        DesktopDialogState withStatus = dialog with
+        {
+            Fields = dialog.Fields.Append(new DesktopDialogField(
+                GearCatalogStatusFieldId,
+                "GearCatalogStatus",
+                GearCatalogStatusLoading,
+                string.Empty,
+                IsReadOnly: true,
+                InputType: "hidden",
+                LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden)).ToArray()
+        };
+        return BuildEmptyGearSelectionDialog(withStatus);
+    }
+
+    /// <summary>Gen39 item 2: flips the catalog status field to ready after rows attach.</summary>
+    public static DesktopDialogState MarkGearCatalogReady(DesktopDialogState dialog)
+    {
+        return ReplaceDialogField(
+            dialog,
+            GearCatalogStatusFieldId,
+            GearCatalogStatusReady,
+            string.Empty);
+    }
+
+    /// <summary>Gen39 item 2: flips the catalog status field to unavailable on empty/failed load.</summary>
+    public static DesktopDialogState MarkGearCatalogUnavailable(DesktopDialogState dialog)
+    {
+        return ReplaceDialogField(
+            dialog,
+            GearCatalogStatusFieldId,
+            GearCatalogStatusUnavailable,
+            string.Empty);
+    }
+
+    private static IReadOnlyList<DesktopDialogGearCatalogRow> ResolveGearCatalogOptions(DesktopDialogState dialog)
+    {
+        // Owner-bound transport: resolver-priced rows ride inside the dialog state
+        // as the hidden uiGearCatalogPayload field (no ambient statics; no leakage).
+        string? payload = dialog.Fields.FirstOrDefault(f => string.Equals(f.Id, GearCatalogPayloadFieldId, StringComparison.Ordinal))?.Value;
+        var rows = DecodeGearCatalogPayload(payload);
+        if (rows.Count > 0)
+        {
+            return rows.Select(r => r.ToDialogRow()).ToArray();
+        }
+        // Gen39 item 2: a present-but-empty or unreadable payload resolves to an
+        // empty picker - the hardcoded sample catalog is never offered once a
+        // payload field exists (no sample prices on real Career paths). The
+        // legacy catalog remains only for dialogs with no payload field at all
+        // (creation quick-add preview posture).
+        if (dialog.Fields.Any(f => string.Equals(f.Id, GearCatalogPayloadFieldId, StringComparison.Ordinal)))
+        {
+            return System.Array.Empty<DesktopDialogGearCatalogRow>();
+        }
+        return LegacyGearCatalogOptions;
+    }
+
+    private static IReadOnlyList<DesktopDialogGearCatalogRow> LegacyGearCatalogOptions { get; } =
+    [
+        new("Ares Predator V", "Firearms", "Pistols", "Core Rulebook", "Core Rulebook p. 424", "5R", 725m, true),
+        new("Armor Jacket", "Armor", "Armor", "Core Rulebook", "Core Rulebook p. 437", "12", 1000m, true),
+        new("Medkit Rating 6", "General", "Medical", "Core Rulebook", "Core Rulebook p. 450", "8", 1500m, true),
+        new("Micro Trid Projector", "Electronics", "Visual", "Data Trails", "Data Trails p. 58", "10", 2100m, false)
+    ];
 
     private static DesktopDialogState RebuildWeaponSelectionDialog(DesktopDialogState dialog)
     {

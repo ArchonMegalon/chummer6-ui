@@ -27,6 +27,8 @@ public sealed partial class CharacterOverviewPresenter :
     private readonly ISr6CareerAttributeRecoveryStore _sr6CareerAttributeRecoveryStore;
     private readonly IWorkspaceSessionPresenter _workspaceSessionPresenter;
     private readonly IDesktopDialogFactory _dialogFactory;
+    private readonly Chummer.Application.Characters.ICharacterCareerGearPurchaseService? _gearCatalogSource;
+    private readonly Chummer.Application.Workspaces.IWorkspaceStore? _workspaceStore;
     private readonly IOverviewCommandDispatcher _commandDispatcher;
     private readonly IDialogCoordinator _dialogCoordinator;
     private readonly IWorkspaceSectionRenderer _workspaceSectionRenderer;
@@ -83,6 +85,8 @@ public sealed partial class CharacterOverviewPresenter :
         IWorkspaceRecoveryPayloadStore? workspaceRecoveryPayloadStore = null,
         TimeSpan? deletionNotificationBudget = null,
         ICharacterSourceDataResolver? characterSourceDataResolver = null,
+        Chummer.Application.Characters.ICharacterCareerGearPurchaseService? gearCatalogSource = null,
+        Chummer.Application.Workspaces.IWorkspaceStore? workspaceStore = null,
         ICharacterCreationBootstrapService? characterCreationBootstrapService = null,
         ICharacterCreationBootstrapActivationService? characterCreationBootstrapActivationService = null,
         IOwnerBoundCharacterCreationBootstrapService? ownerBoundCharacterCreationBootstrapService = null,
@@ -95,6 +99,8 @@ public sealed partial class CharacterOverviewPresenter :
         IWorkspaceSessionManager manager = workspaceSessionManager ?? new WorkspaceSessionManager();
         _workspaceSessionPresenter = workspaceSessionPresenter ?? new WorkspaceSessionPresenter(manager);
         _dialogFactory = dialogFactory ?? new DesktopDialogFactory();
+        _gearCatalogSource = gearCatalogSource;
+        _workspaceStore = workspaceStore;
         _commandDispatcher = commandDispatcher ?? new OverviewCommandDispatcher();
         _engineEvaluator = engineEvaluator ?? new NullEngineEvaluator();
         _dialogCoordinator = dialogCoordinator ?? new DialogCoordinator(_engineEvaluator);
