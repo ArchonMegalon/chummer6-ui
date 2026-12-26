@@ -303,6 +303,53 @@ namespace Chummer.Tests.Presentation
         }
 
         [TestMethod]
+        public async Task Career_review_replayed_receipt_reloads_state()
+        {
+            var service = new FakeGearPurchaseService(2, true) { CommitOutcome = CharacterCareerGearPurchaseOutcome.Replayed };
+            var store = new FakeWorkspaceStore();
+            var client = new CharacterOverviewPresenterTests.FakeChummerClient();
+            client.SeedWorkspace(
+                "ws-gcal-7", "Name", "GCAL7",
+                rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            var presenter = new CharacterOverviewPresenter(
+                client,
+                gearCatalogSource: service,
+                workspaceStore: store);
+            await presenter.InitializeAsync(CancellationToken.None);
+            await presenter.LoadAsync(
+                new CharacterWorkspaceId("ws-gcal-7"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await Task.Delay(400);
+            int previewsBeforeAdd = service.PreviewCalls;
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            var review = presenter.State.ActiveDialog;
+            Assert.IsNotNull(review);
+            Assert.AreEqual("dialog.ui.gear_purchase_review", review.Id);
+            await presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
+            await Task.Delay(400);
+            Assert.AreEqual(1, service.CommitCalls, "confirm commits exactly once");
+            Assert.IsNotNull(service.LastCommand, "the commit must carry a command");
+            Assert.IsTrue(service.LastCommand.ExplicitlyConfirmed,
+                "the commit must be explicitly confirmed");
+            Assert.IsNotNull(service.LastCommand.ExpectedPreviewDigest,
+                "the commit must carry the expected preview digest");
+            var after = presenter.State.ActiveDialog;
+            Assert.IsNull(after,
+                "the review dialog must close after a committed purchase");
+            string notice = presenter.State.Notice ?? string.Empty;
+            Assert.IsTrue(
+                notice.Contains("GCA Row A", StringComparison.Ordinal),
+                "the post-commit notice must name the purchased row, got: " + notice);
+            Assert.IsTrue(
+                notice.Contains("\u00a510", StringComparison.Ordinal),
+                "the post-commit notice must carry the total cost, got: " + notice);
+            Assert.IsNull(presenter.State.Error,
+                "a committed purchase must not surface an error");
+            Assert.IsFalse(presenter.State.IsBusy,
+                "a committed purchase must clear the busy flag");
+        }
+
+        [TestMethod]
         public async Task Career_review_cancel_closes_without_commit()
         {
             var service = new FakeGearPurchaseService(2, true);
@@ -376,6 +423,7 @@ namespace Chummer.Tests.Presentation
         public string RowNamePrefix = "GCA Row";
         public string PreviewDigest = "digest";
         public int CommitCalls;
+        public CharacterCareerGearPurchaseOutcome CommitOutcome = CharacterCareerGearPurchaseOutcome.Applied;
         public CharacterCareerGearPurchaseCommand? LastCommand;
         private readonly Dictionary<Guid, string> _names = new();
 
@@ -559,7 +607,7 @@ namespace Chummer.Tests.Presentation
                 null,
                 "receipt-" + Guid.NewGuid().ToString("N"));
             return new CharacterCareerGearPurchaseResult(
-                CharacterCareerGearPurchaseOutcome.Available,
+                CommitOutcome,
                 receipt,
                 2L);
         }

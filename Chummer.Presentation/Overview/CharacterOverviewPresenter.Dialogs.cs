@@ -418,7 +418,7 @@ public sealed partial class CharacterOverviewPresenter
             Publish(State with { Error = "Gear purchase commit failed: " + ex.Message });
             return;
         }
-        if (result.Outcome != CharacterCareerGearPurchaseOutcome.Available || result.Receipt is null)
+        if (result.Outcome is not (CharacterCareerGearPurchaseOutcome.Applied or CharacterCareerGearPurchaseOutcome.Replayed) || result.Receipt is null)
         {
             Publish(State with { Error = "Gear purchase commit unavailable: " + result.Outcome + (result.Error is null ? string.Empty : ": " + result.Error) });
             return;
