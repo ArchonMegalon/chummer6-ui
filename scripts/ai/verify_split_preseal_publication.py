@@ -901,6 +901,17 @@ RETIRED_SOURCE_LINKS = {
     "chummer-ui-kit": ("120000", "9cdb25636c7dc984d5913881b85f8c6cdf709535"),
     "chummer.run-services": ("120000", "dcd9bc2375fc03ee724b2d64f376cbe210ae2f96"),
 }
+# Only the reviewed retirement commit may delete these obsolete root files.
+# Neither adding a replacement nor deleting a changed file is authorized.
+ROOT_CLEANUP_BASE = "ad43bff32e6354f974629c655dd5dfbf5209e840"
+ROOT_CLEANUP_BLOBS = {
+    "build-blazor-ui.sh": ("100755", "1e3231977776f0f5929c95a33f8beb26c6411add"),
+    "run-final-audit.sh": ("100755", "17539c4bf539bbed86c7bc08ff079eba299ee00c"),
+    "mklicese.sh": ("100644", "caab6a79d6d270a798e12654bb01830cad2a3b22"),
+    "implementation_file.cpp": ("100644", "868cbb146032c5dbc8da930869bc771ed5dc6885"),
+    "implementation_notes.txt": ("100644", "b4747d4be5c6811e120664dc1091598b2cd1e490"),
+    "status.txt": ("100644", "ca248b9926a0ff10de1589fdba56da6ab96215f1"),
+}
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 TREE_RE = COMMIT_RE
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -1109,6 +1120,8 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
         content_commit = target
         if status_value == "D":
             binding = RETIRED_SOURCE_LINKS.get(relative)
+            if binding is None and base == ROOT_CLEANUP_BASE:
+                binding = ROOT_CLEANUP_BLOBS.get(relative)
             if binding is None:
                 raise PresealError(f"preseal recipe deletion is not allowed: {relative}")
             mode, blob = binding

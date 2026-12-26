@@ -1378,6 +1378,37 @@ PORTABILITY_RECIPE_PATHS = {
 LEGACY_LINK_NAMES = {"chummer-core-engine", "chummer-hub-registry", "chummer-ui-kit", "chummer.run-services"}
 
 
+def test_root_cleanup_is_one_exact_deletion_only_transaction(tmp_path, monkeypatch):
+    repository, parent, _, _ = fixture(tmp_path)
+    checkout(repository, parent)
+    name = "build-blazor-ui.sh"
+    assert name in preseal.ROOT_CLEANUP_BLOBS
+    assert not set(preseal.ROOT_CLEANUP_BLOBS) & preseal.ALLOWED_RECIPE_PATHS
+    path = repository / name
+    path.write_text("# synthetic retired script\n")
+    path.chmod(0o755)
+    base = commit(repository, "root script")
+    git(repository, "rm", "--", name)
+    recipe = commit(repository, "remove root script")
+    oid = preseal.commit_blob(repository, base, name)
+    with pytest.raises(preseal.PresealError):
+        preseal.diff_rows(repository, base, recipe)
+    monkeypatch.setattr(preseal, "ROOT_CLEANUP_BASE", base)
+    with pytest.raises(preseal.PresealError):
+        preseal.diff_rows(repository, base, recipe)
+    monkeypatch.setitem(preseal.ROOT_CLEANUP_BLOBS, name, ("100644", oid))
+    with pytest.raises(preseal.PresealError):
+        preseal.diff_rows(repository, base, recipe)
+    monkeypatch.setitem(preseal.ROOT_CLEANUP_BLOBS, name, ("100755", oid))
+    row, = preseal.diff_rows(repository, base, recipe)
+    assert (row["path"], row["blob"], row["status"]) == (name, oid, "D")
+    path.write_text("# replacement\n")
+    replaced = commit(repository, "replace root script")
+    for previous in (base, recipe):
+        with pytest.raises(preseal.PresealError):
+            preseal.diff_rows(repository, previous, replaced)
+
+
 def legacy_link_base(tmp_path):
     repository, base, _, _ = fixture(tmp_path)
     checkout(repository, base)
