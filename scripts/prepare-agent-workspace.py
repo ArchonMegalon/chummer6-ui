@@ -229,7 +229,8 @@ def check_workspace(root, manifest, feed=None, cache_root=None, *, strict_feed=T
         "restore_executed": False, "restore_succeeded": False,
         "build_executed": False, "build_succeeded": False, "native_runtime_validated": False,
         "package_setup": {**manifest["windows_package_setup"],
-                          "download_manifest_complete": not downloads["unavailablePackages"],
+                          "download_manifest_complete": not (downloads["unavailablePackages"] or downloads.get("sourceBuildPackages")),
+                          "source_build_package_count": len(downloads.get("sourceBuildPackages", {})),
                           "unavailable_package_count": len(downloads["unavailablePackages"])},
         "note": "Assignment next works before build readiness. Readiness verifies local prerequisites; third-party restore, compilation and native runtime acceptance require separate execution."
     }

@@ -894,8 +894,10 @@ public sealed class LifeModuleFoundationJourneyTests
                 actions.Add(request.Option.VersionId ?? request.Option.OptionId);
                 if (string.Equals(request.Option.OptionId, "metatype-id", StringComparison.Ordinal))
                 {
-                    // Metatype half stored; production defers prepare until the
-                    // nationality half is present, so the fixture does too.
+                    // MainWindow records this click before the nationality half
+                    // is present. The wizard enables Next only after that callback.
+                    wizard.SelectMetatype(request.Option.OptionId);
+                    Assert.AreEqual("Next, choose a nationality.", wizard.FindControl<TextBlock>("StepHint")!.Text);
                     return;
                 }
                 bool carryValues = request.FollowUpValues is { } v && v.Count > 0;
@@ -1006,8 +1008,9 @@ public sealed class LifeModuleFoundationJourneyTests
             try
             {
                 Bind(foundation, 3);
-                Assert.AreEqual("Choose a metatype, then select Next to choose a nationality.",
-                    wizard.FindControl<TextBlock>("AuthorityStatusText")!.Text);
+                var hint = wizard.FindControl<TextBlock>("StepHint");
+                Assert.IsNotNull(hint);
+                Assert.AreEqual("Choose a metatype to continue.", hint.Text);
                 window.Show();
                 try
                 {
@@ -1015,10 +1018,11 @@ public sealed class LifeModuleFoundationJourneyTests
                     Assert.IsTrue(advanceRevision, "Stage 2 was reported on the original revision.");
                 }
                 catch (OperationCanceledException) when (!advanceRevision && timeout.IsCancellationRequested) { }
-                Assert.AreEqual("This step is in progress.", wizard.FindControl<TextBlock>("AuthorityStatusText")!.Text);
+                Assert.AreEqual(advanceRevision ? "Complete your life modules to continue." : "Review and confirm your choices above.",
+                    hint.Text);
                 CollectionAssert.AreEqual(
                     new[] { "metatype-id", "Next", "enabled-version", "enabled-version", "preview" },
-                    actions);
+                    actions, $"Observed actions: {string.Join(" -> ", actions)}. Journey: {string.Join(" | ", steps)}");
                 Assert.AreEqual(advanceRevision, steps.Any(s => s.Contains("workspace revision 3 -> 4", StringComparison.Ordinal)));
                 Assert.AreEqual(advanceRevision, steps.Any(s => s.Contains("Life Modules reached stage 2", StringComparison.Ordinal)));
                 Assert.IsTrue(steps.Any(s => s.Contains("foundation follow-up", StringComparison.Ordinal)),

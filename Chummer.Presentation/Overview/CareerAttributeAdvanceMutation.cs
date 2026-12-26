@@ -408,16 +408,7 @@ internal static class CareerAttributeAdvanceMutation
     private static void ReplaceBurnedEdge(XElement root, int remaining)
     {
         XElement? improvements = CareerAttributeAdvanceEditorProjector.ResolveSingleImprovements(root);
-        XElement[] burned = improvements?.Elements("improvement")
-            .Where(candidate => string.Equals(
-                CareerAttributeAdvanceEditorProjector.ReadOptionalText(
-                    candidate,
-                    "improvementsource",
-                    string.Empty),
-                "BurnedEdge",
-                StringComparison.Ordinal))
-            .ToArray() ?? [];
-        foreach (XElement row in burned)
+        foreach (XElement row in CareerAttributeAdvanceEditorProjector.ResolveActiveBurnedEdgeRows(improvements))
         {
             row.Remove();
         }

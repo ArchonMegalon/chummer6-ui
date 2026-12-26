@@ -30,8 +30,12 @@ preseal = load_module()
 def test_installer_acceptance_helpers_have_exact_recipe_membership() -> None:
     assert {
         "scripts/win004-acceptance.ps1",
+        "scripts/ai/pinned_windows_owner_feed.py",
+        ".codex-design/product/ARCHITECTURE.md",
+        ".codex-design/product/.architecture-source.json",
         "tests/test_win004_start_failure_diag_privacy.py",
     } <= preseal.ALLOWED_RECIPE_PATHS
+    assert ".codex-design/product/OTHER.md" not in preseal.ALLOWED_RECIPE_PATHS
     assert "scripts/win004-unreviewed-helper.ps1" not in preseal.ALLOWED_RECIPE_PATHS
     assert preseal.MARKER_PATH not in preseal.ALLOWED_RECIPE_PATHS
     assert not set(preseal.CANONICAL_LOCK_PATHS) & preseal.ALLOWED_RECIPE_PATHS

@@ -17120,16 +17120,41 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         RecordStep(steps, $"click wizard button {automationId}; delivered={clickObserved}");
     }
 
-    private static string[] DiscoverAttributeRows(Control modalRoot)
-        => modalRoot.GetVisualDescendants()
-            .OfType<TextBlock>()
-            .Select(block => AutomationProperties.GetAutomationId(block))
-            .Where(id => id is not null
-                && id.StartsWith("creation-attributes-projection-", StringComparison.Ordinal))
-            .Select(id => id!["creation-attributes-projection-".Length..])
-            .Distinct()
-            .OrderBy(id => id, StringComparer.Ordinal)
-            .ToArray();
+    internal readonly record struct AllocationSnapshot(
+        int Current, int Minimum, int Maximum, int PriorityPoints, int KarmaLevels, int PriorityCost, int KarmaCost);
+
+    internal static IReadOnlyDictionary<string, AllocationSnapshot> CaptureAttributeProjections(
+        CreationAttributesAllocationWindow dialog)
+    {
+        // A closed window can retain locally visible controls and the previous preview.
+        if (!dialog.IsVisible)
+            throw new InvalidOperationException("backnext: the attributes allocation window is closed");
+
+        var captions = new Dictionary<string, string?>(StringComparer.Ordinal);
+        const string prefix = CreationAttributesAllocationWindow.ProjectionAutomationIdPrefix;
+        foreach (var block in dialog.GetVisualDescendants().OfType<TextBlock>())
+        {
+            if (AutomationProperties.GetAutomationId(block) is not { } id
+                || !id.StartsWith(prefix, StringComparison.Ordinal))
+                continue;
+            if (!block.IsEffectivelyVisible || !captions.TryAdd(id[prefix.Length..], block.Text))
+                throw new InvalidOperationException("backnext: hidden or duplicate projection for " + id);
+        }
+
+        var captured = new Dictionary<string, AllocationSnapshot>(StringComparer.Ordinal);
+        foreach (var row in dialog.PreviewAttributes)
+        {
+            if (string.IsNullOrWhiteSpace(row.AttributeId)
+                || !captions.Remove(row.AttributeId, out var text)
+                || text != CreationAttributesAllocationWindow.DescribeProjection(row))
+                throw new InvalidOperationException("backnext: missing or stale projection for " + row.AttributeId);
+            captured.Add(row.AttributeId, new(row.Current, row.Minimum, row.Maximum, row.PriorityPointsSpent,
+                row.KarmaLevels, row.PriorityPointCost, row.KarmaCost));
+        }
+        if (captured.Count == 0 || captions.Count != 0)
+            throw new InvalidOperationException("backnext: displayed attributes and current preview do not match");
+        return captured;
+    }
 
     private static TextBlock? FindAutomationTextBlock(Control root, string automationId)
         => root.GetVisualDescendants()
@@ -17167,21 +17192,16 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
 
     internal static void VerifyBackNextProjections(
         CreationAttributesAllocationWindow backnextDialog,
-        IReadOnlyDictionary<string, (int Cur, int Max)> confirmedProjections)
+        IReadOnlyDictionary<string, AllocationSnapshot> confirmedProjections)
     {
-        // A closed allocation window can retain locally visible projection controls.
-        if (!backnextDialog.IsVisible)
-            throw new InvalidOperationException("backnext: the reopened attributes allocation window is closed");
-
+        var reopened = CaptureAttributeProjections(backnextDialog);
+        if (confirmedProjections.Count == 0 || confirmedProjections.Count != reopened.Count)
+            throw new InvalidOperationException("backnext: the set of displayed attributes changed");
         foreach (var (attr, expected) in confirmedProjections)
         {
-            string? text = FindAutomationTextBlock(
-                backnextDialog, CreationAttributesAllocationWindow.ProjectionAutomationIdPrefix + attr)?.Text;
-            if (!TryParseProjection(text, out int backCur, out int backMax)
-                || backCur != expected.Cur || backMax != expected.Max)
+            if (!reopened.TryGetValue(attr, out var actual) || actual != expected)
                 throw new InvalidOperationException(
-                    "backnext: allocation for " + attr + " did not survive the Back/Next round trip: expected "
-                    + expected.Cur + "/" + expected.Max);
+                    "backnext: allocation for " + attr + " did not survive reopening. Expected " + expected);
         }
     }
 
@@ -19121,7 +19141,8 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             // language <options> choice). The prepared card renders
             // creation-foundation-input-* controls; answer every prompt, then
             // re-press the card so the re-prepare carries the values.
-            await AnswerFoundationFollowUpsAsync(wizard, steps, recordPointerAction);
+            if (!wizard.FoundationPreviewConfirmable)
+                await AnswerFoundationFollowUpsAsync(wizard, steps, PressAsync);
             nationalityEffect = await WaitForConditionWithinAsync(
                 () => wizard.FoundationPreviewConfirmable, ct, TimeSpan.FromSeconds(6));
             RecordStep(steps, $"nationality effect gate attempt {attempt}: foundationPreviewConfirmable={nationalityEffect}");
@@ -19214,8 +19235,8 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             || wizard.GetVisualDescendants().OfType<TextBox>().Any(TextSharesCard);
     }
 
-    internal static async Task AnswerFoundationFollowUpsAsync(
-        CharacterCreationWizardControl wizard, List<string> steps, Action recordPointerAction)
+    private static async Task AnswerFoundationFollowUpsAsync(
+        CharacterCreationWizardControl wizard, List<string> steps, Func<string, Func<Button?>, Task> pressAsync)
     {
         var combos = wizard.GetVisualDescendants().OfType<ComboBox>()
             .Where(box => AutomationProperties.GetAutomationId(box)?.StartsWith(
@@ -19235,11 +19256,14 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             string comboId = AutomationProperties.GetAutomationId(box) ?? "";
             bool ok = await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                if (box.SelectedItem is ComboBoxItem already)
+                if (box.SelectedItem is ComboBoxItem { IsEnabled: true })
                     return true;
-                if (((IEnumerable<ComboBoxItem>)box.ItemsSource!).FirstOrDefault() is not { } first)
+                if (((IEnumerable<ComboBoxItem>)box.ItemsSource!).FirstOrDefault(item => item.IsEnabled) is not { } first
+                    || !box.IsEffectivelyEnabled || !box.IsEffectivelyVisible)
                     return false;
-                box.SelectedItem = first;
+                box.BringIntoView();
+                if (!box.Focus()) return false;
+                SendKeyStroke(box, Key.Down);
                 return ReferenceEquals(box.SelectedItem, first);
             });
             RecordStep(steps, $"foundation follow-up combo {comboId} assigned={ok}");
@@ -19248,40 +19272,29 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         foreach (TextBox box in texts)
         {
             string inputId = AutomationProperties.GetAutomationId(box) ?? "";
-            bool ok = await Dispatcher.UIThread.InvokeAsync(() =>
+            bool ok = !string.IsNullOrWhiteSpace(box.Text);
+            if (!ok && box.IsEffectivelyEnabled && box.IsEffectivelyVisible)
             {
-                if (!string.IsNullOrWhiteSpace(box.Text))
-                    return true;
-                box.Text = "Journey City";
-                return string.Equals(box.Text, "Journey City", StringComparison.Ordinal);
-            });
+                box.BringIntoView();
+                await EnterTextAsync(box, "Journey City");
+                ok = string.Equals(box.Text, "Journey City", StringComparison.Ordinal);
+            }
             RecordStep(steps, $"foundation follow-up text {inputId} assigned={ok}");
             if (ok) assigned++;
         }
         if (assigned != total)
             throw new InvalidOperationException(
                 $"foundation follow-up assignment did not stick ({assigned}/{total}).");
-        recordPointerAction();
-
         // Re-press the prepared nationality card so the presenter re-prepares
         // with the harvested answers (the handler auto-prepares once both
         // halves are selected; the values ride the click record).
-        Button? cardButton = wizard.GetVisualDescendants().OfType<Button>()
+        Button? PreparedCard() => wizard.GetVisualDescendants().OfType<Button>()
             .FirstOrDefault(button => button is { IsVisible: true, IsEffectivelyEnabled: true }
                 && button.Tag is CharacterCreationWizardDesktopOption
                 && AutomationProperties.GetAutomationId(button)?.StartsWith(
                     "creation-wizard-option-", StringComparison.Ordinal) == true
                 && ButtonSharesCardWithFoundationInput(button, wizard));
-        if (cardButton is not null)
-        {
-            string result = await RoutePointerClickResolvedAsync(wizard, waitForClick: false, liveTarget: () => cardButton);
-            RecordStep(steps, "foundation follow-up card re-press; " + result);
-            recordPointerAction();
-        }
-        else
-        {
-            RecordStep(steps, "foundation follow-up card re-press skipped: prepared card button not found");
-        }
+        await pressAsync("foundation follow-up card re-press", PreparedCard);
     }
 
     // Manual deep-stage leg (gen-8 item 4). Drives the real attribute and skill
@@ -19964,9 +19977,13 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
         // special-attributes non-exact and qualities blocked). A human
         // creating a Priority mundane/magician spends the normal budget and
         // leaves special rows at their base values.
-        string[] attrOrder = DiscoverAttributeRows(attrDialog)
+        var initialProjections = CaptureAttributeProjections(attrDialog);
+        string[] attrOrder = initialProjections.Keys
             .Where(attr => NormalAttributeIds.Contains(attr))
+            .OrderBy(attr => attr, StringComparer.Ordinal)
             .ToArray();
+        if (attrOrder.Length == 0)
+            throw new InvalidOperationException("manual leg: no normal attribute projections");
         RecordStep(steps, "manual leg: allocatable rows discovered: " + string.Join(",", attrOrder)
             + " (restricted to normal attributes)");
         int bumps = 0;
@@ -20013,7 +20030,6 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                         ParseTargetRating(part[(separator + 1)..].Trim())));
             }
         }
-        var confirmedProjections = new Dictionary<string, (int Cur, int Max)>(StringComparer.Ordinal);
         if (attrTargets.Count > 0)
         {
             foreach (KeyValuePair<string, int?> attrTarget in attrTargets)
@@ -20120,18 +20136,10 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
                 + " bumps with " + undos + " budget-rejected undos; final projections: "
                 + string.Join(",", finalProjections));
         }
-        {
-            // gen35 item-1 (T57): capture the confirmed allocation so the
-            // Back/Next persistence leg below can assert the applied draft
-            // survived the round trip exactly as confirmed.
-            foreach (string attr in attrOrder)
-            {
-                if (TryParseProjection(
-                        FindAutomationTextBlock(attrDialog, "creation-attributes-projection-" + attr)?.Text,
-                        out int confirmedCur, out int confirmedMax))
-                    confirmedProjections[attr] = (confirmedCur, confirmedMax);
-            }
-        }
+        var confirmedProjections = CaptureAttributeProjections(attrDialog);
+        if (confirmedProjections.Count != initialProjections.Count
+            || initialProjections.Keys.Any(attr => !confirmedProjections.ContainsKey(attr)))
+            throw new InvalidOperationException("manual leg: attribute rows changed before confirmation");
 
         await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-manual-attributes-typed");
         Button? attrConfirm = FindWizardAutomationButton(attrDialog, "creation-attributes-allocate-confirm");
@@ -20349,18 +20357,7 @@ global::Avalonia.VisualTree.TransformedBounds? tb = global::Avalonia.VisualTree.
             if (backnextDialog2 is null)
                 throw new InvalidOperationException(
                     "backnext: the attributes allocation modal did not re-open after cancel");
-            foreach (string attr in attrOrder)
-            {
-                if (!confirmedProjections.TryGetValue(attr, out (int Cur, int Max) expected))
-                    continue;
-                if (!TryParseProjection(
-                        FindAutomationTextBlock(backnextDialog2, "creation-attributes-projection-" + attr)?.Text,
-                        out int reopenCur, out int reopenMax)
-                    || reopenCur != expected.Cur || reopenMax != expected.Max)
-                    throw new InvalidOperationException(
-                        "backnext: allocation for " + attr + " changed after cancel-dismiss and reopen: expected "
-                        + expected.Cur + "/" + expected.Max);
-            }
+            VerifyBackNextProjections(backnextDialog2, confirmedProjections);
             RecordStep(steps, "backnext: allocation unchanged on reopen after cancel; all "
                 + confirmedProjections.Count + " projections still match");
             await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "03m-backnext-reopen-unchanged");
