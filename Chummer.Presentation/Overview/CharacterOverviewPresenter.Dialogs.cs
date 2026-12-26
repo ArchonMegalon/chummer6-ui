@@ -157,7 +157,8 @@ public sealed partial class CharacterOverviewPresenter
                                     quote.Source.SourceBook,
                                     availability,
                                     quote.UnitCost,
-                                    true));
+                                    true,
+                                    row.SourceId));
                             }
                             rows = payloadRows.ToArray();
                         }
@@ -226,6 +227,239 @@ public sealed partial class CharacterOverviewPresenter
     }
 
 
+
+    private async Task ExecuteGearPurchaseActionAsync(string actionId, CancellationToken ct)
+    {
+        DesktopDialogState? active = State.ActiveDialog;
+        if (active is null) return;
+        bool isReview = string.Equals(active.Id, "dialog.ui.gear_purchase_review", StringComparison.Ordinal);
+        bool isPicker = string.Equals(active.Id, "dialog.ui.gear_add", StringComparison.Ordinal)
+            || string.Equals(active.Id, "gear_add", StringComparison.Ordinal);
+        if (isReview && string.Equals(actionId, "confirm_purchase", StringComparison.Ordinal))
+        {
+            await ConfirmGearPurchaseAsync(active, ct).ConfigureAwait(true);
+            return;
+        }
+        if (isReview && string.Equals(actionId, "cancel", StringComparison.Ordinal))
+        {
+            // No debit has happened (Preview is read-only); simply close.
+            Publish(State with { ActiveDialog = null, Error = null });
+            return;
+        }
+        if (isPicker
+            && (string.Equals(actionId, "add", StringComparison.Ordinal)
+                || string.Equals(actionId, "add_more", StringComparison.Ordinal)))
+        {
+            await BeginGearPurchasePreviewAsync(active, ct).ConfigureAwait(true);
+            return;
+        }
+    }
+    /// <summary>
+    /// Gen39 item 1: stage 1 of the governed purchase flow. Reads the selected
+    /// row from the picker, builds the governed request from the frozen picker
+    /// fields, runs the owner-bound Preview, and publishes the review dialog
+    /// carrying the quote read-only plus the frozen request identity (digest).
+    /// Confirm re-previews and asserts the digest before committing (stateless).
+    /// </summary>
+    private async Task BeginGearPurchasePreviewAsync(DesktopDialogState picker, CancellationToken ct)
+    {
+        Chummer.Application.Characters.ICharacterCareerGearPurchaseService? purchaseService = _gearCatalogSource;
+        if (purchaseService is null) return;
+        Chummer.Application.Workspaces.IWorkspaceStore? store = _workspaceStore;
+        if (store is null) return;
+        CharacterWorkspaceId? wsIdMaybe = State.WorkspaceId;
+        if (wsIdMaybe is null) return;
+        CharacterWorkspaceId wsId = wsIdMaybe.Value;
+        string? selectedName = DesktopDialogFieldValueParser.GetValue(picker, "uiGearName");
+        if (string.IsNullOrWhiteSpace(selectedName))
+        {
+            Publish(State with { Error = "Gear purchase: select a catalog row first." });
+            return;
+        }
+        string? payloadText = DesktopDialogFieldValueParser.GetValue(picker, DesktopDialogFactory.GearCatalogPayloadFieldId);
+        var payloadRows = DesktopDialogFactory.DecodeGearCatalogPayload(payloadText);
+        DesktopDialogFactory.GearCatalogPayloadRow? selectedRow = payloadRows.FirstOrDefault(item => string.Equals(item.Name, selectedName, StringComparison.Ordinal));
+        if (selectedRow is null)
+        {
+            Publish(State with { Error = "Gear purchase: the selected row is not in the loaded catalog." });
+            return;
+        }
+        int rating = DesktopDialogFieldValueParser.ParseInt(picker, "uiGearRating", 0);
+        decimal quantity = DesktopDialogFactory.ParseDecimalFieldPublic(picker, "uiGearQuantity", 1m);
+        long generation = CaptureDisplayGeneration();
+        CharacterOverviewState current = State;
+        var owner = Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+        var request = new CharacterCareerGearPurchaseRequest(
+            wsId,
+            Guid.NewGuid(),
+            selectedRow.SourceId ?? Guid.Empty,
+            rating,
+            quantity,
+            // IsValidRequest requires Kind == Unspecified.
+            DateTime.SpecifyKind(DateTime.Today, DateTimeKind.Unspecified));
+        CharacterCareerGearPurchasePreviewResult preview;
+        try
+        {
+            preview = purchaseService.Preview(owner, request);
+        }
+        catch (Exception ex)
+        {
+            Publish(State with { Error = "Gear purchase preview failed: " + ex.Message });
+            return;
+        }
+        if (preview.Outcome != CharacterCareerGearPurchaseOutcome.Available || preview.Preview is null)
+        {
+            Publish(State with { Error = "Gear purchase preview unavailable: " + preview.Outcome });
+            return;
+        }
+        if (!IsDisplayGenerationCurrent(generation)) return;
+        CharacterOverviewState republished = State;
+        if (republished.ActiveDialog is null || !ReferenceEquals(republished.ActiveDialog, picker)
+            || republished.WorkspaceId is null || republished.WorkspaceId.Value != wsId
+            || republished.ContentRevision != current.ContentRevision)
+        {
+            return; // stale: dialog/workspace/revision moved during preview
+        }
+        var quote = preview.Preview.Quote;
+        string digestText = preview.Preview.PreviewDigest;
+        var fields = new List<DesktopDialogField>
+        {
+            new DesktopDialogField("uiPurchaseGearName", "Gear", quote.Source.Name, string.Empty, IsReadOnly: true),
+            new DesktopDialogField("uiPurchaseGearRating", "Rating", rating.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true),
+            new DesktopDialogField("uiPurchaseGearQuantity", "Quantity", quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true),
+            new DesktopDialogField("uiPurchaseUnitCost", "Unit cost", DesktopDialogFactory.FormatNuyenPublic(quote.UnitCost), string.Empty, IsReadOnly: true),
+            new DesktopDialogField("uiPurchaseTotalCost", "Total cost", DesktopDialogFactory.FormatNuyenPublic(quote.TotalCost), string.Empty, IsReadOnly: true),
+            new DesktopDialogField("uiPurchaseNuyenAfter", "Nuyen after", DesktopDialogFactory.FormatNuyenPublic(quote.NuyenAfter), string.Empty, IsReadOnly: true),
+            new DesktopDialogField("uiPurchaseDigest", "Digest", digestText, string.Empty, IsReadOnly: true),
+            new DesktopDialogField("uiPurchaseSourceId", "Source", (selectedRow.SourceId ?? Guid.Empty).ToString("D", System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
+            new DesktopDialogField("uiPurchaseOperationId", "Operation", request.OperationId.ToString("D", System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
+        };
+        var actions = new List<DesktopDialogAction>
+        {
+            new DesktopDialogAction("confirm_purchase", "Confirm purchase", IsPrimary: true),
+            new DesktopDialogAction("cancel", "Back to picker"),
+        };
+        var review = new DesktopDialogState(
+            "dialog.ui.gear_purchase_review",
+            "Review gear purchase",
+            "Confirm the purchase before it is committed.",
+            fields,
+            actions);
+        Publish(State with { ActiveDialog = review, Error = null });
+    }
+    private async Task ConfirmGearPurchaseAsync(DesktopDialogState review, CancellationToken ct)
+    {
+        Chummer.Application.Characters.ICharacterCareerGearPurchaseService? purchaseService = _gearCatalogSource;
+        if (purchaseService is null) return;
+        CharacterWorkspaceId? wsIdMaybe = State.WorkspaceId;
+        if (wsIdMaybe is null) return;
+        CharacterWorkspaceId wsId = wsIdMaybe.Value;
+        string? sourceIdText = DesktopDialogFieldValueParser.GetValue(review, "uiPurchaseSourceId");
+        if (!Guid.TryParse(sourceIdText, out Guid sourceId))
+        {
+            Publish(State with { Error = "Gear purchase: the review dialog lost its row identity; reopen the picker." });
+            return;
+        }
+        string? operationIdText = DesktopDialogFieldValueParser.GetValue(review, "uiPurchaseOperationId");
+        if (!Guid.TryParse(operationIdText, out Guid operationId))
+        {
+            Publish(State with { Error = "Gear purchase: the review dialog lost its operation identity; reopen the picker." });
+            return;
+        }
+        int rating = DesktopDialogFieldValueParser.ParseInt(review, "uiPurchaseGearRating", 0);
+        decimal quantity = DesktopDialogFactory.ParseDecimalFieldPublic(review, "uiPurchaseGearQuantity", 1m);
+        var owner = Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+        var request = new CharacterCareerGearPurchaseRequest(
+            wsId,
+            operationId,
+            sourceId,
+            rating,
+            quantity,
+            // IsValidRequest requires Kind == Unspecified.
+            DateTime.SpecifyKind(DateTime.Today, DateTimeKind.Unspecified));
+        CharacterCareerGearPurchasePreviewResult recheck;
+        try
+        {
+            recheck = purchaseService.Preview(owner, request);
+        }
+        catch (Exception ex)
+        {
+            Publish(State with { Error = "Gear purchase recheck failed: " + ex.Message });
+            return;
+        }
+        if (recheck.Outcome != CharacterCareerGearPurchaseOutcome.Available || recheck.Preview is null)
+        {
+            Publish(State with { Error = "Gear purchase recheck unavailable: " + recheck.Outcome });
+            return;
+        }
+        string? digestText = DesktopDialogFieldValueParser.GetValue(review, "uiPurchaseDigest");
+        if (string.IsNullOrWhiteSpace(digestText))
+        {
+            Publish(State with { Error = "Gear purchase: the review dialog lost its quote; reopen the picker." });
+            return;
+        }
+        if (!string.Equals(recheck.Preview.PreviewDigest, digestText, StringComparison.Ordinal))
+        {
+            Publish(State with { Error = "Gear purchase: the quote changed; reopen the picker and try again." });
+            return;
+        }
+        var command = recheck.Preview.Command with
+        {
+            ExplicitlyConfirmed = true,
+            ExpectedPreviewDigest = recheck.Preview.PreviewDigest
+        };
+        CharacterCareerGearPurchaseResult result;
+        try
+        {
+            result = purchaseService.Commit(owner, command, ct);
+        }
+        catch (Exception ex)
+        {
+            Publish(State with { Error = "Gear purchase commit failed: " + ex.Message });
+            return;
+        }
+        if (result.Outcome != CharacterCareerGearPurchaseOutcome.Available || result.Receipt is null)
+        {
+            Publish(State with { Error = "Gear purchase commit unavailable: " + result.Outcome + (result.Error is null ? string.Empty : ": " + result.Error) });
+            return;
+        }
+        await CompleteGearPurchasePostCommitAsync(result, wsId, ct).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Gen39 item 1: post-commit refresh, mirroring the SR6 advancement
+    /// precedent: bounded lifecycle reload, then PublishPostCommitState so the
+    /// visible balance/revision match the committed dossier.
+    /// </summary>
+    private async Task CompleteGearPurchasePostCommitAsync(CharacterCareerGearPurchaseResult result, CharacterWorkspaceId wsId, CancellationToken ct)
+    {
+        long generation = CaptureDisplayGeneration();
+        string notice = "Purchased " + result.Receipt!.Quote.Source.Name
+            + " for " + DesktopDialogFactory.FormatNuyenPublic(result.Receipt.Quote.TotalCost) + " nuyen.";
+        using var postCommitBudget = new CancellationTokenSource(PostCommitRecoveryBudget);
+        WorkspaceOverviewLifecycleResult? reloaded = null;
+        try
+        {
+            reloaded = await _workspaceOverviewLifecycleCoordinator.LoadAsync(State, wsId, postCommitBudget.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The durable commit and its receipt are retained; a bounded refresh
+            // failure is review-gated below rather than failing the purchase.
+        }
+        if (reloaded is null || !reloaded.CanPublish)
+        {
+            Publish(State with
+            {
+                ActiveDialog = null,
+                IsBusy = false,
+                Error = null,
+                Notice = notice + " The refreshed view needs review; keep this runner open.",
+            });
+            return;
+        }
+        PublishPostCommitState(reloaded.State with { Notice = notice }, generation);
+    }
 
     public Task UpdateDialogFieldAsync(string fieldId, string? value, CancellationToken ct)
     {
@@ -306,6 +540,30 @@ public sealed partial class CharacterOverviewPresenter
         if (isCreation && (creationAuthority is null || !IsCreationOwnerCurrent(creationAuthority)))
         {
             Publish(State with { ActiveDialog = null, Error = "The creation account changed. Reopen New Runner before creating a character." });
+            return;
+        }
+        // Gen39 item 1: the governed career purchase flow. When the owner-bound
+        // purchase service is wired, gear picker Add actions and the review
+        // dialog actions run through Preview -> explicit Confirm -> Commit
+        // under the Core-governed ownership plane; the legacy quick-add XML
+        // mutation stays only for the service-absent (creation quick-add)
+        // posture.
+        DesktopDialogState? gearActionDialog = State.ActiveDialog;
+        bool gearPickerAction = gearActionDialog is not null
+            && (string.Equals(gearActionDialog.Id, "dialog.ui.gear_add", StringComparison.Ordinal)
+                || string.Equals(gearActionDialog.Id, "gear_add", StringComparison.Ordinal))
+            && (string.Equals(actionId, "add", StringComparison.Ordinal)
+                || string.Equals(actionId, "add_more", StringComparison.Ordinal))
+            && !isCreation
+            && IsGearCatalogSourceWired();
+        bool gearReviewAction = gearActionDialog is not null
+            && string.Equals(gearActionDialog.Id, "dialog.ui.gear_purchase_review", StringComparison.Ordinal)
+            && (string.Equals(actionId, "confirm_purchase", StringComparison.Ordinal)
+                || string.Equals(actionId, "cancel", StringComparison.Ordinal))
+            && IsGearCatalogSourceWired();
+        if (gearPickerAction || gearReviewAction)
+        {
+            await ExecuteGearPurchaseActionAsync(actionId, ct).ConfigureAwait(true);
             return;
         }
         DialogCoordinationContext context = new(

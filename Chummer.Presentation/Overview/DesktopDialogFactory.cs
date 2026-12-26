@@ -42,13 +42,14 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string Source,
         string Availability,
         decimal BaseCost,
-        bool Affordable)
+        bool Affordable,
+        Guid? SourceId = null)
     {
         public static GearCatalogPayloadRow FromDialogRow(DesktopDialogGearCatalogRow row) =>
-            new(row.Name, row.Group, row.Branch, row.Book, row.Source, row.Availability, row.BaseCost, row.Affordable);
+            new(row.Name, row.Group, row.Branch, row.Book, row.Source, row.Availability, row.BaseCost, row.Affordable, row.SourceId);
 
         public DesktopDialogGearCatalogRow ToDialogRow() =>
-            new(Name, Group, Branch, Book, Source, Availability, BaseCost, Affordable);
+            new(Name, Group, Branch, Book, Source, Availability, BaseCost, Affordable, SourceId);
     }
 
     /// <summary>Serialize rows into the hidden payload field value.</summary>
@@ -72,6 +73,17 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             return System.Array.Empty<GearCatalogPayloadRow>();
         }
     }
+    /// <summary>Parse a decimal picker field with an invariant-culture fallback.</summary>
+    public static decimal ParseDecimalFieldPublic(DesktopDialogState dialog, string fieldId, decimal fallback)
+    {
+        string? raw = DesktopDialogFieldValueParser.GetValue(dialog, fieldId);
+        return decimal.TryParse(raw, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal value)
+            ? value
+            : fallback;
+    }
+
+    /// <summary>Public wrapper for the invariant nuyen formatter used by the purchase flow.</summary>
+    public static string FormatNuyenPublic(decimal value) => FormatNuyen(value);
 
     private const string NewCharacterMetatypeSearchFieldId = "newCharacterMetatypeSearch";
     private const string NewCharacterMetavariantFieldId = "newCharacterMetavariant";
@@ -92,7 +104,8 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string Source,
         string Availability,
         decimal BaseCost,
-        bool Affordable)
+        bool Affordable,
+        Guid? SourceId = null)
     {
         public string CandidateLine => Name + " — " + Branch + " — " + FormatNuyen(BaseCost);
 

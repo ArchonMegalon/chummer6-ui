@@ -210,12 +210,173 @@ namespace Chummer.Tests.Presentation
                 cand.Value.Contains("Ares Predator V"),
                 "legacy sample rows must never leak into the ready picker");
         }
+        [TestMethod]
+        public async Task Career_picker_add_publishes_governed_review_dialog()
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new FakeWorkspaceStore();
+            var client = new CharacterOverviewPresenterTests.FakeChummerClient();
+            client.SeedWorkspace(
+                "ws-gcal-6", "Name", "GCAL6",
+                rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            var presenter = new CharacterOverviewPresenter(
+                client,
+                gearCatalogSource: service,
+                workspaceStore: store);
+            await presenter.InitializeAsync(CancellationToken.None);
+            await presenter.LoadAsync(
+                new CharacterWorkspaceId("ws-gcal-6"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await Task.Delay(400);
+            var picker = presenter.State.ActiveDialog;
+            Assert.IsNotNull(picker);
+            Assert.AreEqual(
+                DesktopDialogFactory.GearCatalogStatusReady,
+                picker.Fields.First(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId).Value,
+                "the picker must be ready before the governed add");
+            int previewsBeforeAdd = service.PreviewCalls;
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            var review = presenter.State.ActiveDialog;
+            Assert.IsNotNull(review, "the governed add must publish the review dialog");
+            Assert.AreEqual("dialog.ui.gear_purchase_review", review.Id);
+            Assert.AreEqual(
+                "GCA Row A",
+                review.Fields.First(f => f.Id == "uiPurchaseGearName").Value,
+                "the review must name the selected resolver-priced row");
+            Assert.AreEqual("\u00a510", review.Fields.First(f => f.Id == "uiPurchaseUnitCost").Value);
+            Assert.AreEqual("\u00a510", review.Fields.First(f => f.Id == "uiPurchaseTotalCost").Value);
+            Assert.AreEqual("\u00a5990", review.Fields.First(f => f.Id == "uiPurchaseNuyenAfter").Value);
+            string digest = review.Fields.First(f => f.Id == "uiPurchaseDigest").Value ?? "";
+            Assert.IsFalse(string.IsNullOrWhiteSpace(digest), "the review must carry the frozen preview digest");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(
+                review.Fields.First(f => f.Id == "uiPurchaseSourceId").Value), "review carries row identity");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(
+                review.Fields.First(f => f.Id == "uiPurchaseOperationId").Value), "review carries operation identity");
+            Assert.AreEqual(previewsBeforeAdd + 1, service.PreviewCalls, "preview is the read-only quote stage");
+            Assert.AreEqual(0, service.CommitCalls, "no commit may happen before explicit confirm");
+        }
+        [TestMethod]
+        public async Task Career_review_confirm_commits_and_reloads_state()
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new FakeWorkspaceStore();
+            var client = new CharacterOverviewPresenterTests.FakeChummerClient();
+            client.SeedWorkspace(
+                "ws-gcal-7", "Name", "GCAL7",
+                rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            var presenter = new CharacterOverviewPresenter(
+                client,
+                gearCatalogSource: service,
+                workspaceStore: store);
+            await presenter.InitializeAsync(CancellationToken.None);
+            await presenter.LoadAsync(
+                new CharacterWorkspaceId("ws-gcal-7"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await Task.Delay(400);
+            int previewsBeforeAdd = service.PreviewCalls;
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            var review = presenter.State.ActiveDialog;
+            Assert.IsNotNull(review);
+            Assert.AreEqual("dialog.ui.gear_purchase_review", review.Id);
+            await presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
+            await Task.Delay(400);
+            Assert.AreEqual(1, service.CommitCalls, "confirm commits exactly once");
+            Assert.IsNotNull(service.LastCommand, "the commit must carry a command");
+            Assert.IsTrue(service.LastCommand.ExplicitlyConfirmed,
+                "the commit must be explicitly confirmed");
+            Assert.IsNotNull(service.LastCommand.ExpectedPreviewDigest,
+                "the commit must carry the expected preview digest");
+            var after = presenter.State.ActiveDialog;
+            Assert.IsNull(after,
+                "the review dialog must close after a committed purchase");
+            string notice = presenter.State.Notice ?? string.Empty;
+            Assert.IsTrue(
+                notice.Contains("GCA Row A", StringComparison.Ordinal),
+                "the post-commit notice must name the purchased row, got: " + notice);
+            Assert.IsTrue(
+                notice.Contains("\u00a510", StringComparison.Ordinal),
+                "the post-commit notice must carry the total cost, got: " + notice);
+            Assert.IsNull(presenter.State.Error,
+                "a committed purchase must not surface an error");
+            Assert.IsFalse(presenter.State.IsBusy,
+                "a committed purchase must clear the busy flag");
+        }
+
+        [TestMethod]
+        public async Task Career_review_cancel_closes_without_commit()
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new FakeWorkspaceStore();
+            var client = new CharacterOverviewPresenterTests.FakeChummerClient();
+            client.SeedWorkspace(
+                "ws-gcal-8", "Name", "GCAL8",
+                rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            var presenter = new CharacterOverviewPresenter(
+                client,
+                gearCatalogSource: service,
+                workspaceStore: store);
+            await presenter.InitializeAsync(CancellationToken.None);
+            await presenter.LoadAsync(
+                new CharacterWorkspaceId("ws-gcal-8"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await Task.Delay(400);
+            int previewsBeforeAdd = service.PreviewCalls;
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            Assert.IsNotNull(presenter.State.ActiveDialog);
+            Assert.AreEqual(previewsBeforeAdd + 1, service.PreviewCalls);
+            await presenter.ExecuteDialogActionAsync("cancel", CancellationToken.None);
+            await Task.Delay(150);
+            Assert.IsNull(presenter.State.ActiveDialog,
+                "cancel must close the review dialog");
+            Assert.AreEqual(0, service.CommitCalls,
+                "cancel must never commit");
+            Assert.IsNull(presenter.State.Error,
+                "cancel is not an error path");
+        }
+        [TestMethod]
+        public async Task Career_confirm_refuses_stale_quote_digest()
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new FakeWorkspaceStore();
+            var client = new CharacterOverviewPresenterTests.FakeChummerClient();
+            client.SeedWorkspace(
+                "ws-gcal-9", "Name", "GCAL9",
+                rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            var presenter = new CharacterOverviewPresenter(
+                client,
+                gearCatalogSource: service,
+                workspaceStore: store);
+            await presenter.InitializeAsync(CancellationToken.None);
+            await presenter.LoadAsync(
+                new CharacterWorkspaceId("ws-gcal-9"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await Task.Delay(400);
+            int previewsBeforeAdd = service.PreviewCalls;
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            Assert.IsNotNull(presenter.State.ActiveDialog);
+            // The quote changes between review and confirm: the frozen digest in
+            // the review dialog no longer matches a fresh re-preview.
+            service.PreviewDigest = "changed-digest";
+            await presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
+            await Task.Delay(200);
+            Assert.AreEqual(0, service.CommitCalls,
+                "a stale quote must never reach Commit");
+            Assert.IsNotNull(presenter.State.Error,
+                "the stale quote must surface an error");
+            Assert.IsTrue(
+                presenter.State.Error!.Contains("quote changed", StringComparison.Ordinal),
+                "the error must name the stale quote, got: " + presenter.State.Error);
+        }
+
     private sealed class FakeGearPurchaseService : ICharacterCareerGearPurchaseService
     {
         public TaskCompletionSource<bool>? HoldQuery;
         public int QueryCalls;
         public int PreviewCalls;
         public string RowNamePrefix = "GCA Row";
+        public string PreviewDigest = "digest";
+        public int CommitCalls;
+        public CharacterCareerGearPurchaseCommand? LastCommand;
         private readonly Dictionary<Guid, string> _names = new();
 
         public FakeGearPurchaseService(int rows, bool rowsAvailable)
@@ -324,7 +485,7 @@ namespace Chummer.Tests.Presentation
             var preview = new CharacterCareerGearPurchasePreview(
                 command,
                 quote,
-                "digest");
+                PreviewDigest);
             return new CharacterCareerGearPurchasePreviewResult(
                 CharacterCareerGearPurchaseOutcome.Available,
                 preview,
@@ -354,7 +515,53 @@ namespace Chummer.Tests.Presentation
             CharacterCareerGearPurchaseCommand command,
             CancellationToken cancellationToken)
         {
-            throw new NotSupportedException();
+            CommitCalls++;
+            LastCommand = command;
+            if (!command.ExplicitlyConfirmed
+                || !string.Equals(command.ExpectedPreviewDigest, PreviewDigest, StringComparison.Ordinal))
+            {
+                return new CharacterCareerGearPurchaseResult(
+                    CharacterCareerGearPurchaseOutcome.Unavailable,
+                    null,
+                    null,
+                    "commit refused: unconfirmed or stale preview");
+            }
+            string rowName = _names.TryGetValue(command.Request.SourceId, out string? mapped)
+                ? mapped
+                : "GCA Row X";
+            var source = new CharacterCareerGearPurchaseSource(
+                command.Request.SourceId,
+                rowName,
+                "SR5",
+                string.Empty,
+                "cat-digest",
+                "prof-digest",
+                "cust-digest");
+            var quote = new CharacterCareerGearPurchaseQuote(
+                source,
+                string.Empty,
+                string.Empty,
+                1000m,
+                10m,
+                10m,
+                990m,
+                6,
+                "Restricted",
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                string.Empty);
+            var receipt = new CharacterCareerGearPurchaseReceipt(
+                command,
+                quote,
+                "cmd-digest",
+                2L,
+                "payload-after",
+                null,
+                "receipt-" + Guid.NewGuid().ToString("N"));
+            return new CharacterCareerGearPurchaseResult(
+                CharacterCareerGearPurchaseOutcome.Available,
+                receipt,
+                2L);
         }
     }
     private sealed class FakeWorkspaceStore : IWorkspaceStore
