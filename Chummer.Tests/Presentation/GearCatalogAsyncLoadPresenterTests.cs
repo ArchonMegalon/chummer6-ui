@@ -278,10 +278,13 @@ namespace Chummer.Tests.Presentation
             var review = presenter.State.ActiveDialog;
             Assert.IsNotNull(review);
             Assert.AreEqual("dialog.ui.gear_purchase_review", review.Id);
+            long reviewedDateTicks = long.Parse(review.Fields.First(f => f.Id == "uiPurchaseExpenseDateTicks").Value!, System.Globalization.CultureInfo.InvariantCulture);
             await presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
             await Task.Delay(400);
             Assert.AreEqual(1, service.CommitCalls, "confirm commits exactly once");
             Assert.IsNotNull(service.LastCommand, "the commit must carry a command");
+            Assert.AreEqual(reviewedDateTicks, service.LastCommand.Request.ExpenseDateLocal.Ticks, "confirmation must preserve the reviewed request date");
+            Assert.AreEqual(DateTimeKind.Unspecified, service.LastCommand.Request.ExpenseDateLocal.Kind);
             Assert.IsTrue(service.LastCommand.ExplicitlyConfirmed,
                 "the commit must be explicitly confirmed");
             Assert.IsNotNull(service.LastCommand.ExpectedPreviewDigest,
@@ -415,12 +418,32 @@ namespace Chummer.Tests.Presentation
                 "the error must name the stale quote, got: " + presenter.State.Error);
         }
 
+        [TestMethod]
+        public async Task Career_picker_duplicate_names_refuse_without_preview_or_commit()
+        {
+            var client = new CharacterOverviewPresenterTests.FakeChummerClient();
+            client.SeedWorkspace("ws-gcal-dup", "Name", "DUP", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            var service = new FakeGearPurchaseService(2, true) { DuplicateNames = true };
+            var store = new FakeWorkspaceStore();
+            using var presenter = new CharacterOverviewPresenter(client, gearCatalogSource: service, workspaceStore: store);
+            await presenter.InitializeAsync(CancellationToken.None);
+            await presenter.LoadAsync(new CharacterWorkspaceId("ws-gcal-dup"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await Task.Delay(200);
+            int previewsBeforeAdd = service.PreviewCalls;
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            Assert.AreEqual(previewsBeforeAdd, service.PreviewCalls);
+            Assert.AreEqual(0, service.CommitCalls);
+            StringAssert.Contains(presenter.State.Error!, "ambiguous");
+        }
+
     private sealed class FakeGearPurchaseService : ICharacterCareerGearPurchaseService
     {
         public TaskCompletionSource<bool>? HoldQuery;
         public int QueryCalls;
         public int PreviewCalls;
         public string RowNamePrefix = "GCA Row";
+        public bool DuplicateNames;
         public string PreviewDigest = "digest";
         public int CommitCalls;
         public CharacterCareerGearPurchaseOutcome CommitOutcome = CharacterCareerGearPurchaseOutcome.Applied;
@@ -457,7 +480,7 @@ namespace Chummer.Tests.Presentation
             for (int i = 0; i < _rows; i++)
             {
                 Guid sourceId = Guid.NewGuid();
-                string rowName = RowNamePrefix + " " + (char)('A' + i);
+                string rowName = RowNamePrefix + " " + (char)('A' + (DuplicateNames ? 0 : i));
                 rows.Add(new CharacterCareerGearPurchaseCatalogRow(
                     sourceId,
                     rowName,

@@ -278,8 +278,14 @@ public sealed partial class CharacterOverviewPresenter
         }
         string? payloadText = DesktopDialogFieldValueParser.GetValue(picker, DesktopDialogFactory.GearCatalogPayloadFieldId);
         var payloadRows = DesktopDialogFactory.DecodeGearCatalogPayload(payloadText);
-        DesktopDialogFactory.GearCatalogPayloadRow? selectedRow = payloadRows.FirstOrDefault(item => string.Equals(item.Name, selectedName, StringComparison.Ordinal));
-        if (selectedRow is null)
+        var matchingRows = payloadRows.Where(item => string.Equals(item.Name, selectedName, StringComparison.Ordinal)).ToArray();
+        if (matchingRows.Length > 1)
+        {
+            Publish(State with { Error = "Gear purchase: the selected name is ambiguous; no purchase was started." });
+            return;
+        }
+        DesktopDialogFactory.GearCatalogPayloadRow? selectedRow = matchingRows.SingleOrDefault();
+        if (selectedRow is null || selectedRow.SourceId is null || selectedRow.SourceId == Guid.Empty)
         {
             Publish(State with { Error = "Gear purchase: the selected row is not in the loaded catalog." });
             return;
@@ -333,6 +339,7 @@ public sealed partial class CharacterOverviewPresenter
             new DesktopDialogField("uiPurchaseDigest", "Digest", digestText, string.Empty, IsReadOnly: true),
             new DesktopDialogField("uiPurchaseSourceId", "Source", (selectedRow.SourceId ?? Guid.Empty).ToString("D", System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
             new DesktopDialogField("uiPurchaseOperationId", "Operation", request.OperationId.ToString("D", System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
+            new DesktopDialogField("uiPurchaseExpenseDateTicks", "Expense date", request.ExpenseDateLocal.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
         };
         var actions = new List<DesktopDialogAction>
         {
@@ -366,6 +373,13 @@ public sealed partial class CharacterOverviewPresenter
             Publish(State with { Error = "Gear purchase: the review dialog lost its operation identity; reopen the picker." });
             return;
         }
+        string? dateText = DesktopDialogFieldValueParser.GetValue(review, "uiPurchaseExpenseDateTicks");
+        if (!long.TryParse(dateText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long expenseTicks)
+            || expenseTicks < DateTime.MinValue.Ticks || expenseTicks > DateTime.MaxValue.Ticks)
+        {
+            Publish(State with { Error = "Gear purchase: the review dialog lost its expense date; reopen the picker." });
+            return;
+        }
         int rating = DesktopDialogFieldValueParser.ParseInt(review, "uiPurchaseGearRating", 0);
         decimal quantity = DesktopDialogFactory.ParseDecimalFieldPublic(review, "uiPurchaseGearQuantity", 1m);
         var owner = Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
@@ -375,8 +389,7 @@ public sealed partial class CharacterOverviewPresenter
             sourceId,
             rating,
             quantity,
-            // IsValidRequest requires Kind == Unspecified.
-            DateTime.SpecifyKind(DateTime.Today, DateTimeKind.Unspecified));
+            new DateTime(expenseTicks, DateTimeKind.Unspecified));
         CharacterCareerGearPurchasePreviewResult recheck;
         try
         {
