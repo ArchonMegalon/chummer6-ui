@@ -13,7 +13,8 @@ nonsecret Teable binding and assignment handoff.
 of 14 Chummer packages: eight Core, two UI-owner and four canonical-owner packages.
 For the Core .219 lock, the two releases in `config/windows-package-downloads.json`
 supply 13 packages. The fourteenth, `Chummer.Campaign.Contracts.0.1.0-preview.nupkg`,
-must come from the assigned onboarding bundle. Its SHA-256 is
+can come from the assigned onboarding bundle or the pinned Linux source build
+below. Its SHA-256 is
 `fa338529b34b2904407389ef293c60445ca06fc47638b38f839b34932e9d8fc6`.
 A package with the same name and version can have different bytes.
 
@@ -21,6 +22,28 @@ A package with the same name and version can have different bytes.
 settings and the canonical package lock digest. Match the bundle to
 `package_lock_sha256` before setup. Intake verifies every package against the
 lock. Keep the existing pins and use a separate cache for a different lock.
+
+## Prepare a feed from public inputs on Linux
+
+The controller can prepare a clean feed with Git, Python 3.11+ and the trusted
+Linux .NET SDK 10.0.103. Use an empty task directory outside the checkout.
+From the UI repository root, run
+
+```sh
+python3 -IB scripts/fetch-windows-package-feed.py --download \
+  --owner-sdk "$DOTNET_ROOT" --cache "$TASK/downloads" --output "$TASK/ApprovedPackages"
+```
+
+Both options are intentional. The two public archives alone supply 13 packages.
+The additional step fetches the exact UI recipe, Hub and UI Kit commits using
+anonymous HTTPS. It checks the fixed lock, producer lock and recipe hash before
+running the historical recipe. That recipe verifies the source trees and packs
+both owner projects against the isolated local feed. Intake compares both
+packages and their production records with the lock, adds the missing Campaign
+package and validates all 14 files before installing the new directory.
+The owner step uses no signing keys or private feeds and grants no publication
+approval. Supply only the verified `ApprovedPackages` directory to the assigned
+Windows checkout. Windows setup still works offline with that directory.
 
 ## Setup, check and build
 

@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("windows_package_feed", ROOT / "scripts/fetch-windows-package-feed.py")
 feed = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(feed)
+OWNER_SPEC = importlib.util.spec_from_file_location("owner", ROOT / "scripts/ai/pinned_windows_owner_feed.py")
+owner = importlib.util.module_from_spec(OWNER_SPEC)
+OWNER_SPEC.loader.exec_module(owner)
 
 
 def zip_bytes(entries):
@@ -290,9 +293,76 @@ class IntakeTests(unittest.TestCase):
         manifest = feed.read_json(ROOT / "config/windows-package-downloads.json")
         assets = feed.load_manifest(manifest, packages)
         self.assertEqual(len(packages), 14)
-        self.assertEqual(manifest["unavailablePackages"], ["Chummer.Campaign.Contracts.0.1.0-preview.nupkg"])
+        self.assertEqual(manifest["unavailablePackages"], [])
+        self.assertEqual(manifest["sourceBuildPackages"], {feed.CAMPAIGN: "uiOwnerFeed"})
         sourced = [name for asset in assets for name in asset["members"]]
-        self.assertCountEqual(sourced + manifest["unavailablePackages"], packages)
+        self.assertEqual(len(sourced), 13)
+        self.assertCountEqual(sourced + list(manifest["sourceBuildPackages"]), packages)
+        lock = owner.load_lock()
+        self.assertEqual(lock["packages"], lock["uiOwnerFeed"]["packages"])
+        for invalid in ({}, {feed.CAMPAIGN: "https://example.invalid"}, {sourced[0]: "uiOwnerFeed"}):
+            with self.assertRaises(feed.IntakeError):
+                feed.load_manifest({**manifest, "sourceBuildPackages": invalid}, packages)
+
+    def test_owner_build_requires_two_opt_ins_and_real_manifest_before_network(self):
+        lock = ROOT / "config/package-plane.lock.json"
+        manifest = ROOT / "config/windows-package-downloads.json"
+        custom = self.root / "other.json"
+        shutil.copyfile(lock, custom)
+        with mock.patch.object(feed, "download") as download, mock.patch.object(feed, "build_campaign") as build:
+            for path, options in [
+                (lock, {}), (lock, {"allow_download": True}), (lock, {"owner_sdk": self.root}),
+                (custom, {"owner_sdk": self.root, "allow_download": True}),
+            ]:
+                with self.assertRaises(feed.IntakeError):
+                    feed.materialize(path, manifest, self.output, self.cache, **options)
+                self.assert_no_partial_feed()
+            build.assert_not_called()
+            download.assert_not_called()
+
+    def test_changed_lock_or_producer_is_rejected_before_fetching_recipe(self):
+        path = self.root / "config"
+        path.mkdir()
+        lock = owner.load_lock()
+        with mock.patch.object(owner, "ROOT", self.root):
+            (path / "package-plane.lock.json").write_text(json.dumps(lock), encoding="utf-8")
+            (self.root / lock["uiOwnerFeed"]["producerLockPath"]).write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "producer lock"):
+                owner.load_lock()
+            lock["uiOwnerFeed"]["packageRecipeCommit"] = "0" * 40
+            (path / "package-plane.lock.json").write_text(json.dumps(lock), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "^lock"):
+                owner.load_lock()
+
+    def test_source_build_checks_recipe_before_loading_code(self):
+        with mock.patch.object(owner.Path, "cwd", return_value=self.cache), \
+                mock.patch.object(owner.sys, "platform", "linux"), \
+                mock.patch.object(owner.subprocess, "run", return_value=mock.Mock(stdout="10.0.103")), \
+                mock.patch.object(owner, "prepare_feed"), \
+                mock.patch.object(owner, "fetch", return_value=b"unexpected bytes"), \
+                mock.patch.object(owner.runpy, "run_path") as execute:
+            (self.cache / "fixture.zip").unlink()
+            with self.assertRaisesRegex(ValueError, "owner recipe"):
+                owner.build(self.output, self.root)
+            execute.assert_not_called()
+
+    def test_owner_build_rechecks_returned_package_before_rename_and_reuses_verified_output(self):
+        name = "Chummer.uiOwnerFeed0.0.1.0-preview.nupkg"
+        self.manifest["assets"][0]["members"].pop(name)
+        self.manifest.update(schemaVersion=2, sourceBuildPackages={name: "uiOwnerFeed"})
+        self.lock_path = self.root / "config/package-plane.lock.json"
+        self.lock_path.parent.mkdir()
+        self.manifest_path = self.root / "config/windows-package-downloads.json"
+        with mock.patch.multiple(feed, ROOT=self.root, CAMPAIGN=name), \
+                mock.patch.object(feed.sys, "platform", "linux"), \
+                mock.patch.object(feed.sys, "version_info", (3, 11)), \
+                mock.patch.object(feed, "build_campaign", side_effect=[b"incorrect", self.packages[name]]) as build:
+            with self.assertRaises(feed.IntakeError):
+                self.run_intake(owner_sdk=self.root, allow_download=True)
+            self.assert_no_partial_feed()
+            self.assertEqual(14, self.run_intake(owner_sdk=self.root, allow_download=True))
+            self.assertEqual(14, self.run_intake())
+            self.assertEqual(2, build.call_count)
 
 
 if __name__ == "__main__":

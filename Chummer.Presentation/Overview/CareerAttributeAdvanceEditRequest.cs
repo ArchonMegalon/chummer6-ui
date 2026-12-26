@@ -572,6 +572,17 @@ internal static class CareerAttributeAdvanceEditorProjector
         return equipped;
     }
 
+    internal static XElement[] ResolveActiveBurnedEdgeRows(XElement? improvements)
+    {
+        // The compatibility writer must replace exactly the rows that contributed
+        // to the reviewed penalty. Disabled and creation-only rows still belong to the save.
+        if (!TryResolveImprovementFacts(improvements, "EDG", out var active, out _, out _))
+            throw new InvalidOperationException("The saved Edge improvements cannot be verified.");
+        return active.Where(row => row.Source == "BurnedEdge")
+            .Select(row => row.Element)
+            .ToArray();
+    }
+
     private static bool TryResolveImprovementFacts(
         XElement? improvements,
         string abbreviation,

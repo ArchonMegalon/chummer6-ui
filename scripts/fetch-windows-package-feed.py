@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import urllib.parse
@@ -32,6 +33,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*\Z")
 REDIRECT_HOSTS = {"github.com", "release-assets.githubusercontent.com",
                   "objects.githubusercontent.com", "github-releases.githubusercontent.com"}
+CAMPAIGN = "Chummer.Campaign.Contracts.0.1.0-preview.nupkg"
 
 
 class IntakeError(ValueError):
@@ -137,8 +139,14 @@ def public_url(url, *, initial=False):
 
 
 def load_manifest(manifest, packages):
-    require(isinstance(manifest, dict) and set(manifest) == {"schemaVersion", "assets", "unavailablePackages"}
-            and type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] == 1,
+    require(isinstance(manifest, dict) and type(manifest.get("schemaVersion")) is int
+            and manifest["schemaVersion"] in (1, 2), "invalid download manifest schema")
+    keys = {"schemaVersion", "assets", "unavailablePackages"}
+    if manifest["schemaVersion"] == 2:
+        keys.add("sourceBuildPackages")
+        require(manifest.get("sourceBuildPackages") == {CAMPAIGN: "uiOwnerFeed"},
+                "expected the pinned Campaign owner source")
+    require(set(manifest) == keys,
             "invalid download manifest schema")
     require(isinstance(manifest["assets"], list) and isinstance(manifest["unavailablePackages"], list),
             "invalid source lists")
@@ -168,6 +176,9 @@ def load_manifest(manifest, packages):
             require(asset["members"] == {name: name} and name in packages, "invalid direct package source")
             require(all(asset[k] == packages[name][k] for k in ("sha256", "sizeBytes")),
                     "direct package source differs from lock")
+    for package in manifest.get("sourceBuildPackages", {}):
+        require(package in packages and package not in covered, "unknown or duplicate source build")
+        covered.add(package)
     unavailable = manifest["unavailablePackages"]
     require(all(isinstance(n, str) for n in unavailable), "invalid unavailable package list")
     require(len(unavailable) == len(set(unavailable)) and not covered.intersection(unavailable)
@@ -274,9 +285,23 @@ def output_lock(output):
         path.unlink()
 
 
-def materialize(lock_path, manifest_path, output, cache, *, allow_download=False, input_dir=None):
+def build_campaign(stage, sdk):
+    # Keep the optional Linux producer out of Windows setup and offline verification.
+    helper = ROOT / "scripts/ai/pinned_windows_owner_feed.py"
+    with tempfile.TemporaryDirectory(prefix="chummer-owner-") as directory:
+        private = physical(Path(directory))
+        subprocess.run(
+            [sys.executable, "-IB", str(helper), str(stage), str(physical(sdk))],
+            cwd=private, env={"PATH": "/usr/bin:/bin", "HOME": str(private), "LANG": "C.UTF-8"},
+            check=True,
+        )
+        return read_file(private / "feed" / CAMPAIGN, MAX_BYTES)
+
+
+def materialize(lock_path, manifest_path, output, cache, *, allow_download=False, input_dir=None, owner_sdk=None):
     packages = load_packages(read_json(lock_path))
-    assets = load_manifest(read_json(manifest_path), packages)
+    manifest = read_json(manifest_path)
+    assets = load_manifest(manifest, packages)
     output, cache = physical(output), physical(cache)
     if output.exists():
         verify_feed(output, packages)
@@ -294,7 +319,17 @@ def materialize(lock_path, manifest_path, output, cache, *, allow_download=False
                 local[name] = content
     sourced = {name for asset in assets for name in asset["members"]}
     missing = set(packages) - sourced - local.keys()
-    require(not missing, "no verified source for locked packages: " + ", ".join(sorted(missing)))
+    if missing and owner_sdk is not None:
+        require(missing == set(manifest.get("sourceBuildPackages", {})) == {CAMPAIGN}
+                and lock_path == ROOT / "config/package-plane.lock.json"
+                and manifest_path == ROOT / "config/windows-package-downloads.json",
+                "owner build requires the built-in lock and manifest")
+        require(allow_download, "owner build requires --download for pinned public sources")
+        require(sys.platform == "linux" and sys.version_info >= (3, 11),
+                "owner build requires Linux and Python 3.11+")
+    else:
+        require(not missing, "no verified source for locked packages: " + ", ".join(sorted(missing))
+                + ". Supply --input-dir or prepare Campaign on Linux with --download --owner-sdk.")
     require(output.parent.is_dir(), "output parent must already exist")
     with output_lock(output):
         if output.exists():
@@ -330,6 +365,8 @@ def materialize(lock_path, manifest_path, output, cache, *, allow_download=False
                     with checked_zip(content) as archive:
                         for name, member in wanted.items():
                             put(name, read_member(archive, member, packages[name]["sizeBytes"]))
+            if missing:
+                put(CAMPAIGN, build_campaign(stage, owner_sdk))
             verify_feed(stage, packages)
             require(not output.exists(), "output appeared during intake; refusing replacement")
             stage.rename(output)
@@ -347,12 +384,13 @@ def main(argv=None):
     parser.add_argument("--cache", type=Path, default=ROOT / ".tmp/windows-package-intake3338/downloads")
     parser.add_argument("--input-dir", type=Path, help="optional existing flat directory of exact locked nupkg bytes")
     parser.add_argument("--download", action="store_true", help="explicitly allow missing public assets to be downloaded")
+    parser.add_argument("--owner-sdk", type=Path, help="opt in to building missing Campaign on Linux with the trusted .NET 10.0.103 SDK directory and --download")
     args = parser.parse_args(argv)
     try:
         count = materialize(args.lock, args.manifest, args.output, args.cache,
-                            allow_download=args.download, input_dir=args.input_dir)
+                            allow_download=args.download, input_dir=args.input_dir, owner_sdk=args.owner_sdk)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, ET.ParseError,
-            zipfile.BadZipFile, zlib.error, NotImplementedError) as exc:
+            zipfile.BadZipFile, zlib.error, NotImplementedError, subprocess.SubprocessError) as exc:
         print(f"Windows package intake failed: {exc}", file=sys.stderr)
         return 1
     print(f"Verified complete Chummer-only feed: {count} locked packages at {args.output}")

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "assets": [
     {
       "fileName": "chummer-core-runtime-package-plane-4cd984cd8b1237e5e8c44dda8f9e815c528485fd.zip",
@@ -33,7 +33,8 @@
       }
     }
   ],
-  "unavailablePackages": [
-    "Chummer.Campaign.Contracts.0.1.0-preview.nupkg"
-  ]
+  "unavailablePackages": [],
+  "sourceBuildPackages": {
+    "Chummer.Campaign.Contracts.0.1.0-preview.nupkg": "uiOwnerFeed"
+  }
 }

@@ -46,6 +46,9 @@ namespace Chummer.Avalonia.Creation
         private readonly Button _confirmButton;
         private CharacterCreationAttributesPreparedPreview? _prepared;
 
+        internal IReadOnlyList<CharacterCreationAttributeProjection> PreviewAttributes
+            => _prepared?.Attributes ?? [];
+
         /// <summary>True when Core accepted the final confirm.</summary>
         public bool Confirmed { get; private set; }
 
@@ -355,7 +358,7 @@ namespace Chummer.Avalonia.Creation
 
         public void InvalidateIfContextChanged() => RequireCurrentContext();
 
-        private static string DescribeProjection(CharacterCreationAttributeProjection row)
+        internal static string DescribeProjection(CharacterCreationAttributeProjection row)
             => string.Format(CultureInfo.InvariantCulture,
                 "Result {0} · range {1}-{2} · priority cost {3} · karma cost {4}",
                 row.Current, row.Minimum, row.Maximum, row.PriorityPointCost, row.KarmaCost);

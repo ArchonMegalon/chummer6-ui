@@ -17,6 +17,7 @@ using Chummer.Contracts.Characters;
 using Chummer.Presentation.Overview;
 using Chummer.Tests.Presentation;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Journey = Chummer.Avalonia.DesktopMouseFirstJourneyRunner;
 
 namespace Chummer.CreationWizard.Presentation.Tests;
 
@@ -840,13 +841,15 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
                 return window;
             }
 
-            var confirmed = new Dictionary<string, (int Cur, int Max)> { ["BOD"] = (2, 6) };
+            IReadOnlyDictionary<string, Journey.AllocationSnapshot> confirmed;
             var original = OpenAllocation();
             try
             {
                 FindAttributeControl<Slider>(original, "creation-attributes-priority-slider-BOD").Value = 1;
                 Pump(original);
-                global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.VerifyBackNextProjections(original, confirmed);
+                confirmed = Journey.CaptureAttributeProjections(original);
+                Assert.AreEqual(new Journey.AllocationSnapshot(2, 1, 6, 1, 0, 1, 0), confirmed["BOD"]);
+                Journey.VerifyBackNextProjections(original, confirmed);
             }
             finally
             {
@@ -859,14 +862,29 @@ public sealed partial class CharacterCreationAttributesInteractionPresenterTests
                 Assert.IsFalse(original.IsVisible);
                 Assert.IsTrue(reopened.IsVisible);
                 var closed = Assert.Throws<InvalidOperationException>(() =>
-                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.VerifyBackNextProjections(original, confirmed));
+                    Journey.VerifyBackNextProjections(original, confirmed));
                 Assert.Contains("closed", closed.Message);
                 var mismatch = Assert.Throws<InvalidOperationException>(() =>
-                    global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.VerifyBackNextProjections(reopened, confirmed));
+                    Journey.VerifyBackNextProjections(reopened, confirmed));
                 Assert.Contains("allocation for BOD did not survive", mismatch.Message);
 
-                var current = new Dictionary<string, (int Cur, int Max)> { ["BOD"] = (1, 6) };
-                global::Chummer.Avalonia.DesktopMouseFirstJourneyRunner.VerifyBackNextProjections(reopened, current);
+                var current = Journey.CaptureAttributeProjections(reopened);
+                Assert.AreEqual(new Journey.AllocationSnapshot(1, 1, 6, 0, 0, 0, 0), current["BOD"]);
+                Journey.VerifyBackNextProjections(reopened, current);
+                var expected = new Dictionary<string, Journey.AllocationSnapshot>();
+                Assert.Throws<InvalidOperationException>(() => Journey.VerifyBackNextProjections(reopened, expected));
+                expected["AGI"] = current["BOD"];
+                Assert.Throws<InvalidOperationException>(() => Journey.VerifyBackNextProjections(reopened, expected));
+                expected.Clear();
+                expected["BOD"] = current["BOD"] with { PriorityCost = 1 };
+                Assert.Throws<InvalidOperationException>(() => Journey.VerifyBackNextProjections(reopened, expected));
+                expected["BOD"] = current["BOD"] with { KarmaCost = 2 };
+                Assert.Throws<InvalidOperationException>(() => Journey.VerifyBackNextProjections(reopened, expected));
+                var caption = FindAttributeControl<TextBlock>(reopened, "creation-attributes-projection-BOD");
+                caption.Text = "Result 1 · range 1-6";
+                Assert.Throws<InvalidOperationException>(() => Journey.CaptureAttributeProjections(reopened));
+                caption.IsVisible = false;
+                Assert.Throws<InvalidOperationException>(() => Journey.CaptureAttributeProjections(reopened));
             }
             finally
             {

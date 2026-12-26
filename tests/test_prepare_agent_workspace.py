@@ -86,7 +86,9 @@ class WorkspaceTests(unittest.TestCase):
         self.assertFalse(report["build_executed"])
         self.assertFalse(report["sdk_installed"])
         self.assertTrue(report["package_setup"]["available"])
-        self.assertFalse(report["package_setup"]["download_manifest_complete"], "the locked Campaign archive requires exact local input")
+        self.assertFalse(report["package_setup"]["download_manifest_complete"], "Campaign has a source recipe, no downloadable archive")
+        self.assertEqual(report["package_setup"]["unavailable_package_count"], 0)
+        self.assertEqual(report["package_setup"]["source_build_package_count"], 1)
         # Production manifest is validated against actual repo files, not a synthetic copy of its pins.
         production = json.loads((ROOT / "config/agent-workspace.windows.json").read_text())
         packages = workspace.package_pins(ROOT, production)

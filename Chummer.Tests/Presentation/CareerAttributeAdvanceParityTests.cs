@@ -216,6 +216,53 @@ public sealed class CareerAttributeAdvanceParityTests
     }
 
     [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public void Edge_repair_and_correction_preserve_unreviewed_improvements_in_order(int burns)
+    {
+        string settings = SettingsCatalog(unclampMinimum: burns > 1);
+        XElement Inactive(string field, string value)
+        {
+            XElement row = XElement.Parse(Improvement("Attribute", "EDG", minimum: -1, source: "BurnedEdge"));
+            row.SetElementValue(field, value);
+            row.SetElementValue("notes", "Keep " + field);
+            return row;
+        }
+
+        XElement[] retained =
+        [
+            Inactive("enabled", "False"),
+            XElement.Parse(Improvement("Attribute", "BOD")),
+            Inactive("addtorating", "True"),
+            Inactive("condition", "create")
+        ];
+        string active = Improvement("Attribute", "EDG", minimum: -burns, source: "BurnedEdge");
+        string xml = BuildXml(improvements: retained[0] + active + string.Concat(retained.Skip(1)), edgeTotal: 3 - burns);
+        if (burns > 1)
+        {
+            // With a clamped minimum, removing just one burn cannot raise this value by one.
+            Assert.IsFalse(Project(xml, SettingsCatalog()).Attributes.Any(row => row.Identity.Abbreviation == "EDG"));
+        }
+        var selected = Find(Project(xml, settings), "EDG");
+        Assert.AreEqual(burns, selected.BurnedEdgePoints);
+        var advanced = WorkspaceXmlMutationCatalog.ApplyCareerAttributeAdvance(xml, Request(selected), settings);
+        CheckReopen(advanced.Xml, burns - 1);
+        var correction = new CareerAttributeCorrectionRequest(WorkspaceId, 8, advanced.Receipt,
+            advanced.Receipt.ReceiptDigest, true, CorrectionId, "Restore the reviewed burn");
+        var corrected = WorkspaceXmlMutationCatalog.ApplyCareerAttributeCorrection(advanced.Xml, correction, settings);
+        CheckReopen(corrected.Xml, burns);
+
+        void CheckReopen(string saved, int expected)
+        {
+            var rows = XDocument.Parse(saved).Root!.Element("improvements")!.Elements("improvement").ToList();
+            Assert.AreEqual(retained.Length + (expected > 0 ? 1 : 0), rows.Count);
+            for (int i = 0; i < retained.Length; i++)
+                Assert.IsTrue(XNode.DeepEquals(retained[i], rows[i]), $"Changed retained improvement {i}");
+            Assert.AreEqual(expected, Find(Project(saved, settings), "EDG").BurnedEdgePoints);
+        }
+    }
+
+    [TestMethod]
     public void Normal_attribute_advance_preserves_unrelated_burned_edge_authority()
     {
         string settings = SettingsCatalog();
@@ -481,7 +528,7 @@ public sealed class CareerAttributeAdvanceParityTests
         => root.Element("attributes")!.Elements("attribute").Single(candidate =>
             candidate.Element("name")!.Value == abbreviation);
 
-    private static string SettingsCatalog(int karmaAttribute = 5)
+    private static string SettingsCatalog(int karmaAttribute = 5, bool unclampMinimum = false)
     {
         Chummer5CharacterSettingsCatalog catalog =
             Chummer5CharacterSettingsProfiles.ParseCatalog(null);
@@ -490,7 +537,7 @@ public sealed class CareerAttributeAdvanceParityTests
         XElement settings = XElement.Parse(profile.Xml);
         Set(settings.Element("karmacost")!, "karmaattribute", karmaAttribute.ToString(CultureInfo.InvariantCulture));
         Set(settings, "alternatemetatypeattributekarma", "False");
-        Set(settings, "unclampattributeminimum", "False");
+        Set(settings, "unclampattributeminimum", unclampMinimum ? "True" : "False");
         Set(settings, "mysadeptsecondmagattribute", "True");
         Set(settings, "dontusecyberlimbcalculation", "False");
         Set(settings, "excludelimbslot", string.Empty);
