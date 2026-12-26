@@ -144,6 +144,8 @@ public static class ServiceCollectionDesktopRuntimeExtensions
         // later provider resolution cannot pick up a different installation's root.
         services.TryAddSingleton<ISr6CareerAttributeRecoveryStore>(_ =>
             new FileSr6CareerAttributeRecoveryStore(Path.Combine(effectiveStateRoot, "sr6-attribute-recovery")));
+        services.TryAddSingleton<ICareerGearPurchaseRecoveryStore>(_ =>
+            new FileCareerGearPurchaseRecoveryStore(Path.Combine(effectiveStateRoot, "career-gear-purchase-recovery")));
         // Career reward pending intents share the same durability contract as the SR6
         // advancement recovery ledger: one durable intent per owner/workspace, written
         // before dispatch, cleared only by confirmed resolution or explicit review.
