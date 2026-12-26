@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "ebf7723988236f51dedc4c2326494b2a620bc8ad",
-  "baseTree": "dd9d5b7f5da472e0e297a35df6202358afe894fa",
+  "baseCommit": "ad43bff32e6354f974629c655dd5dfbf5209e840",
+  "baseTree": "aa65f9c7780ac8e27e6d79de53a716be496b4158",
   "canonicalSealedLocks": [
     {
       "blob": "ded7cd88a80fac7e1f0a8802c879003864ba528b",
@@ -44,55 +44,62 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "bcb9b0d065769e0faffeb104e5adab7dc3344d76",
-      "path": "Chummer.Blazor.Desktop/Chummer.Blazor.Desktop.csproj",
-      "sha256": "5266a271958267585dc89905abb7cb95841aa8a53741f3cfb17d72ad152d02ae",
-      "sizeBytes": 4533,
-      "status": "M"
+      "blob": "1e3231977776f0f5929c95a33f8beb26c6411add",
+      "path": "build-blazor-ui.sh",
+      "sha256": "85c9d1c0c72c32b9c449a30994b15c0dbac49ace7cef7f23419d93d358c273fc",
+      "sizeBytes": 1550,
+      "status": "D"
     },
     {
-      "blob": "b038782377acd046142ab8e5fe423512e27a365f",
-      "path": "Chummer.Hub.Web/Chummer.Hub.Web.csproj",
-      "sha256": "f02b8f1759e66e840df362657c7131f379c301905014637b794538c62a06d25a",
-      "sizeBytes": 1881,
-      "status": "M"
+      "blob": "868cbb146032c5dbc8da930869bc771ed5dc6885",
+      "path": "implementation_file.cpp",
+      "sha256": "e36abb8706702c3e6a4ec60f25e5adbc0c7fb73ace88a8869d9932443a3da90f",
+      "sizeBytes": 65,
+      "status": "D"
     },
     {
-      "blob": "a4568287dae4e99a90e877dea170ff0a28a989d1",
-      "path": "Chummer.Tests/Chummer.Tests.csproj",
-      "sha256": "bed002f796c0f9195027a80168c5f2b45d91cb4ce37433a488cbfaaa0f029c77",
-      "sizeBytes": 40757,
-      "status": "M"
+      "blob": "b4747d4be5c6811e120664dc1091598b2cd1e490",
+      "path": "implementation_notes.txt",
+      "sha256": "c13a21427d3a762ab29e3eadea7b6b974f032af3ec90bc0dd33208e8e3378724",
+      "sizeBytes": 118,
+      "status": "D"
     },
     {
-      "blob": "035a7c5474f7b4d29cbd77cf0354d8f14861c02e",
-      "path": "config/ui-next-authority-oracle-v10.json",
-      "sha256": "2bb2b3d59874d871065362269ba55bc85cd249684d86662140145dd80aa74c8a",
-      "sizeBytes": 82354,
-      "status": "M"
+      "blob": "caab6a79d6d270a798e12654bb01830cad2a3b22",
+      "path": "mklicese.sh",
+      "sha256": "d44302440a9bcaf4d8345717aefd4b143330a6533772e864ccf07752484be32f",
+      "sizeBytes": 740,
+      "status": "D"
     },
     {
-      "blob": "5e511d10217a283b15e4a43fec6a7df226e90383",
-      "path": "scripts/ai/verify_fresh_checkout_package_plane.py",
-      "sha256": "e07d5fcd3e12241dab73b927fb174107d280968b38c6833b15c8f256ae4c3937",
-      "sizeBytes": 313470,
-      "status": "M"
+      "blob": "17539c4bf539bbed86c7bc08ff079eba299ee00c",
+      "path": "run-final-audit.sh",
+      "sha256": "31baea19d717347494afeaca8dd31bb1e854af76040eea1412910aae631bba8a",
+      "sizeBytes": 3193,
+      "status": "D"
     },
     {
-      "blob": "fe5ec00e62f84162e3198d5549cb97e480a8811c",
+      "blob": "87b784df17350eff69b2e0fff05226fce96015b8",
       "path": "scripts/ai/verify_split_preseal_publication.py",
-      "sha256": "9fbc46a9202e6b759dd73bca15cda254b1fa2487205e06f30c454ee6cf07d7be",
-      "sizeBytes": 100772,
+      "sha256": "9526d055dcc65930d1e17cb2788a5552c83c7e9ae1c0377ca5f40f5354f6f71d",
+      "sizeBytes": 101619,
       "status": "M"
     },
     {
-      "blob": "04c485c7464672b4cc3e8f37a80677d3471890e4",
-      "path": "tests/test_fresh_package_plane_controls.py",
-      "sha256": "a4786641b9a5d42aa3f24f79d031f024eaaeb422cfa1b8f4aded183fd3523963",
-      "sizeBytes": 224527,
+      "blob": "ca248b9926a0ff10de1589fdba56da6ab96215f1",
+      "path": "status.txt",
+      "sha256": "0ab3ba4afec4da75af04ff7379847e67e6632a29531bc1fa23bf4dd0a45482f9",
+      "sizeBytes": 50,
+      "status": "D"
+    },
+    {
+      "blob": "cd4e445e04d4592d6eb0e3a91073cbdc32617b75",
+      "path": "tests/test_split_preseal_publication.py",
+      "sha256": "63a62917fc7dc8733ea56d6da7d32605f333188783e5d9c0ddca02c8f216bace",
+      "sizeBytes": 82077,
       "status": "M"
     }
   ],
-  "recipeTree": "2b6e266fdb4ef6a4ec046ae2b48a59d5f7c7cdf9",
+  "recipeTree": "407c0205e952963096e4c72712410528bd8b9bf7",
   "releaseClaim": false
 }
