@@ -4,8 +4,8 @@
     "config/ui-owner-package-plane.lock.json"
   ],
   "authority": false,
-  "baseCommit": "eebbcf6d7e2fb54a2fec952aa5f3edd7bd9ac28a",
-  "baseTree": "f4a493356e27deb7aec634d1a7042d75f7dd770c",
+  "baseCommit": "ff18029231b89661c4b1d49261b7b086255c1648",
+  "baseTree": "3c69844b5827b09d8ae621cd20aff72ae0f2d7d9",
   "canonicalSealedLocks": [
     {
       "blob": "ded7cd88a80fac7e1f0a8802c879003864ba528b",
@@ -44,160 +44,13 @@
   "publicationAuthorized": false,
   "recipeChanges": [
     {
-      "blob": "5701149733b2b207bb832b5e3a69a0db8be9f0c6",
-      "path": ".github/workflows/unsigned-macos-native-build.yml",
-      "sha256": "69ecb846d49c5d70e467627c6c4a0b6706355870b772964bafabfe6aeb4b8c94",
-      "sizeBytes": 5764,
-      "status": "M"
-    },
-    {
-      "blob": "470549300f75d83fa35a7e509c12265b328478e3",
-      "path": "Chummer.Api/Chummer.Api.csproj",
-      "sha256": "c8678e4f6e82aec2b9d68e25ab0a9b1ac2ef77c67c2b44b8a9bf26b8f14b5c1e",
-      "sizeBytes": 2087,
-      "status": "M"
-    },
-    {
-      "blob": "cd2c5e0a85ecd3850ac5df8a596f0904906fcb1e",
-      "path": "Chummer.CreationWizard.Presentation.Tests/CompletionLoadoutRecommendationBuilderTests.SavedLoadout.cs",
-      "sha256": "7c3a004927eb58ba07e7b8ba5ada98641123274001bbb862707e73ecea6d2a64",
-      "sizeBytes": 12524,
-      "status": "M"
-    },
-    {
-      "blob": "3d5c55615a536402e8b89ed822bbcc320a8bbd5a",
-      "path": "Chummer.Presentation/Overview/CareerAttributeAdvanceEditRequest.cs",
-      "sha256": "3fb8e9bfee206a138a9c45f4575556e882e185df1a645752609e071271351577",
-      "sizeBytes": 33641,
-      "status": "M"
-    },
-    {
-      "blob": "35b2d2cdc038b318a4287161c63a862a8ed4a90f",
-      "path": "Directory.Build.props",
-      "sha256": "4987b465ad299544c1c92030944dd76c289115314dd3c718c580754f0d5b5daa",
-      "sizeBytes": 4854,
-      "status": "M"
-    },
-    {
-      "blob": "b6a73bed49a5dcad972754781459e84774d43d3d",
-      "path": "README.md",
-      "sha256": "d16bd218451f1d4c733c67b6a8723ab9a6e11b67a90ef696a13ddfadd6fc2d46",
-      "sizeBytes": 10724,
-      "status": "M"
-    },
-    {
-      "blob": "0b16071b9c6c8749f5cd2ed318e08ee12c0f5e3c",
-      "path": "config/agent-workspace.windows.json",
-      "sha256": "1d3e8c83e928b47ec493d1680b987df4086a627e068b6829202bcd5174b709d1",
-      "sizeBytes": 2507,
-      "status": "M"
-    },
-    {
-      "blob": "3d0780c2fecd32589e5212336db71605a79fe654",
-      "path": "config/ui-next-authority-oracle-v10.json",
-      "sha256": "f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71",
-      "sizeBytes": 82354,
-      "status": "M"
-    },
-    {
-      "blob": "e4b92ea13b1b9bab68981a10075f88dc6ceed384",
-      "path": "config/windows-package-downloads.json",
-      "sha256": "c482c64a438b0c22022b0300b408b50c60a10977fe15e00dbe19209e8225f773",
-      "sizeBytes": 5586,
-      "status": "M"
-    },
-    {
-      "blob": "48c973fbb366b9916159431c4e0ea524a6698aad",
-      "path": "docs/agents/WINDOWS_PACKAGE_INTAKE.md",
-      "sha256": "41ded48b5a6a88ee7ac5b5d755088e6a47489778f46fe775e9ffa179b37f4229",
-      "sizeBytes": 9945,
-      "status": "M"
-    },
-    {
-      "blob": "87f80b10b6d55a0c4efe41e5b18c981468ecda66",
-      "path": "scripts/ai/pinned_windows_owner_feed.py",
-      "sha256": "33b3759a432e012a1a497cac34ffa26cebbcf62daeb82a329850ce5eeae1f1f6",
-      "sizeBytes": 9484,
-      "status": "M"
-    },
-    {
-      "blob": "e24491a55cf4cebddfb136c680a01a899bb083c5",
-      "path": "scripts/ai/renew_ui663_authority.py",
-      "sha256": "108dfc0cf7594123086b763b829a7a6436d321a5d96821dbfb866f9fa3bf50bb",
-      "sizeBytes": 17086,
-      "status": "M"
-    },
-    {
-      "blob": "e1434e08c6e67398ae1e2167441398df7d8c1767",
-      "path": "scripts/ai/verify_fresh_checkout_package_plane.py",
-      "sha256": "1311d84ff4cd74150852c014119691b23380b172f85db6d561e3f9ccc1d1822a",
-      "sizeBytes": 313974,
-      "status": "M"
-    },
-    {
-      "blob": "ec20a80a4bc0c5d8c0251a091f7f0dd7191405e5",
-      "path": "scripts/ai/verify_split_preseal_publication.py",
-      "sha256": "c5869147d33b7fd40208916a9a078fc403538a7a2926073bbcfe1d2d2eb9bc94",
-      "sizeBytes": 102019,
-      "status": "M"
-    },
-    {
-      "blob": "7efbd8626ccc133e5512ddaf5a55e93a8293e38e",
-      "path": "scripts/ai/with-package-plane.sh",
-      "sha256": "2f0d315453e7f16ed365f933d8b23ff563cace2c57abbacc1f9578eefae03fb2",
-      "sizeBytes": 20843,
-      "status": "M"
-    },
-    {
-      "blob": "8871acea963cd7f5b553872c3b3a43a3769ed838",
-      "path": "scripts/build-unsigned-macos-native.sh",
-      "sha256": "40ee40c1d6eaaf732c7b790b55248a27ca98086c8def43aa94df3ed87067c8da",
-      "sizeBytes": 9578,
-      "status": "M"
-    },
-    {
-      "blob": "ea1c78980f19644253e1c4e3dfbbd4f4a940fe7a",
-      "path": "scripts/fetch-windows-package-feed.py",
-      "sha256": "841939d944876be592ad496fb7b6ac885c3416bd5e8805bfd0d72e47a137b34d",
-      "sizeBytes": 20287,
-      "status": "M"
-    },
-    {
-      "blob": "0479990d2d58866df393716ba1f1a7abc73c5cfa",
-      "path": "scripts/prepare-agent-workspace.py",
-      "sha256": "a85cad227f56e0db18f97f432372fa9d445d5b3190de184efefa6cd1365a8bcf",
-      "sizeBytes": 31047,
-      "status": "M"
-    },
-    {
-      "blob": "f05ba647562f0baed9867ed1ce9ff1715007374e",
+      "blob": "179f5d6b2c0437b84caad7ca7e478d3649142e0d",
       "path": "tests/test_fresh_package_plane_controls.py",
-      "sha256": "30a86f316f3956e9ac022fa7c61d3861915f332e318b73181e7089ff0e4f1540",
+      "sha256": "062837512102014dcd302edfad432184e23ce6ef4a6badfc77c41cfe7281e3f5",
       "sizeBytes": 230124,
-      "status": "M"
-    },
-    {
-      "blob": "a203292cf98583c857ea0dd60496f2ae8696a436",
-      "path": "tests/test_prepare_agent_workspace.py",
-      "sha256": "fe3c6281e72bc762a7bbb2ac520289d726ea962e3eff51f855686186c0288635",
-      "sizeBytes": 32141,
-      "status": "M"
-    },
-    {
-      "blob": "88cb5062b714bc01588b0d0c77feb89dfe4c12c0",
-      "path": "tests/test_unsigned_macos_native_build.py",
-      "sha256": "5901e0512918ccb911cebc2648752bfc6c62804ecde883bd6686faa7ec916f80",
-      "sizeBytes": 13126,
-      "status": "M"
-    },
-    {
-      "blob": "8c479118f3306637de6b2bd0aba26eac5c1284af",
-      "path": "tests/test_windows_package_feed.py",
-      "sha256": "6c725ce23f3a43fab48d976434ace3e5f5c9cbcc8dc2e6cefcb27dc164dead34",
-      "sizeBytes": 23946,
       "status": "M"
     }
   ],
-  "recipeTree": "78df7e549396a85894ae02699fc4abec7f33dfd2",
+  "recipeTree": "1a91d98c8ab37965ff5a10d565d9b5de8868def6",
   "releaseClaim": false
 }
