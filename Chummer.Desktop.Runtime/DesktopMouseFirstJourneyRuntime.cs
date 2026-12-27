@@ -113,6 +113,29 @@ public static class DesktopMouseFirstJourneyRuntime
     // through the actually-offered dialog action.
     public const string RewardHoldEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_REWARD_HOLD";
     public const string RewardAckEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_REWARD_ACK";
+    /// <summary>Gen39 T87 gear purchase leg: fixture root (launcher-staged
+    /// overlay packs at <root>\overlay\<config>).</summary>
+    public const string GearPurchaseFixtureEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_FIXTURE";
+
+    /// <summary>Gen39 T87 gear purchase leg: conditioned config
+    /// (baseline|ordered|reversed).</summary>
+    public const string GearPurchaseConfigEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_CONFIG";
+
+    /// <summary>Gen39 T87 gear purchase leg: buy|cancel flow selector.</summary>
+    public const string GearPurchaseModeEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_MODE";
+
+    /// <summary>Gen39 T87 gear purchase leg: receipt JSON output path.</summary>
+    public const string GearPurchaseReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_RECEIPT";
+
+    /// <summary>Gen39 T87: gear-purchase leg requested when set to "1".</summary>
+    public const string GearPurchaseEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE";
+
+    /// <summary>Gen39 T87: gear-purchase leg requested when set to "1".</summary>
+    public static bool GearPurchaseRequested =>
+        string.Equals(
+            Environment.GetEnvironmentVariable(GearPurchaseEnvironmentVariable),
+            "1",
+            StringComparison.Ordinal);
     public const string RewardRecoveryReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_REWARD_RECOVERY_RECEIPT";
     public const string CareerAwardReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_CAREER_AWARD_RECEIPT";
 
@@ -1715,6 +1738,56 @@ public static class DesktopMouseFirstJourneyRuntime
             }
         }
     }
+    /// <summary>Gen39 T87: the gear purchase leg writes this observation when
+    /// the governed route settles (or refuses) - UI-thread store read of the
+    /// real dossier at the moment of writing.</summary>
+    public sealed record GearPurchaseObservation(
+        string WorkspaceId,
+        string Config,
+        string Mode,
+        string ExpectedCost,
+        string ObservedUnitCost,
+        string ReviewSourceId,
+        string ReviewOperationId,
+        string ReviewDigest,
+        string ReopenNuyen,
+        int ReopenRows,
+        int ReopenExpenses,
+        int ReceiptCount,
+        string OwnerStamp,
+        bool Observed,
+        string Details);
+
+    /// <summary>Gen39 T87: writes the gear purchase receipt (env-gated; no-op
+    /// when the receipt path is unset).</summary>
+    public static void WriteGearPurchaseReceipt(GearPurchaseObservation observation)
+    {
+        string? path = Environment.GetEnvironmentVariable(GearPurchaseReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+        try
+        {
+            var options = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            };
+            string json = JsonSerializer.Serialize(observation, options);
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+            File.WriteAllText(path, json);
+        }
+        catch
+        {
+            // Receipt-writing is best-effort evidence; never crash the leg.
+        }
+    }
+
 }
 
 public sealed record DesktopMouseFirstJourneyContext(
