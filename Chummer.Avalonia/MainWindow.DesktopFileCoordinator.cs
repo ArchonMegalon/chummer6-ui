@@ -189,14 +189,10 @@ internal static class MainWindowDesktopFileCoordinator
         }
 
         byte[] payloadBytes = Convert.FromBase64String(request.Download.ContentBase64);
-        await using Stream output = await targetFile.OpenWriteAsync();
-        if (output.CanSeek)
+        if (await TrySaveSelectedFileAsync(targetFile, payloadBytes, ct) is { } failure)
         {
-            output.SetLength(0);
+            return failure;
         }
-
-        await output.WriteAsync(payloadBytes, ct);
-        await output.FlushAsync(ct);
         return new DesktopDownloadSaveResult(
             DesktopFileOperationOutcome.Completed,
             BuildSavedFileNotice("Downloaded", request.Download.FileName, targetFile.Name));
@@ -276,14 +272,10 @@ internal static class MainWindowDesktopFileCoordinator
         }
 
         byte[] payloadBytes = Convert.FromBase64String(contentBase64);
-        await using Stream output = await targetFile.OpenWriteAsync();
-        if (output.CanSeek)
+        if (await TrySaveSelectedFileAsync(targetFile, payloadBytes, ct) is { } failure)
         {
-            output.SetLength(0);
+            return failure;
         }
-
-        await output.WriteAsync(payloadBytes, ct);
-        await output.FlushAsync(ct);
         return new DesktopDownloadSaveResult(
             DesktopFileOperationOutcome.Completed,
             BuildSavedFileNotice(CapitalizeNoticePrefix(noticePrefix), suggestedFileName, targetFile.Name));
@@ -392,14 +384,10 @@ internal static class MainWindowDesktopFileCoordinator
             ? pdfBytes
             : Convert.FromBase64String(contentBase64);
 
-        await using Stream output = await targetFile.OpenWriteAsync();
-        if (output.CanSeek)
+        if (await TrySaveSelectedFileAsync(targetFile, payloadBytes, ct) is { } failure)
         {
-            output.SetLength(0);
+            return failure;
         }
-
-        await output.WriteAsync(payloadBytes, ct);
-        await output.FlushAsync(ct);
 
         // UX-02: the notice always reflects the bytes actually written. PDF
         // success is only reported for real PDF payloads.
@@ -413,6 +401,133 @@ internal static class MainWindowDesktopFileCoordinator
         }
 
         return new DesktopDownloadSaveResult(DesktopFileOperationOutcome.Completed, notice);
+    }
+
+    private static async Task<DesktopDownloadSaveResult?> TrySaveSelectedFileAsync(
+        IStorageFile target, byte[] payload, CancellationToken ct)
+    {
+        try
+        {
+            // A provider stream can truncate on open. Without a local path there
+            // is no portable way to stage and atomically replace its contents.
+            string? path = target.TryGetLocalPath();
+            if (string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path))
+            {
+                return new(DesktopFileOperationOutcome.Cancelled,
+                    "This location does not support safe replacement. Choose a new file in a local folder.");
+            }
+
+            await WriteVerifiedFileAsync(path, payload, ct);
+            return null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return new(DesktopFileOperationOutcome.Cancelled, "Save cancelled.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return new(DesktopFileOperationOutcome.Cancelled,
+                "Could not safely save the file. Check available space and permissions or choose another local file.");
+        }
+    }
+
+    internal static async Task WriteVerifiedFileAsync(
+        string path, ReadOnlyMemory<byte> payload, CancellationToken ct,
+        Func<Stream, ReadOnlyMemory<byte>, CancellationToken, Task>? writeStage = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (payload.IsEmpty || !Path.IsPathFullyQualified(path) || Path.GetDirectoryName(path) is not { } folder)
+        {
+            throw new IOException("Missing file contents or destination.");
+        }
+
+        FileInfo destination = new(path);
+        bool replace = destination.Exists;
+        if (destination.LinkTarget is not null || (replace && destination.IsReadOnly))
+        {
+            throw new IOException("Choose a writable regular file.");
+        }
+
+        long originalLength = replace ? destination.Length : 0;
+        DateTime originalWrite = destination.LastWriteTimeUtc;
+        // Same directory keeps the final rename on one filesystem. Never open
+        // the selected destination for writing, even when it does not yet exist.
+        string stage = Path.Combine(folder, ".chummer-" + Guid.NewGuid().ToString("N") + ".tmp");
+        FileStreamOptions options = new()
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            Options = FileOptions.Asynchronous
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        bool created = false;
+        try
+        {
+            await using (FileStream output = new(stage, options))
+            {
+                created = true;
+                if (writeStage is null)
+                {
+                    await output.WriteAsync(payload, ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    await writeStage(output, payload, ct).ConfigureAwait(false);
+                }
+                await output.FlushAsync(ct).ConfigureAwait(false);
+                output.Flush(flushToDisk: true);
+                if (output.Length != payload.Length)
+                {
+                    throw new IOException("Incomplete staged file.");
+                }
+
+                output.Position = 0;
+                byte[] buffer = new byte[Math.Min(payload.Length, 64 * 1024)];
+                for (int offset = 0; offset < payload.Length;)
+                {
+                    int count = Math.Min(payload.Length - offset, buffer.Length);
+                    await output.ReadExactlyAsync(buffer.AsMemory(0, count), ct).ConfigureAwait(false);
+                    if (!payload.Span.Slice(offset, count).SequenceEqual(buffer.AsSpan(0, count)))
+                    {
+                        throw new IOException("Staged file verification failed.");
+                    }
+                    offset += count;
+                }
+            }
+
+            ct.ThrowIfCancellationRequested();
+            if (replace)
+            {
+                // Refuse an observed competing save, including a change to a link
+                // or read-only file. The final same-volume replace stays atomic.
+                destination.Refresh();
+                if (!destination.Exists || destination.LinkTarget is not null || destination.IsReadOnly
+                    || destination.Length != originalLength || destination.LastWriteTimeUtc != originalWrite)
+                {
+                    throw new IOException("Destination changed during the save.");
+                }
+                ct.ThrowIfCancellationRequested();
+                File.Replace(stage, path, destinationBackupFileName: null);
+            }
+            else
+            {
+                // Refuse to overwrite a file created while staging.
+                File.Move(stage, path);
+            }
+            created = false;
+        }
+        finally
+        {
+            if (created)
+            {
+                File.Delete(stage);
+            }
+        }
     }
 
     private static string BuildSavedFileNotice(string action, string sourceName, string targetName)
