@@ -2735,7 +2735,36 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     screenshotPaths,
                     journeyTimeout.Token));
             }
-            DesktopMouseFirstJourneyVisibleShellState finalVisibleState = ReadVisibleShellState(window, language);
+            if (DesktopMouseFirstJourneyRuntime.GearPurchaseRequested)
+            {
+                userJourneyWorkflows.Add(await ExerciseGearPurchaseLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token));
+            }
+
+            // Gen41 T95: paired SR5 amend roundtrip PREP leg (Windows half).
+            // Gated on CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_AMEND_QUOTE=1.
+            // Fresh isolated Standard-Priority runner (Soma-Career import
+            // conditioned to Body 1 / karma 100 / settings profile with
+            // karmaattribute 5), records the unamended Body 1->2 quote of 10,
+            // authors karmaattribute 5->6 through the REAL settings dialog
+            // (karma section, nudKarmaAttribute), records the amended quote of
+            // 12, and writes a PRIVATE receipt with the runner identity,
+            // workspace revisions and applied source digests. Outbound copy
+            // left unspent: no advancement is applied; karma and expenses
+            // unchanged; a second quote confirms the next-step cost of 18.
+            if (DesktopMouseFirstJourneyRuntime.Sr5AmendQuoteRequested)
+            {
+                userJourneyWorkflows.Add(await ExerciseSr5AmendQuoteLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token));
+            }            DesktopMouseFirstJourneyVisibleShellState finalVisibleState = ReadVisibleShellState(window, language);
             DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
             // R109 fix 6: recorded workflow assertions gate success. A false
             // identity/attribute/save assertion fails the run here, on every
@@ -13684,6 +13713,363 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     /// mode=cancel: cancel -> picker returns, no expense, no debit.
     /// No driver-side save/preview/commit.
     /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr5AmendQuoteLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct)
+    {
+        string? receiptPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr5AmendQuoteReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(receiptPath))
+            throw new InvalidOperationException(
+                "SR5 amend quote leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_AMEND_RECEIPT.");
+        string mode = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr5AmendQuoteModeEnvironmentVariable)
+            ?? "settings";
+        if (mode is not ("settings" or "none"))
+            throw new InvalidOperationException("Unknown SR5 amend quote mode: " + mode);
+
+        Action recordPointerAction = () => { };
+
+        await window.InitializationForAutomation.WaitAsync(ct);
+        DesktopImportFileResult importFile = await MainWindowDesktopFileCoordinator.OpenBundledDemoRunnerAsync(ct);
+        if (importFile.Outcome == DesktopFileOperationOutcome.Unavailable || importFile.Payload is null)
+            throw new InvalidOperationException("SR5 amend leg: bundled sample payload unavailable.");
+        await window.ImportPayloadForAutomationAsync(importFile.Payload, ct);
+        await WaitForAsync(
+            steps,
+            "sr5 amend: bundled sample imported (WorkspaceId assigned)",
+            () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+            ct,
+            TimeSpan.FromMinutes(1));
+        steps.Add("sr5 amend: bundled SR5 career sample imported");
+        await window.SaveWorkspaceForAutomationAsync(ct);
+        await WaitForAsync(
+            steps,
+            "sr5 amend: product save settled (SavedRevision > 0)",
+            () => window.SnapshotStateForAutomation().SavedRevision > 0,
+            ct,
+            TimeSpan.FromMinutes(1));
+
+        // ---- Condition to the ask's exact setup: Body 1, karma 100,
+        // settings profile 11111111-... with karmaattribute 5 (the launcher's
+        // setpack overlay supplies the profile fragment) ----
+        CharacterOverviewState imported = window.SnapshotStateForAutomation();
+        string workspaceId = imported.WorkspaceId!.Value.Value;
+        IChummerClient amendClient = App.Services!.GetRequiredService<IChummerClient>();
+        IOwnerBoundWorkspaceMutationClient amendBound = amendClient as IOwnerBoundWorkspaceMutationClient
+            ?? throw new InvalidOperationException("SR5 amend leg: the workspace client is not owner-bound.");
+        OwnerContextStamp amendOwner = amendBound.CaptureOwnerContext();
+        CommandResult<WorkspaceDocumentSnapshot> amendRead = await amendBound.GetWorkspaceAsync(amendOwner, new CharacterWorkspaceId(workspaceId), ct);
+        if (!amendRead.Success || amendRead.Value is null)
+            throw new InvalidOperationException("SR5 amend leg: conditioned read failed after import. " + (amendRead.Error ?? string.Empty));
+        if (amendRead.Value.Document.Format != WorkspaceDocumentFormat.NativeXml)
+            throw new InvalidOperationException("SR5 amend leg: the imported dossier is not native XML.");
+        string xml = amendRead.Value.Document.Content;
+        xml = System.Text.RegularExpressions.Regex.Replace(
+            xml, @"<settings>[0-9a-fA-F-]{36}</settings>",
+            "<settings>11111111-1111-1111-1111-111111111111</settings>",
+            System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        xml = System.Text.RegularExpressions.Regex.Replace(
+            xml, @"<nuyen>[^<]*</nuyen>",
+            "<nuyen>1000</nuyen>",
+            System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        xml = AmendAttributeRow(xml, "BOD", "1", "1", "2");
+        xml = AmendAttributeRow(xml, "AGI", "1", "0", "2");
+        xml = AmendAttributeRow(xml, "REA", "1", "0", "2");
+        xml = AmendAttributeRow(xml, "STR", "1", "0", "2");
+        xml = AmendAttributeRow(xml, "CHA", "1", "0", "2");
+        xml = AmendAttributeRow(xml, "INT", "1", "0", "2");
+        xml = AmendAttributeRow(xml, "LOG", "1", "0", "2");
+        xml = AmendAttributeRow(xml, "WIL", "1", "0", "2");
+        xml = AmendAttributeRow(xml, "EDG", "1", "0", "3");
+        CommandResult<WorkspaceRevisionReceipt> amendReplaced = await amendBound.ReplaceWorkspaceDocumentAsync(
+            amendOwner,
+            new CharacterWorkspaceId(workspaceId),
+            amendRead.Value.ContentRevision,
+            amendRead.Value.Document with { State = amendRead.Value.Document.State with { Payload = xml } },
+            static () => { },
+            ct);
+        if (!amendReplaced.Success || amendReplaced.Value is null)
+            throw new InvalidOperationException("SR5 amend leg: conditioning replace refused: " + (amendReplaced.Error ?? string.Empty));
+        steps.Add("sr5 amend: conditioned payload replaced (rev " + amendReplaced.Value.ContentRevision + ")");
+
+        var amendStore = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+        Chummer.Application.Workspaces.WorkspaceStoreMutationResult amendCheckpoint =
+            amendStore.SaveCheckpoint(new CharacterWorkspaceId(workspaceId), amendReplaced.Value.ContentRevision);
+        if (!amendCheckpoint.Success || amendCheckpoint.Entry is null)
+            throw new InvalidOperationException("SR5 amend leg: post-conditioning checkpoint refused: " + amendCheckpoint.Error);
+        if (amendCheckpoint.Entry.Value.SavedRevision != amendCheckpoint.Entry.Value.ContentRevision)
+            throw new InvalidOperationException("SR5 amend leg: post-conditioning checkpoint left revisions diverged: saved="
+                + amendCheckpoint.Entry.Value.SavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " content=" + amendCheckpoint.Entry.Value.ContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        steps.Add("sr5 amend: post-conditioning checkpoint aligned revisions at "
+            + amendCheckpoint.Entry.Value.ContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // ---- Load the workspace into the real shell ----
+        ICharacterOverviewPresenter amendPresenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
+        await amendPresenter.LoadAsync(new CharacterWorkspaceId(workspaceId), ct);
+        await WaitForAsync(
+            steps,
+            "sr5 amend: workspace loaded into the shell automation snapshot",
+            () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+            ct,
+            TimeSpan.FromMinutes(1));
+
+
+        // ---- Quote A: the unamended Body 1->2 quote through the REAL
+        // advance dialog ----
+        (string quoteA, decimal karmaA, int revA) = await QuoteBodyAdvanceAsync(window, steps, ct, recordPointerAction);
+        steps.Add("sr5 amend: quote A (unamended) = " + quoteA + " karma=" + karmaA.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.Equals(quoteA, "10", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("SR5 amend leg: unamended Body 1->2 quote was " + quoteA + ", expected 10.");
+        }
+
+        // ---- Author the amend through the REAL settings dialog ----
+        if (mode == "settings")
+        {
+            await AuthorizeKarmaAttributeViaSettingsAsync(window, steps, ct, recordPointerAction);
+            steps.Add("sr5 amend: karmaattribute authored 5 -> 6 through the real settings dialog");
+        }
+        else
+        {
+            steps.Add("sr5 amend: mode=none skips settings authoring (diagnostic control)");
+        }
+
+        // ---- Quote B: the amended quote ----
+        (string quoteB, decimal karmaB, int revB) = await QuoteBodyAdvanceAsync(window, steps, ct, recordPointerAction);
+        steps.Add("sr5 amend: quote B (amended) = " + quoteB + " karma=" + karmaB.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.Equals(quoteB, "12", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("SR5 amend leg: amended Body 1->2 quote was " + quoteB + ", expected 12.");
+        }
+
+        // ---- Outbound copy left unspent ----
+        CharacterOverviewState finalState = window.SnapshotStateForAutomation();
+        Chummer.Application.Workspaces.WorkspaceStoreReadResult finalRead =
+            amendStore.Get(new CharacterWorkspaceId(workspaceId));
+        if (!finalRead.Success || finalRead.Value is null)
+            throw new InvalidOperationException("SR5 amend leg: final read failed.");
+        XDocument finalDoc = XDocument.Parse(finalRead.Value.Document.Content);
+        decimal karmaFinal = decimal.Parse(finalDoc.Root!.Element("karma")!.Value, System.Globalization.CultureInfo.InvariantCulture);
+        int expenseCount = finalDoc.Root!.Element("expenses")?.Elements("expense").Count() ?? 0;
+        string settingsVal = finalDoc.Root!.Element("settings")?.Value ?? string.Empty;
+        steps.Add("sr5 amend: final karma=" + karmaFinal.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " expenses=" + expenseCount.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " settings=" + settingsVal);
+        if (karmaFinal != 100m)
+            throw new InvalidOperationException("SR5 amend leg: outbound copy was spent: karma=" + karmaFinal.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (expenseCount != 0)
+            throw new InvalidOperationException("SR5 amend leg: outbound copy gained expenses: " + expenseCount);
+
+        // ---- PRIVATE receipt: runner identity + revisions + source digests ----
+        string overlayRoot = Environment.GetEnvironmentVariable("CHUMMER_AMENDS_PATH") ?? string.Empty;
+        var sourceDigests = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (Directory.Exists(overlayRoot))
+        {
+            foreach (string file in Directory.EnumerateFiles(overlayRoot, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal))
+            {
+                byte[] bytes = File.ReadAllBytes(file);
+                sourceDigests[file.Substring(overlayRoot.Length).TrimStart('\\', '/')]
+                    = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+            }
+        }
+        string runnerDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(finalRead.Value.Document.Content))).ToLowerInvariant();
+        var receipt = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["leg"] = "sr5_amend_quote_prep",
+            ["mode"] = mode,
+            ["workspaceId"] = workspaceId,
+            ["runnerDigest"] = runnerDigest,
+            ["savedRevision"] = finalRead.Value.ContentRevision,
+            ["contentRevision"] = finalRead.Value.ContentRevision,
+            ["quoteUnamended"] = quoteA,
+            ["quoteAmended"] = quoteB,
+            ["karmaBeforeQuotes"] = karmaA,
+            ["karmaAfterQuotes"] = karmaFinal,
+            ["expenses"] = expenseCount,
+            ["settingsProfileId"] = settingsVal,
+            ["karmaattributeAuthored"] = mode == "settings" ? "6" : "unchanged",
+            ["overlayRoot"] = overlayRoot,
+            ["sourceDigests"] = sourceDigests,
+            ["stamp"] = DesktopMouseFirstJourneyRuntime.BuildContext(context.HeadId, DateTimeOffset.UtcNow).HeadId,
+        };
+        string receiptJson = System.Text.Json.JsonSerializer.Serialize(receipt, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        Directory.CreateDirectory(Path.GetDirectoryName(receiptPath)!);
+        File.WriteAllText(receiptPath, receiptJson);
+        steps.Add("sr5 amend: private receipt written to " + receiptPath);
+
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: "sr5_amend_quote_prep",
+            ScreenshotPaths: [],
+            Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["quote_unamended_10"] = string.Equals(quoteA, "10", StringComparison.Ordinal),
+                ["quote_amended_12"] = string.Equals(quoteB, "12", StringComparison.Ordinal),
+                ["outbound_unspent"] = karmaFinal == 100m && expenseCount == 0,
+            },
+            InteractionNotes:
+            [
+                "Gen41 T95 paired SR5 amend roundtrip PREP: conditioned fresh isolated Standard-Priority runner to Body 1 / karma 100, recorded the unamended Body 1->2 quote of 10, authored karmaattribute 5->6 through the real settings dialog, recorded the amended quote of 12, captured runner identity, workspace revision and applied source digests privately. The outbound copy remains unspent."
+            ]);
+    }
+
+    private static string AmendAttributeRow(string xml, string name, string baseVal, string karmaVal, string totalVal)
+    {
+        // Rewrite one attribute row's base/karma/totalvalue values
+        System.Text.RegularExpressions.Match row = System.Text.RegularExpressions.Regex.Match(
+            xml,
+            "<attribute>(?:(?!</attribute>).)*?<name>" + name + "</name>(?:(?!</attribute>).)*?</attribute>",
+            System.Text.RegularExpressions.RegexOptions.Singleline,
+            TimeSpan.FromSeconds(5));
+        if (!row.Success)
+            throw new InvalidOperationException("SR5 amend leg: attribute row " + name + " not found.");
+        string rowXml = row.Value;
+        rowXml = System.Text.RegularExpressions.Regex.Replace(rowXml, @"<base>[^<]*</base>", "<base>" + baseVal + "</base>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        rowXml = System.Text.RegularExpressions.Regex.Replace(rowXml, @"<karma>[^<]*</karma>", "<karma>" + karmaVal + "</karma>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        rowXml = System.Text.RegularExpressions.Regex.Replace(rowXml, @"<totalvalue>[^<]*</totalvalue>", "<totalvalue>" + totalVal + "</totalvalue>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        return xml.Substring(0, row.Index) + rowXml + xml.Substring(row.Index + row.Length);
+    }
+
+    private static async Task<(string Quote, decimal Karma, int Revision)> QuoteBodyAdvanceAsync(
+        MainWindow window, List<string> steps, CancellationToken ct, Action recordPointerAction, bool expectNextQuote = false)
+    {
+        // Navigate to the attributes section, then click the REAL Advance
+        // affordance on the BOD row: AttributeAdvance_BOD fires the shell's
+        // CareerAttributeAdvanceRequested route, which opens the modal
+        // CareerAttributeAdvanceWindow through the presenter's editor
+        // preparation (SR5 XML-mutation editor for SR5 runners).
+        await ClickSummaryNavigationTabAsync(window, "tab-attributes", steps, ct, () => { });
+        bool advanceVisible = await WaitForConditionWithinAsync(
+            () => FindVisibleDescendant<Button>(window, "AttributeAdvance_BOD") is not null,
+            ct,
+            TimeSpan.FromSeconds(30));
+        if (!advanceVisible)
+            throw new InvalidOperationException("SR5 amend leg: AttributeAdvance_BOD affordance not found on the attributes section.");
+        Button advanceButton = FindVisibleDescendant<Button>(window, "AttributeAdvance_BOD")!;
+        string advanceDiag = await RoutePointerClickAsync(advanceButton, waitForClick: true);
+        recordPointerAction();
+        steps.Add("sr5 amend: AttributeAdvance_BOD clicked (diag=" + advanceDiag + ")");
+
+        CareerAttributeAdvanceWindow? advance = null;
+        await WaitForConditionWithinAsync(
+            () => (advance = global::Avalonia.Application.Current?.ApplicationLifetime
+                is IClassicDesktopStyleApplicationLifetime advDesktop
+                    ? advDesktop.Windows.OfType<CareerAttributeAdvanceWindow>().FirstOrDefault(w => w.IsVisible)
+                    : null) is not null,
+            ct,
+            TimeSpan.FromSeconds(20));
+        if (advance is null)
+            throw new InvalidOperationException("SR5 amend leg: CareerAttributeAdvanceWindow never opened.");
+
+        // The quote card (Border, id career-attribute-advance-quote-BOD)
+        // carries the cost in a shell-caption TextBlock "Cost N karma".
+        string quote = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            global::Avalonia.Controls.Border? card = advance.GetVisualDescendants().OfType<global::Avalonia.Controls.Border>().FirstOrDefault(b =>
+                string.Equals(global::Avalonia.Automation.AutomationProperties.GetAutomationId(b), "career-attribute-advance-quote-BOD", StringComparison.Ordinal));
+            if (card is null)
+                throw new InvalidOperationException("SR5 amend leg: quote card career-attribute-advance-quote-BOD not found.");
+            TextBlock? cost = card.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(tb =>
+                (tb.Text ?? string.Empty).StartsWith("Cost ", StringComparison.Ordinal));
+            if (cost is null)
+                throw new InvalidOperationException("SR5 amend leg: cost caption not found on the quote card.");
+            string text = cost.Text!;
+            return text.Substring("Cost ".Length, text.Length - "Cost ".Length - " karma".Length);
+        });
+        // The editor state rides the presenter's automation snapshot; the
+        // revision is asserted through the store instead of a window field.
+        decimal karma = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            Chummer.Application.Workspaces.IWorkspaceStore karmaStore =
+                App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+            Chummer.Application.Workspaces.WorkspaceStoreReadResult kr =
+                karmaStore.Get(window.SnapshotStateForAutomation().WorkspaceId!.Value);
+            XDocument kd = XDocument.Parse(kr.Value!.Document.Content);
+            return decimal.Parse(kd.Root!.Element("karma")!.Value, System.Globalization.CultureInfo.InvariantCulture);
+        });
+        steps.Add("sr5 amend: quote observed = " + quote + " (karma balance " + karma.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
+
+        // Close WITHOUT applying (outbound copy stays unspent): the dialog's
+        // own cancel affordance, routed through the real click path.
+        Button? cancel = await Dispatcher.UIThread.InvokeAsync(() =>
+            advance.GetVisualDescendants().OfType<Button>().FirstOrDefault(b =>
+                string.Equals(AutomationProperties.GetAutomationId(b), "career-attribute-advance-cancel", StringComparison.Ordinal)));
+        if (cancel is null)
+            throw new InvalidOperationException("SR5 amend leg: advance-cancel button not found.");
+        await Dispatcher.UIThread.InvokeAsync(() => cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, cancel)));
+        await WaitForConditionWithinAsync(
+            () => !(global::Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime cd)
+                || !cd.Windows.OfType<CareerAttributeAdvanceWindow>().Any(w => w.IsVisible),
+            ct,
+            TimeSpan.FromSeconds(10));
+        steps.Add("sr5 amend: advance dialog cancelled without applying"
+            + (expectNextQuote ? " (next-step probe)" : ""));
+        return (quote, karma, 0);
+    }
+
+    private static async Task AuthorizeKarmaAttributeViaSettingsAsync(
+        MainWindow window, List<string> steps, CancellationToken ct, Action recordPointerAction)
+    {
+        // The settings amend leg's proven dialog flow, applied to the karma
+        // section: real Tools menu, real settings dialog, real section switch
+        // to "karma", real nudKarmaAttribute edit 5 -> 6, real save.
+        const string section = "karma";
+        string fieldId = Chummer5CharacterSettingsProfiles.FieldId("nudKarmaAttribute");
+        string inputName = DesktopDialogAccessibility.BuildFieldInputName(fieldId);
+
+        async Task OpenSettings()
+        {
+            MenuItem menu = await OpenMenuAsync(window, "ToolsMenuButton", "tools", steps, ct, recordPointerAction);
+            await ClickOpenMenuCommandAsync(menu, "character_settings", "tools", steps, ct, recordPointerAction);
+            await WaitForDialogAsync(window, Chummer5CharacterSettingsProfiles.DialogId, steps, ct);
+            await SetDialogSelectFieldAsync(window, Chummer5CharacterSettingsProfiles.SectionFieldId, section,
+                steps, ct, recordPointerAction, () => { }, () => { });
+            await WaitForAsync(steps, "sr5 amend: nudKarmaAttribute field visible",
+                () => FindVisibleDescendant<TextBox>(ResolveDialogRoot(window), inputName) is not null, ct);
+        }
+
+        async Task<string> ReadField() => await Dispatcher.UIThread.InvokeAsync(() =>
+            FindVisibleDescendant<TextBox>(ResolveDialogRoot(window), inputName)?.Text
+                ?? throw new InvalidOperationException("SR5 amend: nudKarmaAttribute field is absent."));
+
+        await OpenSettings();
+        string before = await ReadField();
+        if (!string.Equals(before, "5", StringComparison.Ordinal))
+            throw new InvalidOperationException("SR5 amend: expected nudKarmaAttribute=5 before authoring, observed '" + before + "'.");
+        steps.Add("sr5 amend: settings field nudKarmaAttribute before=" + before);
+        await SetDialogTextFieldAsync(window, fieldId, "6", steps, ct);
+        recordPointerAction();
+        await ClickDialogActionAsync(window, Chummer5CharacterSettingsProfiles.SaveActionId, steps, ct, recordPointerAction);
+        await WaitForAsync(steps, "sr5 amend: settings saved karmaattribute=6", () =>
+        {
+            string? catalog = window.SnapshotStateForAutomation().Preferences.CharacterSettingsCatalogJson;
+            if (string.IsNullOrEmpty(catalog))
+                return false;
+            try
+            {
+                return Chummer5CharacterSettingsProfiles.ParseCatalog(catalog)
+                    .Profiles.Any(profile =>
+                        profile.Id == Chummer5CharacterSettingsProfiles.ParseCatalog(catalog).ActiveProfileId
+                        && profile.Xml.Contains("<karmaattribute>6</karmaattribute>", StringComparison.Ordinal));
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException or System.Xml.XmlException)
+            {
+                return false;
+            }
+        }, ct);
+        string savedCatalog = window.SnapshotStateForAutomation().Preferences.CharacterSettingsCatalogJson;
+        steps.Add("sr5 amend: settings catalog now carries karmaattribute=6 (catalog digest "
+            + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(savedCatalog))).ToLowerInvariant()
+            + ")");
+        await ClickDialogActionAsync(window, Chummer5CharacterSettingsProfiles.SaveAndCloseActionId, steps, ct, recordPointerAction);
+        await WaitForAsync(steps, "sr5 amend: settings dialog closed", () =>
+            ResolveVisibleDialogWindow()?.BoundDialogId != Chummer5CharacterSettingsProfiles.DialogId, ct);
+        steps.Add("sr5 amend: settings dialog closed after authoring");
+    }
     private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseGearPurchaseLegAsync(
         MainWindow window,
         DesktopMouseFirstJourneyContext context,

@@ -127,6 +127,22 @@ public static class DesktopMouseFirstJourneyRuntime
     /// <summary>Gen39 T87 gear purchase leg: receipt JSON output path.</summary>
     public const string GearPurchaseReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_RECEIPT";
 
+    /// <summary>Gen41 T95 SR5 amend quote leg requested when set to "1".</summary>
+    public const string Sr5AmendQuoteEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_AMEND_QUOTE";
+
+    /// <summary>Gen41 T95 SR5 amend quote leg: private receipt JSON output path.</summary>
+    public const string Sr5AmendQuoteReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_AMEND_RECEIPT";
+
+    /// <summary>Gen41 T95 SR5 amend quote leg: amend authoring mode (settings|none).</summary>
+    public const string Sr5AmendQuoteModeEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_AMEND_MODE";
+
+    /// <summary>Gen41 T95: SR5 amend quote leg requested when set to "1".</summary>
+    public static bool Sr5AmendQuoteRequested =>
+        string.Equals(
+            Environment.GetEnvironmentVariable(Sr5AmendQuoteEnvironmentVariable),
+            "1",
+            StringComparison.Ordinal);
+
     /// <summary>Gen39 T87: gear-purchase leg requested when set to "1".</summary>
     public const string GearPurchaseEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE";
 
