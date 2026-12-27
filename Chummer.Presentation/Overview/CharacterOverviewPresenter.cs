@@ -30,6 +30,14 @@ public sealed partial class CharacterOverviewPresenter :
     private readonly Chummer.Application.Characters.ICharacterCareerGearPurchaseService? _gearCatalogSource;
     private readonly Chummer.Application.Workspaces.IWorkspaceStore? _workspaceStore;
     private readonly CareerGearPurchaseCoordinator? _gearPurchaseCoordinator;
+
+    /// <summary>
+    /// Gen40 item 2: the picker dialog to restore when the gear purchase review
+    /// is cancelled ("Back to picker"). Captured when the review opens; null
+    /// whenever no review is staged, so cancel can never resurrect a picker
+    /// that the user replaced.
+    /// </summary>
+    private DesktopDialogState? _gearPurchaseReviewReturnPicker;
     private readonly IOverviewCommandDispatcher _commandDispatcher;
     private readonly IDialogCoordinator _dialogCoordinator;
     private readonly IWorkspaceSectionRenderer _workspaceSectionRenderer;

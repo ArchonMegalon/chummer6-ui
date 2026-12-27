@@ -4940,24 +4940,32 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         DesktopDialogState dialog,
         params (string ActionId, string Label, bool? IsPrimary)[] replacements)
     {
-        DesktopDialogAction[] actions = dialog.Actions
-            .Select(action =>
+        // Gen40 item 2: a pending gear picker publishes with a close-only action
+        // set; its ready rebuild must be able to RESTORE the confirmation
+        // actions, not merely relabel surviving ones. Missing ids are appended
+        // in the order the replacements are given, so a rebuilt selection
+        // dialog always offers the actions its rebuild promises. The
+        // empty/pending branch keeps its close-only set because it never calls
+        // this helper.
+        List<DesktopDialogAction> actions = new(dialog.Actions);
+        foreach ((string actionId, string label, bool? isPrimary) in replacements)
+        {
+            int index = actions.FindIndex(action => string.Equals(action.Id, actionId, StringComparison.Ordinal));
+            if (index >= 0)
             {
-                (string ActionId, string Label, bool? IsPrimary) replacement = replacements
-                    .FirstOrDefault(candidate => string.Equals(candidate.ActionId, action.Id, StringComparison.Ordinal));
-
-                if (string.IsNullOrWhiteSpace(replacement.ActionId))
-                    return action;
-
-                return action with
+                actions[index] = actions[index] with
                 {
-                    Label = replacement.Label,
-                    IsPrimary = replacement.IsPrimary ?? action.IsPrimary
+                    Label = label,
+                    IsPrimary = isPrimary ?? actions[index].IsPrimary
                 };
-            })
-            .ToArray();
+            }
+            else
+            {
+                actions.Add(new DesktopDialogAction(actionId, label, isPrimary ?? false));
+            }
+        }
 
-        return dialog with { Actions = actions };
+        return dialog with { Actions = actions.ToArray() };
     }
 
     private static string BuildSelectionBranchTree(

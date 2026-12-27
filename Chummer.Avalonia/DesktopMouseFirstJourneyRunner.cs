@@ -13893,14 +13893,51 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             () => window.SnapshotStateForAutomation().ActiveDialog?.Id == "dialog.ui.gear_add",
             ct,
             TimeSpan.FromSeconds(30));
-        // Payload attached by the presenter open path (T85/T86 machinery).
-        DesktopDialogState openedDialog = window.SnapshotStateForAutomation().ActiveDialog
-            ?? throw new InvalidOperationException("Gear purchase leg: dialog.ui.gear_add not open after quick-action dispatch.");
-        string? payloadPresent = openedDialog.Fields.FirstOrDefault(f =>
-            string.Equals(f.Id, DesktopDialogFactory.GearCatalogPayloadFieldId, StringComparison.Ordinal))?.Value;
-        if (string.IsNullOrEmpty(payloadPresent))
+        // Payload attached by the presenter open path (T85 machinery): the
+        // picker publishes PENDING first and rows attach ASYNC after the
+        // resolver-priced load completes - wait (bounded) for the payload.
+        string? payloadPresent = null;
+        string? attachError = null;
+        try
+        {
+            await WaitForAsync(
+                steps,
+                "gear purchase: owner-bound uiGearCatalogPayload attached by the presenter",
+                () =>
+                {
+                    DesktopDialogState open = window.SnapshotStateForAutomation().ActiveDialog;
+                    if (open is null || !string.Equals(open.Id, "dialog.ui.gear_add", StringComparison.Ordinal))
+                    {
+                        attachError = "dialog closed while waiting for the catalog payload";
+                        return false;
+                    }
+                    payloadPresent = open.Fields.FirstOrDefault(f =>
+                        string.Equals(f.Id, DesktopDialogFactory.GearCatalogPayloadFieldId, StringComparison.Ordinal))?.Value;
+                    return !string.IsNullOrEmpty(payloadPresent);
+                },
+                ct,
+                TimeSpan.FromSeconds(420));
+        }
+        catch (TimeoutException)
+        {
+            DesktopDialogState? failedDialog = window.SnapshotStateForAutomation().ActiveDialog;
+            string? statusField = failedDialog?.Fields.FirstOrDefault(
+                f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId)?.Value;
+            string? presenterError = window.SnapshotStateForAutomation().Error;
+            string payloadDump = failedDialog?.Fields.FirstOrDefault(
+                f => string.Equals(f.Id, DesktopDialogFactory.GearCatalogPayloadFieldId, StringComparison.Ordinal))?.Value ?? "<absent>";
             throw new InvalidOperationException(
-                "Gear purchase leg: owner-bound uiGearCatalogPayload not attached by the presenter open path.");
+                "Gear purchase leg: uiGearCatalogPayload not attached within the wait window"
+                + " (status=" + (statusField ?? "missing") + " presenterError=" + (presenterError ?? "none") + ")"
+                + " payloadField=" + payloadDump
+                + (string.IsNullOrWhiteSpace(attachError) ? string.Empty : " lastDialog=" + attachError),
+                innerException: null);
+        }
+        if (string.IsNullOrEmpty(payloadPresent))
+        {
+            throw new InvalidOperationException(
+                "Gear purchase leg: payload predicate returned true with an empty payload value.");
+        }
         var payloadRows = DesktopDialogFactory.DecodeGearCatalogPayload(payloadPresent);
         if (payloadRows.Count == 0)
             throw new InvalidOperationException("Gear purchase leg: uiGearCatalogPayload decodes to zero rows.");

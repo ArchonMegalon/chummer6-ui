@@ -353,7 +353,7 @@ namespace Chummer.Tests.Presentation
         }
 
         [TestMethod]
-        public async Task Career_review_cancel_closes_without_commit()
+        public async Task Career_review_cancel_returns_to_picker_without_commit()
         {
             var service = new FakeGearPurchaseService(2, true);
             var store = new FakeWorkspaceStore();
@@ -376,8 +376,14 @@ namespace Chummer.Tests.Presentation
             Assert.AreEqual(previewsBeforeAdd + 1, service.PreviewCalls);
             await presenter.ExecuteDialogActionAsync("cancel", CancellationToken.None);
             await Task.Delay(150);
-            Assert.IsNull(presenter.State.ActiveDialog,
-                "cancel must close the review dialog");
+            // Gen40 item 2: cancel returns to the picker (the launcher's native
+            // cancel leg asserts the same contract), never commits, and never
+            // surfaces an error.
+            var returned = presenter.State.ActiveDialog;
+            Assert.IsNotNull(returned,
+                "cancel must return to the gear picker");
+            Assert.AreEqual("dialog.ui.gear_add", returned.Id,
+                "cancel must return to the gear picker");
             Assert.AreEqual(0, service.CommitCalls,
                 "cancel must never commit");
             Assert.IsNull(presenter.State.Error,

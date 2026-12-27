@@ -68,8 +68,11 @@ public sealed partial class CharacterOverviewPresenter
     /// legacy rows, no add actions); rows load off the UI thread through the
     /// governed Core input, and results publish only if the same dialog on the
     /// same workspace at the same content revision is still displayed (CAS via
-    /// TryPublishDisplayTransition), so stale or switched-workspace results are
-    /// rejected.
+    /// TryPublishDisplayTransition with a publish-time generation capture), so
+    /// stale or switched-workspace results are rejected. Unrelated section
+    /// loads bump the display generation while a load is in flight; the
+    /// publish-time capture keeps the catalog attach alive through those
+    /// bumps (the dialog-identity and revision checks carry staleness).
     /// </summary>
     private void BeginGearCatalogLoadAsync(DesktopDialogState? dialog)
     {
@@ -81,7 +84,8 @@ public sealed partial class CharacterOverviewPresenter
         }
         string? catalogStatus = DesktopDialogFieldValueParser.GetValue(dialog, DesktopDialogFactory.GearCatalogStatusFieldId);
         if (catalogStatus is not null
-            && !string.Equals(catalogStatus, DesktopDialogFactory.GearCatalogStatusLoading, StringComparison.Ordinal))
+            && !(string.Equals(catalogStatus, DesktopDialogFactory.GearCatalogStatusLoading, StringComparison.Ordinal)
+                 || catalogStatus.StartsWith("loading:", StringComparison.Ordinal)))
         {
             return; // rows already attached / load already completed
         }
@@ -92,7 +96,6 @@ public sealed partial class CharacterOverviewPresenter
         CharacterWorkspaceId? wsIdMaybe = State.WorkspaceId;
         if (wsIdMaybe is null) return;
         CharacterWorkspaceId wsId = wsIdMaybe.Value;
-        long generation = CaptureDisplayGeneration();
         CharacterOverviewState original = State;
 
         // The call site published the pending empty picker before this call;
@@ -111,13 +114,48 @@ public sealed partial class CharacterOverviewPresenter
         }
         _ = Task.Run(async () =>
         {
+            // Stage breadcrumbs publish into the picker's status field so a
+            // hung or silently-dead load is OBSERVABLE from the automation
+            // snapshot (each stage is an identity-CAS publish with a fresh
+            // generation capture; a superseded dialog just skips the stage).
+            void PublishStage(string stageText)
+            {
+                CharacterOverviewState nowState = State;
+                DesktopDialogState? nowActive = nowState.ActiveDialog;
+                if (nowActive is null
+                    || !string.Equals(nowActive.Id, pendingDialog.Id, StringComparison.Ordinal)) return;
+                var fields = nowActive.Fields.ToArray();
+                int statusIdx = -1;
+                for (int i = 0; i < fields.Length; i++)
+                {
+                    if (string.Equals(fields[i].Id, DesktopDialogFactory.GearCatalogStatusFieldId, StringComparison.Ordinal))
+                    {
+                        statusIdx = i;
+                        break;
+                    }
+                }
+                if (statusIdx < 0) return;
+                string currentStatus = fields[statusIdx].Value ?? string.Empty;
+                if (!currentStatus.StartsWith("loading", StringComparison.Ordinal)
+                    && !string.Equals(currentStatus, DesktopDialogFactory.GearCatalogStatusLoading,
+                        StringComparison.Ordinal))
+                {
+                    return; // terminal status (ready/unavailable) is never overwritten
+                }
+                fields[statusIdx] = fields[statusIdx] with { Value = stageText };
+                var staged = nowActive with { Fields = fields };
+                TryPublishDisplayTransition(CaptureDisplayGeneration(), nowState with { ActiveDialog = staged }, null);
+            }
+
             try
             {
+                PublishStage("loading:entered");
                 string? error = null;
                 DesktopDialogFactory.GearCatalogPayloadRow[]? rows = null;
                 try
                 {
                     var storeRead = store.Get(wsId);
+                    PublishStage("loading:store-read-done");
                     if (!storeRead.Success || storeRead.Value is null)
                     {
                         error = "Gear catalog attach: workspace read failed: " + storeRead.Error;
@@ -126,7 +164,9 @@ public sealed partial class CharacterOverviewPresenter
                     {
                         var owner = Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
                         var query = new CharacterCareerGearPurchaseCatalogQuery(wsId, storeRead.Value.ContentRevision);
+                        PublishStage("loading:query-start");
                         CharacterCareerGearPurchaseCatalogResult result = purchaseService.QueryCatalog(owner, query);
+                        PublishStage("loading:query-outcome=" + result.Outcome);
                         if (result.Outcome != CharacterCareerGearPurchaseOutcome.Available || result.Catalog is null)
                         {
                             error = "Gear catalog attach: catalog unavailable: " + result.Outcome;
@@ -134,8 +174,16 @@ public sealed partial class CharacterOverviewPresenter
                         else
                         {
                             var payloadRows = new List<DesktopDialogFactory.GearCatalogPayloadRow>();
+                            int previewedRows = 0;
+                            int totalRows = result.Catalog.Rows.Count;
                             foreach (CharacterCareerGearPurchaseCatalogRow row in result.Catalog.Rows)
                             {
+                                previewedRows++;
+                                if (previewedRows % 25 == 0)
+                                {
+                                    PublishStage("loading:previews " + previewedRows.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                                        + "/" + totalRows.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                                }
                                 var request = new CharacterCareerGearPurchaseRequest(
                                     wsId,
                                     Guid.NewGuid(),
@@ -160,6 +208,7 @@ public sealed partial class CharacterOverviewPresenter
                                     true,
                                     row.SourceId));
                             }
+                            PublishStage("loading:previews-done rows=" + payloadRows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
                             rows = payloadRows.ToArray();
                         }
                     }
@@ -167,16 +216,16 @@ public sealed partial class CharacterOverviewPresenter
                 catch (Exception ex)
                 {
                     error = "Gear catalog attach failed: " + ex.Message;
+                    PublishStage("loading:attach-fault=" + ex.GetType().Name);
                 }
 
                 // Publish directly from the worker thread (the roster watcher
                 // precedent): the CAS transition rejects stale results - dialog
                 // replaced, workspace switched, revision moved, presenter disposed.
-                if (!IsDisplayGenerationCurrent(generation)) return;
                 CharacterOverviewState current = State;
                 DesktopDialogState? active = current.ActiveDialog;
                 if (active is null
-                    || !ReferenceEquals(active, pendingDialog)
+                    || !string.Equals(active.Id, pendingDialog.Id, StringComparison.Ordinal)
                     || current.WorkspaceId is null
                     || current.WorkspaceId.Value != wsId
                     || current.ContentRevision != original.ContentRevision)
@@ -203,7 +252,7 @@ public sealed partial class CharacterOverviewPresenter
                     // (and every other control binding) sees the new payload.
                     loaded = DesktopDialogFactory.RebuildDynamicDialog(loaded, State.Preferences)
                         with { CreationAuthority = active.CreationAuthority }; 
-                    TryPublishDisplayTransition(generation, State with { ActiveDialog = loaded }, current);
+                    TryPublishDisplayTransition(CaptureDisplayGeneration(), State with { ActiveDialog = loaded });
                     return;
                 }
                 // Empty or unavailable: keep the picker empty and mark unavailable
@@ -212,7 +261,7 @@ public sealed partial class CharacterOverviewPresenter
                 CharacterOverviewState failureState = error is null
                     ? State with { ActiveDialog = unavailable }
                     : State with { ActiveDialog = unavailable, Error = error };
-                TryPublishDisplayTransition(generation, failureState, current);
+                TryPublishDisplayTransition(CaptureDisplayGeneration(), failureState);
             }
             catch
             {
@@ -226,8 +275,6 @@ public sealed partial class CharacterOverviewPresenter
             TaskScheduler.Default);
     }
 
-
-
     private async Task ExecuteGearPurchaseActionAsync(string actionId, CancellationToken ct)
     {
         DesktopDialogState? active = State.ActiveDialog;
@@ -237,13 +284,17 @@ public sealed partial class CharacterOverviewPresenter
             || string.Equals(active.Id, "gear_add", StringComparison.Ordinal);
         if (isReview && string.Equals(actionId, "confirm_purchase", StringComparison.Ordinal))
         {
+            _gearPurchaseReviewReturnPicker = null;
             await ConfirmGearPurchaseAsync(active, ct).ConfigureAwait(true);
             return;
         }
         if (isReview && string.Equals(actionId, "cancel", StringComparison.Ordinal))
         {
-            // No debit has happened (Preview is read-only); simply close.
-            Publish(State with { ActiveDialog = null, Error = null });
+            // No debit has happened (Preview is read-only); return to the
+            // picker when one is staged, otherwise close.
+            DesktopDialogState? returnPicker = _gearPurchaseReviewReturnPicker;
+            _gearPurchaseReviewReturnPicker = null;
+            Publish(State with { ActiveDialog = returnPicker, Error = null });
             return;
         }
         if (isPicker
@@ -352,6 +403,8 @@ public sealed partial class CharacterOverviewPresenter
             "Confirm the purchase before it is committed.",
             fields,
             actions);
+        // Gen40 item 2: remember the picker so review-cancel can return to it.
+        _gearPurchaseReviewReturnPicker = picker;
         Publish(State with { ActiveDialog = review, Error = null });
     }
     private async Task ConfirmGearPurchaseAsync(DesktopDialogState review, CancellationToken ct)
