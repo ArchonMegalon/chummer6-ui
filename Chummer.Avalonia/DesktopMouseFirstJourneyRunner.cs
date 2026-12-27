@@ -13753,9 +13753,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             ct,
             TimeSpan.FromMinutes(1));
 
-        // ---- Condition to the ask's exact setup: Body 1, karma 100,
-        // settings profile 11111111-... with karmaattribute 5 (the launcher's
-        // setpack overlay supplies the profile fragment) ----
+        // ---- Condition to the ask's exact setup: Body 1 (delta-consistent),
+        // root karma 100, dossier <settings> pointing at the STANDARD catalog
+        // profile (karmaattribute defaults to 5 there), nuyen 1000 ----
         CharacterOverviewState imported = window.SnapshotStateForAutomation();
         string workspaceId = imported.WorkspaceId!.Value.Value;
         IChummerClient amendClient = App.Services!.GetRequiredService<IChummerClient>();
@@ -13768,23 +13768,34 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         if (amendRead.Value.Document.Format != WorkspaceDocumentFormat.NativeXml)
             throw new InvalidOperationException("SR5 amend leg: the imported dossier is not native XML.");
         string xml = amendRead.Value.Document.Content;
+        // Point the dossier at the STANDARD catalog profile (id 223a11ff-...):
+        // the settings dialog edits the active catalog profile, and the advance
+        // projector resolves the dossier's <settings> id against that same
+        // catalog, so an authored karmaattribute 5->6 on the standard profile
+        // flows into the quote math.
         xml = System.Text.RegularExpressions.Regex.Replace(
             xml, @"<settings>[0-9a-fA-F-]{36}</settings>",
-            "<settings>11111111-1111-1111-1111-111111111111</settings>",
+            "<settings>223a11ff-80e0-428b-89a9-6ef1c243b8b6</settings>",
             System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
         xml = System.Text.RegularExpressions.Regex.Replace(
             xml, @"<nuyen>[^<]*</nuyen>",
             "<nuyen>1000</nuyen>",
             System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
-        xml = AmendAttributeRow(xml, "BOD", "1", "1", "2");
-        xml = AmendAttributeRow(xml, "AGI", "1", "0", "2");
-        xml = AmendAttributeRow(xml, "REA", "1", "0", "2");
-        xml = AmendAttributeRow(xml, "STR", "1", "0", "2");
-        xml = AmendAttributeRow(xml, "CHA", "1", "0", "2");
-        xml = AmendAttributeRow(xml, "INT", "1", "0", "2");
-        xml = AmendAttributeRow(xml, "LOG", "1", "0", "2");
-        xml = AmendAttributeRow(xml, "WIL", "1", "0", "2");
-        xml = AmendAttributeRow(xml, "EDG", "1", "0", "3");
+        // Delta-consistent conditioning: the SR5 advance projector requires
+        // calculatedTotalValue == savedTotalValue where calculated = base + karma
+        // + metatypemin + improvement modifiers. The bundled sample carries a +1
+        // BOD improvement, so the ask's Body 1 is base 0 / karma 0 / totalvalue 1
+        // (0 + 0 + 1 = 1) with quote 1->2 costing 2 * karmaattribute (10 unamended).
+        xml = AmendAttributeRow(xml, "BOD", "0", "0", "1");
+        // The shared prelude awards karma before this leg, so the root karma
+        // value is not a fixed constant. The ROOT <karma> element is the first
+        // occurrence in document order (attribute rows come later); splice it.
+        int karmaIdx = xml.IndexOf("<karma>", StringComparison.Ordinal);
+        int karmaEnd = karmaIdx < 0 ? -1 : xml.IndexOf("</karma>", karmaIdx, StringComparison.Ordinal);
+        if (karmaIdx < 0 || karmaEnd < 0)
+            throw new InvalidOperationException("SR5 amend leg: root <karma> element not found in the imported dossier.");
+        xml = xml.Substring(0, karmaIdx) + "<karma>100</karma>" + xml.Substring(karmaEnd + "</karma>".Length);
+        steps.Add("sr5 amend: root karma conditioned to 100 (prelude had awarded karma to a non-constant value)");
         CommandResult<WorkspaceRevisionReceipt> amendReplaced = await amendBound.ReplaceWorkspaceDocumentAsync(
             amendOwner,
             new CharacterWorkspaceId(workspaceId),
@@ -13807,6 +13818,17 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + " content=" + amendCheckpoint.Entry.Value.ContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
         steps.Add("sr5 amend: post-conditioning checkpoint aligned revisions at "
             + amendCheckpoint.Entry.Value.ContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // The bundled sample ships with pre-existing expense history; the leg's
+        // honesty check is that IT adds zero new expenses, so capture the
+        // post-conditioning baseline now and compare at the end.
+        Chummer.Application.Workspaces.WorkspaceStoreReadResult baselineRead =
+            amendStore.Get(new CharacterWorkspaceId(workspaceId));
+        if (!baselineRead.Success || baselineRead.Value is null)
+            throw new InvalidOperationException("SR5 amend leg: baseline expense read failed.");
+        int baselineExpenses = XDocument.Parse(baselineRead.Value.Document.Content)
+            .Root!.Element("expenses")?.Elements("expense").Count() ?? 0;
+        steps.Add("sr5 amend: baseline expenses = " + baselineExpenses.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         // ---- Load the workspace into the real shell ----
         ICharacterOverviewPresenter amendPresenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
@@ -13862,8 +13884,10 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             + " settings=" + settingsVal);
         if (karmaFinal != 100m)
             throw new InvalidOperationException("SR5 amend leg: outbound copy was spent: karma=" + karmaFinal.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (expenseCount != 0)
-            throw new InvalidOperationException("SR5 amend leg: outbound copy gained expenses: " + expenseCount);
+        if (expenseCount != baselineExpenses)
+            throw new InvalidOperationException("SR5 amend leg: outbound copy gained expenses: baseline="
+                + baselineExpenses.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " final=" + expenseCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         // ---- PRIVATE receipt: runner identity + revisions + source digests ----
         string overlayRoot = Environment.GetEnvironmentVariable("CHUMMER_AMENDS_PATH") ?? string.Empty;
@@ -13890,7 +13914,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             ["quoteAmended"] = quoteB,
             ["karmaBeforeQuotes"] = karmaA,
             ["karmaAfterQuotes"] = karmaFinal,
-            ["expenses"] = expenseCount,
+            ["expensesBaseline"] = baselineExpenses,
+            ["expensesFinal"] = expenseCount,
             ["settingsProfileId"] = settingsVal,
             ["karmaattributeAuthored"] = mode == "settings" ? "6" : "unchanged",
             ["overlayRoot"] = overlayRoot,
@@ -13909,7 +13934,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             {
                 ["quote_unamended_10"] = string.Equals(quoteA, "10", StringComparison.Ordinal),
                 ["quote_amended_12"] = string.Equals(quoteB, "12", StringComparison.Ordinal),
-                ["outbound_unspent"] = karmaFinal == 100m && expenseCount == 0,
+                ["outbound_unspent"] = karmaFinal == 100m && expenseCount == baselineExpenses,
             },
             InteractionNotes:
             [
@@ -13950,7 +13975,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         if (!advanceVisible)
             throw new InvalidOperationException("SR5 amend leg: AttributeAdvance_BOD affordance not found on the attributes section.");
         Button advanceButton = FindVisibleDescendant<Button>(window, "AttributeAdvance_BOD")!;
-        string advanceDiag = await RoutePointerClickAsync(advanceButton, waitForClick: true);
+        // Tab activation can recompose the section host between resolve and
+        // press, detaching the captured instance (TopLevel null). The
+        // live-target resolver re-resolves INSIDE the press frame.
+        ForceHeadlessLayoutPump(advanceButton);
+        advanceButton.BringIntoView();
+        string advanceDiag = await RoutePointerClickResolvedAsync(
+            advanceButton,
+            waitForClick: true,
+            liveTarget: () => FindVisibleDescendant<Button>(window, "AttributeAdvance_BOD"));
         recordPointerAction();
         steps.Add("sr5 amend: AttributeAdvance_BOD clicked (diag=" + advanceDiag + ")");
 
@@ -13972,7 +14005,14 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             global::Avalonia.Controls.Border? card = advance.GetVisualDescendants().OfType<global::Avalonia.Controls.Border>().FirstOrDefault(b =>
                 string.Equals(global::Avalonia.Automation.AutomationProperties.GetAutomationId(b), "career-attribute-advance-quote-BOD", StringComparison.Ordinal));
             if (card is null)
-                throw new InvalidOperationException("SR5 amend leg: quote card career-attribute-advance-quote-BOD not found.");
+            {
+                string present = string.Join(",", advance.GetVisualDescendants().OfType<global::Avalonia.Controls.Border>()
+                    .Select(b => global::Avalonia.Automation.AutomationProperties.GetAutomationId(b))
+                    .Where(id => !string.IsNullOrEmpty(id) && id.Contains("quote", StringComparison.OrdinalIgnoreCase)));
+                throw new InvalidOperationException("SR5 amend leg: quote card career-attribute-advance-quote-BOD not found. Present quote-bearing ids: ["
+                    + (present.Length == 0 ? "<none>" : present) + "] (dialog: " + advance.GetType().Name + ").");
+            }
+
             TextBlock? cost = card.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(tb =>
                 (tb.Text ?? string.Empty).StartsWith("Cost ", StringComparison.Ordinal));
             if (cost is null)
@@ -14030,7 +14070,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 steps, ct, recordPointerAction, () => { }, () => { });
             await WaitForAsync(steps, "sr5 amend: nudKarmaAttribute field visible",
                 () => FindVisibleDescendant<TextBox>(ResolveDialogRoot(window), inputName) is not null, ct);
+            // The dialog edits the ACTIVE catalog profile (Standard, id 223a11ff-...)
+            // and the dossier's <settings> points at that same id, so no profile
+            // switch is needed. Assert it to fail closed if the catalog changes.
+            string activeProfileId = Chummer5CharacterSettingsProfiles.ParseCatalog(
+                window.SnapshotStateForAutomation().Preferences.CharacterSettingsCatalogJson).ActiveProfileId;
+            if (!string.Equals(activeProfileId, "223a11ff-80e0-428b-89a9-6ef1c243b8b6", StringComparison.Ordinal))
+                throw new InvalidOperationException("SR5 amend: active catalog profile is " + activeProfileId + ", expected the Standard profile.");
         }
+
 
         async Task<string> ReadField() => await Dispatcher.UIThread.InvokeAsync(() =>
             FindVisibleDescendant<TextBox>(ResolveDialogRoot(window), inputName)?.Text
