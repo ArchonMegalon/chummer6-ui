@@ -311,7 +311,7 @@
       "Chummer.Workspaces.Postgres/Chummer.Workspaces.Postgres.csproj": "09a87e9e0d5b42bf168d4ff3749d8d33e93b1af1a3e0620f791aa33e27d41a20",
       "Directory.Build.props": "4987b465ad299544c1c92030944dd76c289115314dd3c718c580754f0d5b5daa",
       "Directory.Build.targets": "204a6211bffa0e28b2ffe5fc919aef4d4882046267b7ea88085e44dede588c14",
-      "config/ui-owner-package-plane.lock.json": "33ee979265f2957275eb9dea7bdc793113ec78f669d8a36c9106244fcbbb98b7",
+      "config/ui-owner-package-plane.lock.json": "ef1568436b06babcefec02a7c4737a043a1e40430930fba5f25141c7d13b4b4c",
       "global.json": "6f0b2a83ada111972aea33bab78aff3a17c15095d48514eec0ce7dde4f00989a",
       "scripts/ai/verify.sh": "4201ded5b73db0893420ce6c9dcc7f2c4dff5c04454918b57ddb048570f94dbf",
       "scripts/ai/with-package-plane.sh": "2f0d315453e7f16ed365f933d8b23ff563cace2c57abbacc1f9578eefae03fb2",
@@ -1147,8 +1147,8 @@
     "dependencyAuthorityCacheKey": "d064f80f48bee24743350b3582bdff5a61d489cb04d3ce703c8e9fed4dc2b36f",
     "inventoryContract": "chummer6-ui.owner-package-inventory/v1",
     "inventoryFileName": "ui-owner-packages.inventory.json",
-    "inventorySha256": "a1cba2b3d11cbb6c4260bfa66a8109e7f2ea7530bfe5ecb7a91146797a2e02b0",
-    "packageRecipeCommit": "ba0a1fcbfc40525ba6444d0a9c2b02de7d3627e6",
+    "inventorySha256": "8648c29612667834a08c89e79a448de4a9fa8f951b3eda40b1eb7459be654225",
+    "packageRecipeCommit": "1170281d9623ad723da77712c53044fd2a773e67",
     "packageRecipeSha256": "1311d84ff4cd74150852c014119691b23380b172f85db6d561e3f9ccc1d1822a",
     "packages": [
       {
@@ -1180,10 +1180,10 @@
     ],
     "producerLockFileName": "ui-owner-package-plane.lock.json",
     "producerLockPath": "config/ui-owner-package-plane.lock.json",
-    "producerLockSha256": "33ee979265f2957275eb9dea7bdc793113ec78f669d8a36c9106244fcbbb98b7",
+    "producerLockSha256": "ef1568436b06babcefec02a7c4737a043a1e40430930fba5f25141c7d13b4b4c",
     "receiptContract": "chummer6-ui.owner-package-production/v1",
     "receiptFileName": "ui-owner-packages.receipt.json",
-    "receiptSha256": "8e87aa2f854978618b15d8c3151c197fb37c8d83f2052c8fa51b0b75883ddc94",
+    "receiptSha256": "190176c6ac8dbf209c85b4a35e50c094d6440e177af72eaf64d4656dd2e82139",
     "sdkVersion": "10.0.103"
   }
 }
