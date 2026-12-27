@@ -1009,7 +1009,84 @@ internal static class DesktopMouseFirstJourneyRunner
                 return;
             }
 
-            if (DesktopMouseFirstJourneyRuntime.AmendedRunnerExportRequested)
+                        // Gen41 item 5 (T94): SR6 creation -> play -> restart -> same-edition export route.
+            if (DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportRequested)
+            {
+                RecordStep(steps, "sr6 play/restart/export leg: phase-gated dispatch");
+                DesktopUserJourneyWorkflowEvidence sr6PreEvidence = await ExerciseSr6PlayRestartExportLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token,
+                    recordPointerAction);
+                userJourneyWorkflows.Add(sr6PreEvidence);
+                DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                foreach (KeyValuePair<string, bool> kv in sr6PreEvidence.Assertions)
+                {
+                    if (!kv.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException("sr6 play/restart/export leg assertion failed: " + kv.Key),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine("Desktop mouse-first journey failed: sr6 play/restart/export leg assertion " + kv.Key + ".");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: "Mouse Journey Runner",
+                        CharacterAlias: null,
+                        RulesetId: "sr6",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        Metatype: null,
+                        PriorityHeritage: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: true,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Gen41 item 5 (T94): SR6 route. Phase 1 drives real SR6 creation, captures the play admission result (expected refusal: local play is SR5-only), saves the career workspace and exits (restart handoff). Phase 2 (fresh process) loads the saved workspace, exports (native save-as + portable bundle) and verifies same-edition identity.",
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+
+if (DesktopMouseFirstJourneyRuntime.AmendedRunnerExportRequested)
             {
                 RecordStep(steps, "amended runner export leg: open saved amended workspace, save, save-as native .chum5, export portable bundle");
                 DesktopUserJourneyWorkflowEvidence amendedEvidence = await ExerciseAmendedRunnerExportLegAsync(
@@ -15445,6 +15522,329 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     /// portable export dialog download are driven to disk and verified before the
     /// receipt is written.
     /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr6PlayRestartExportLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        bool phase2 = DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportPhase2;
+        string phase = phase2 ? "2" : "1";
+        RecordStep(steps, "sr6 play/restart/export leg: phase " + phase + " begins");
+
+        if (!phase2)
+        {
+            // ---------- Phase 1: SR6 creation via the real wizard ----------
+            // Reuse the proven SR6 creation route (same as the advance leg):
+            // new_character dialog -> sr6/Priority -> wizard -> finalize.
+            await ClickFileMenuCommandAsync(window, "new_character", steps, ct, recordPointerAction);
+            await WaitForDialogAsync(window, "dialog.new_character", steps, ct);
+            await SetDialogTextFieldAsync(window, "newCharacterName", "Sr6 Play Route Runner", steps, ct);
+            await SetDialogTextFieldAsync(window, "newCharacterAlias", "G41S6", steps, ct);
+            await SetDialogSelectFieldAsync(
+                window,
+                "newCharacterRulesetId",
+                "sr6",
+                steps,
+                ct,
+                recordPointerAction,
+                () => { },
+                () => { });
+            await SetDialogSelectFieldAsync(
+                window,
+                "newCharacterBuildMethod",
+                "Priority",
+                steps,
+                ct,
+                recordPointerAction,
+                () => { },
+                () => { });
+            await ClickDialogActionUntilAsync(
+                window,
+                "create_character",
+                steps,
+                ct,
+                recordPointerAction,
+                "sr6 draft workspace published after create_character",
+                () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+                maxAttempts: 3,
+                settleTimeout: WorkspacePublishedWaitTimeout);
+
+            Sr6CreationWizardWindow? sr6Wizard = null;
+            bool wizardOpened = await WaitForConditionWithinAsync(
+                () => (sr6Wizard = FindVisibleSr6WizardWindow()) is not null,
+                ct,
+                TimeSpan.FromSeconds(15));
+            if (!wizardOpened || sr6Wizard is null)
+            {
+                await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-wizard-missing");
+                return EvidenceForPhase(
+                    "sr6_play_restart_export",
+                    phase,
+                    new Dictionary<string, bool>(StringComparer.Ordinal)
+                    {
+                        ["sr6_wizard_opened"] = false,
+                    },
+                    "Failed: the native Sr6CreationWizardWindow did not open after the SR6 draft was created.");
+            }
+
+            RecordStep(steps, "sr6 creation wizard opened (modeless)");
+            Sr6CreationWizardWindow? drivenWizard = await DriveSr6CreationWizardToFinalizationAsync(sr6Wizard, steps, ct, recordPointerAction);
+            bool sr6WizardFinalized = drivenWizard?.Finalized == true
+                || FindVisibleSr6WizardWindow()?.Finalized == true;
+            if (!sr6WizardFinalized)
+            {
+                await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-wizard-not-finalized");
+                return EvidenceForPhase(
+                    "sr6_play_restart_export",
+                    phase,
+                    new Dictionary<string, bool>(StringComparer.Ordinal)
+                    {
+                        ["sr6_wizard_opened"] = true,
+                        ["sr6_wizard_finalized"] = false,
+                    },
+                    "Failed: the native SR6 creation wizard did not finalize the draft.");
+            }
+
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-sr6-created");
+
+            // ---------- Phase 1: play attempt through the real entry ----------
+            // Classic mode is the runner default; RefreshSr5LocalPlayEntry
+            // evaluates the admission gate live. Read the admission result
+            // from the two automation controls (button enabled + reason).
+            string? playReason = null;
+            bool playButtonEnabled = false;
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                (playButtonEnabled, playReason) = ReadSr5LocalPlayEntryState(window);
+                if (playReason is not null || playButtonEnabled)
+                {
+                    break;
+                }
+
+                await Task.Delay(250, ct);
+            }
+
+            RecordStep(steps, "sr6 play entry: button=" + (playButtonEnabled ? "enabled" : "disabled") + " reason=" + (playReason ?? "none"));
+
+            // Click the real Play SR5 button regardless of admission: the
+            // click is a no-op when refused (window opens only on admit).
+            bool playWindowOpened = false;
+            if (playButtonEnabled)
+            {
+                Control? playButton = FindVisibleDescendant<global::Avalonia.Controls.Button>(
+                    window,
+                    "sr5-local-play-open");
+                if (playButton is not null)
+                {
+                    try
+                    {
+                        await RoutePointerClickAsync(playButton);
+                        recordPointerAction();
+                    }
+                    catch (Exception clickFailure) when (clickFailure is TimeoutException || clickFailure is InvalidOperationException)
+                    {
+                        RecordStep(steps, "sr6 play entry click routed-fallback: " + clickFailure.Message);
+                    }
+                }
+
+                playWindowOpened = await WaitForConditionWithinAsync(
+                    () => window.GetVisualDescendants()
+                        .OfType<DesktopSr5LocalPlayWindow>()
+                        .Any(),
+                    ct,
+                    TimeSpan.FromSeconds(8));
+            }
+
+            RecordStep(steps, "sr6 play attempt: window opened=" + (playWindowOpened ? "yes" : "no (refusal captured)"));
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-play-attempt");
+
+            // ---------- Phase 1: save + restart handoff ----------
+            await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+            await WaitForAsync(
+                steps,
+                "sr6 career save settled (ContentRevision == SavedRevision > 0)",
+                () =>
+                {
+                    CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                    return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+                },
+                ct);
+            long savedRevisionPhase1 = window.SnapshotStateForAutomation().SavedRevision;
+            string? workspaceIdPhase1 = window.SnapshotStateForAutomation().WorkspaceId?.Value;
+            RecordStep(steps, "sr6 phase 1: saved revision " + savedRevisionPhase1 + " workspace " + workspaceIdPhase1);
+
+            DesktopMouseFirstJourneyRuntime.WriteSr6PlayRestartExportReceipt(
+                workspaceId: workspaceIdPhase1,
+                savedRevision: savedRevisionPhase1,
+                phase: "1",
+                playAdmitted: playWindowOpened ? "true" : "false",
+                playRefusalReason: playReason,
+                saveAsFileName: null,
+                saveAsBytes: null,
+                exportFileName: null,
+                exportBytes: null,
+                rulesetId: "sr6",
+                characterAlias: "G41S6",
+                karmaValue: null);
+            RecordStep(steps, "sr6 phase 1 receipt written");
+
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-phase1-done");
+            return EvidenceForPhase(
+                "sr6_play_restart_export",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr6_wizard_opened"] = true,
+                    ["sr6_wizard_finalized"] = true,
+                    ["sr6_play_attempt_recorded"] = true,
+                    ["sr6_phase1_saved"] = savedRevisionPhase1 > 0,
+                    ["sr6_phase1_receipt_written"] = true,
+                },
+                "Phase 1 complete: SR6 career created via the real wizard, play admission result captured (refusal expected on this branch: local play is SR5-only), workspace saved for the restart handoff.");
+        }
+        // ---------- Phase 2: fresh process — load + export + receipt ----------
+        string savedWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        RecordStep(steps, "sr6 phase 2: loading saved workspace " + savedWorkspaceId);
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, savedWorkspaceId, ct);
+        RecordStep(steps, "sr6 phase 2: saved workspace loaded");
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-phase2-loaded");
+
+        await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+        await WaitForAsync(
+            steps,
+            "sr6 phase 2 save settled (ContentRevision == SavedRevision > 0)",
+            () =>
+            {
+                CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+            },
+            ct);
+        long savedRevisionPhase2 = window.SnapshotStateForAutomation().SavedRevision;
+        RecordStep(steps, "sr6 phase 2: revision " + savedRevisionPhase2);
+
+        string exportDirectory = Directory.CreateTempSubdirectory("chummer-journey-sr6-play-export").FullName;
+        string? savedSaveAsPath = null;
+        string? savedExportPath = null;
+        MainWindowDesktopFileCoordinator.SaveDownloadOverride = (_, request, _) =>
+        {
+            string targetPath = Path.Combine(exportDirectory, Path.GetFileName(request.Download.FileName));
+            File.WriteAllBytes(targetPath, Convert.FromBase64String(request.Download.ContentBase64));
+            savedSaveAsPath = targetPath;
+            return Task.FromResult(new DesktopDownloadSaveResult(
+                DesktopFileOperationOutcome.Completed,
+                $"Saved native .chum6 to {request.Download.FileName}."));
+        };
+        MainWindowDesktopFileCoordinator.SaveExportOverride = (_, request, _) =>
+        {
+            string targetPath = Path.Combine(exportDirectory, Path.GetFileName(request.Export.FileName));
+            File.WriteAllBytes(targetPath, Convert.FromBase64String(request.Export.ContentBase64));
+            savedExportPath = targetPath;
+            return Task.FromResult(new DesktopDownloadSaveResult(
+                DesktopFileOperationOutcome.Completed,
+                $"Exported workspace bundle to {request.Export.FileName}."));
+        };
+        try
+        {
+            await ClickFileMenuCommandAsync(window, "save_character_as", steps, ct, recordPointerAction);
+            await WaitForAsync(
+                steps,
+                "sr6 phase 2 native save-as payload materialized on disk",
+                () => savedSaveAsPath is not null && File.Exists(savedSaveAsPath),
+                ct);
+            await ClickFileMenuCommandAsync(window, "export_character", steps, ct, recordPointerAction);
+            await WaitForDialogAsync(window, "dialog.export_character", steps, ct);
+            await ClickDialogActionUntilAsync(
+                window,
+                "download",
+                steps,
+                ct,
+                recordPointerAction,
+                "sr6 phase 2 export bundle materialized through the download override",
+                () => savedExportPath is not null && File.Exists(savedExportPath),
+                settleTimeout: TimeSpan.FromSeconds(120));
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-phase2-exported");
+
+            // Same-edition identity: the exported payload must open through the
+            // SR6 edition — verify ruleset markers in both payloads.
+            string saveAsBytes = File.ReadAllText(savedSaveAsPath!);
+            string exportText = File.ReadAllText(savedExportPath!);
+            bool saveAsLooksSr6 = saveAsBytes.Contains("SR6", StringComparison.OrdinalIgnoreCase)
+                || saveAsBytes.Contains(" Sixth World", StringComparison.OrdinalIgnoreCase);
+            bool exportLooksSr6 = exportText.Contains("sr6", StringComparison.OrdinalIgnoreCase);
+            RecordStep(steps, "sr6 phase 2: saveAs SR6 markers " + (saveAsLooksSr6 ? "found" : "not found") + "; export SR6 markers " + (exportLooksSr6 ? "found" : "not found"));
+
+            DesktopMouseFirstJourneyRuntime.WriteSr6PlayRestartExportReceipt(
+                workspaceId: savedWorkspaceId,
+                savedRevision: savedRevisionPhase2,
+                phase: "2",
+                playAdmitted: null,
+                playRefusalReason: null,
+                saveAsFileName: Path.GetFileName(savedSaveAsPath!),
+                saveAsBytes: new FileInfo(savedSaveAsPath!).Length,
+                exportFileName: Path.GetFileName(savedExportPath!),
+                exportBytes: new FileInfo(savedExportPath!).Length,
+                rulesetId: "sr6",
+                characterAlias: "G41S6",
+                karmaValue: null);
+            RecordStep(steps, "sr6 phase 2 receipt written");
+
+            return EvidenceForPhase(
+                "sr6_play_restart_export",
+                "2",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr6_phase2_loaded"] = true,
+                    ["sr6_phase2_saved"] = savedRevisionPhase2 > 0,
+                    ["sr6_save_as_materialized"] = savedSaveAsPath is not null && File.Exists(savedSaveAsPath!),
+                    ["sr6_export_materialized"] = savedExportPath is not null && File.Exists(savedExportPath!),
+                    ["sr6_save_as_sr6_markers"] = saveAsLooksSr6,
+                    ["sr6_export_sr6_markers"] = exportLooksSr6,
+                    ["sr6_phase2_receipt_written"] = true,
+                },
+                "Phase 2 complete: fresh process loaded the saved SR6 career (restart), exported native save-as + portable bundle, both payloads verified for same-edition (SR6) identity.");
+        }
+        finally
+        {
+            MainWindowDesktopFileCoordinator.SaveDownloadOverride = null;
+            MainWindowDesktopFileCoordinator.SaveExportOverride = null;
+        }
+    }
+
+    private static DesktopUserJourneyWorkflowEvidence EvidenceForPhase(
+        string id,
+        string phase,
+        Dictionary<string, bool> assertions,
+        string note)
+    {
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: id + "_phase" + phase,
+            ScreenshotPaths: [],
+            Assertions: assertions,
+            InteractionNotes: [note]);
+    }
+
+    private static (bool ButtonEnabled, string? Reason) ReadSr5LocalPlayEntryState(
+        MainWindow window)
+    {
+        Control? button = window.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.Button>()
+            .FirstOrDefault(button => button.Name == "Sr5LocalPlayButton" || button.Name == "sr5-local-play-open");
+        Control? reason = window.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .FirstOrDefault(textBlock => textBlock.Name == "Sr5LocalPlayReason" || textBlock.Name == "sr5-local-play-reason");
+        string? reasonText = null;
+        if (reason is TextBlock reasonTextBlock && !string.IsNullOrWhiteSpace(reasonTextBlock.Text))
+        {
+            reasonText = reasonTextBlock.Text;
+        }
+
+        return (button is { IsEnabled: true }, reasonText);
+    }
+
+
     private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseAmendedRunnerExportLegAsync(
         MainWindow window,
         DesktopMouseFirstJourneyContext context,

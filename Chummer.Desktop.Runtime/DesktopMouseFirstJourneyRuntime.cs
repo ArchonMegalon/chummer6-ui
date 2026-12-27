@@ -1090,6 +1090,15 @@ public static class DesktopMouseFirstJourneyRuntime
         "1",
         StringComparison.OrdinalIgnoreCase);
 
+    // Gen41 item 5 (T94): SR6 creation, play, restart and same-edition export route.
+    public const string Sr6PlayRestartExportEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_PLAY_RESTART_EXPORT";
+    public const string Sr6PlayRestartExportReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_PLAY_RESTART_EXPORT_RECEIPT";
+    public const string Sr6PlayRestartExportPhaseEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_PLAY_RESTART_EXPORT_PHASE";
+    public static bool Sr6PlayRestartExportRequested =>
+        string.Equals(Environment.GetEnvironmentVariable(Sr6PlayRestartExportEnvironmentVariable), "1", StringComparison.Ordinal);
+    public static bool Sr6PlayRestartExportPhase2 =>
+        string.Equals(Environment.GetEnvironmentVariable(Sr6PlayRestartExportPhaseEnvironmentVariable), "2", StringComparison.Ordinal);
+
     /// <summary>
     /// WIN-008 item 1: writes the native PDF save leg's durable facts so the
     /// harness can run an INDEPENDENT extraction (render + text) on the
@@ -1246,6 +1255,55 @@ public static class DesktopMouseFirstJourneyRuntime
         File.WriteAllText(path, json);
     }
 
+
+    // Gen41 item 5 (T94): confined private receipt for the SR6 play/restart/export route.
+    public static void WriteSr6PlayRestartExportReceipt(
+        string? workspaceId,
+        long savedRevision,
+        string phase,
+        string? playAdmitted,
+        string? playRefusalReason,
+        string? saveAsFileName,
+        long? saveAsBytes,
+        string? exportFileName,
+        long? exportBytes,
+        string rulesetId,
+        string? characterAlias,
+        string? karmaValue)
+    {
+        string? path = Environment.GetEnvironmentVariable(Sr6PlayRestartExportReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        var receipt = new
+        {
+            workspaceId,
+            savedRevision,
+            phase,
+            playAdmitted,
+            playRefusalReason,
+            saveAsFileName,
+            saveAsBytes,
+            exportFileName,
+            exportBytes,
+            rulesetId,
+            characterAlias,
+            karmaValue,
+            writtenAtUtc = DateTime.UtcNow.ToString("o"),
+        };
+        string json = System.Text.Json.JsonSerializer.Serialize(
+            receipt,
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
 
     public static void WriteSuccessReceipt(
         DesktopMouseFirstJourneyContext context,
