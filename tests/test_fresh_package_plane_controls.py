@@ -2674,7 +2674,7 @@ def test_creation_wizard_sources_are_in_the_mandatory_product_suite() -> None:
         "Chummer.CreationWizard.Presentation.Tests/CompletionResourceRecommendationBuilderTests.cs",
     }
     assert completion_sources <= preseal.ALLOWED_RECIPE_PATHS
-    assert sum(static_mstest_case_count(source) for source in completion_sources) == 103
+    assert sum(static_mstest_case_count(source) for source in completion_sources) == 104
     assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 984
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS["CreationWizardCoreProjectionTests.cs"] is None
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[
