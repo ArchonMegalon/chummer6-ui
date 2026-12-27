@@ -800,92 +800,117 @@ public class WorkspacePrintPdfComposerTests
     // authoritative). A painted right edge past the printable band is a
     // hard failure.
 
-    private static double PaintedAdvanceOfLiteral(string literal, bool bold)
+    // Independent Adobe base-14 advances, in thousandths of an em. Indexed by
+    // WinAnsi byte minus 0x20, as tabulated by ReportLab 4.5.1. In particular,
+    // Helvetica and Helvetica-Bold have different advances even for ASCII.
+    private static readonly short[] RegularAdvances =
+    [
+        278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, // 0x20
+        556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, // 0x30
+        1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, // 0x40
+        667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, // 0x50
+        333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, // 0x60
+        556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 350, // 0x70
+        556, 350, 222, 556, 333, 1000, 556, 556, 333, 1000, 667, 333, 1000, 350, 611, 350, // 0x80
+        350, 222, 222, 333, 333, 350, 556, 1000, 333, 1000, 500, 333, 944, 350, 500, 667, // 0x90
+        278, 333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333, // 0xA0
+        400, 584, 333, 333, 333, 556, 537, 278, 333, 333, 365, 556, 834, 834, 834, 611, // 0xB0
+        667, 667, 667, 667, 667, 667, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, // 0xC0
+        722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, // 0xD0
+        556, 556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278, // 0xE0
+        556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500, // 0xF0
+    ];
+
+    private static readonly short[] BoldAdvances =
+    [
+        278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, // 0x20
+        556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, // 0x30
+        975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, // 0x40
+        667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, // 0x50
+        333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, // 0x60
+        611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 350, // 0x70
+        556, 350, 278, 556, 500, 1000, 556, 556, 333, 1000, 667, 333, 1000, 350, 611, 350, // 0x80
+        350, 278, 278, 500, 500, 350, 556, 1000, 333, 1000, 556, 333, 944, 350, 500, 667, // 0x90
+        278, 333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 333, // 0xA0
+        400, 584, 333, 333, 333, 611, 556, 278, 333, 333, 365, 556, 834, 834, 834, 611, // 0xB0
+        722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, // 0xC0
+        722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, // 0xD0
+        556, 556, 556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, // 0xE0
+        611, 611, 611, 611, 611, 611, 611, 584, 611, 611, 611, 611, 611, 556, 611, 556, // 0xF0
+    ];
+
+    private static int PaintedAdvanceOfLiteral(string literal, bool bold)
     {
-        // AFM advances for the painted alphabet: ASCII 0x20..0x7E,
-        // Latin-1 0xA0..0xFF and the WinAnsi mapped slots. Marker text is
-        // pure ASCII. Extracted with PyMuPDF; cross-checked against the
-        // controller's probes (OE=1000, W=944).
-        int[] regularAscii = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,278,556,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,392,220,392,584];
-        int[] boldAscii = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
-        int[] table = bold ? boldAscii : regularAscii;
-
-        // Decode the PDF literal: octal escapes -> WinAnsi bytes; each byte
-        // maps to its glyph advance via WinAnsi byte -> codepoint.
-        double total = 0;
-        int i = 0;
-        while (i < literal.Length)
+        short[] table = bold ? BoldAdvances : RegularAdvances;
+        int total = 0;
+        for (int i = 0; i < literal.Length; i++)
         {
-            int advance;
-            if (literal[i] == '\\' && i + 1 < literal.Length && literal[i + 1] >= '0' && literal[i + 1] <= '7')
+            int value = literal[i];
+            if (value == '\\')
             {
-                int value = 0;
-                int digits = 0;
-                int j = i + 1;
-                while (j < literal.Length && digits < 3 && literal[j] >= '0' && literal[j] <= '7')
+                Assert.IsTrue(++i < literal.Length, "Incomplete PDF escape");
+                value = literal[i];
+                if (value is >= '0' and <= '7')
                 {
-                    value = value * 8 + (literal[j] - '0');
-                    j++;
-                    digits++;
-                }
-
-                advance = WinAnsiByteAdvance(value, table);
-                i = j;
-            }
-            else
-            {
-                char c = literal[i];
-                int cp = c;
-                if (cp >= 0x20 && cp <= 0x7E)
-                {
-                    advance = table[cp - 0x20];
-                }
-                else if (c >= '\u00A0' && c <= '\u00FF')
-                {
-                    advance = table[c - 0x20]; // not used for Latin-1 in these probes
-                    advance = 556; // conservative; probes use ASCII/mapped only
+                    value -= '0';
+                    for (int digits = 1; digits < 3 && i + 1 < literal.Length &&
+                        literal[i + 1] is >= '0' and <= '7'; digits++)
+                    {
+                        value = value * 8 + literal[++i] - '0';
+                    }
                 }
                 else
                 {
-                    advance = 556;
+                    Assert.IsTrue(value is '(' or ')' or '\\', "Unexpected composer escape");
                 }
-
-                i++;
             }
 
-            total += advance;
+            Assert.IsTrue(value is >= 0x20 and <= 0xFF, "Expected a printable WinAnsi byte");
+            total += table[value - 0x20];
         }
-
         return total;
     }
 
-    private static int WinAnsiByteAdvance(int byteValue, int[] table)
+    [TestMethod]
+    public void Painted_extent_guard_decodes_font_and_literal_escapes_once()
     {
-        // Mapped slots 0x80..0x9F advance as their WinAnsi codepoint glyph.
-        return byteValue switch
-        {
-            >= 0x20 and <= 0x7E => table[byteValue - 0x20],
-            0x8C => 1000, // OElig
-            0x9C => 944,  // oelig
-            _ => 556,
-        };
+        Assert.AreEqual(333 + 278, PaintedAdvanceOfLiteral("rt", false));
+        Assert.AreEqual(389 + 333, PaintedAdvanceOfLiteral("rt", true));
+        Assert.AreEqual(333 + 278 + 333 + 1000 + 556, PaintedAdvanceOfLiteral(@"\(\\\)\214é", false));
     }
 
     private static void AssertPaintedExtentsWithinPage(byte[] pdf, string label)
     {
-        string content = ExtractInflatedContentStreams(Encoding.ASCII.GetString(pdf));
+        string content = ExtractInflatedContentStreams(Encoding.Latin1.GetString(pdf));
+        AssertPaintedContentWithinPage(content, label);
+    }
+
+    [TestMethod]
+    public void Painted_extent_guard_measures_glyphs_instead_of_vertical_position()
+    {
+        const string prefix = "BT /F1 10 Tf 62 700 Td (";
+        const string suffix = ") Tj ET";
+        AssertPaintedContentWithinPage(prefix + new string('W', 50) + suffix, "fits");
+        var failure = Assert.ThrowsExactly<AssertFailedException>(() =>
+            AssertPaintedContentWithinPage(prefix + new string('W', 80) + suffix, "overflow"));
+        StringAssert.Contains(failure.Message, "exceeds printable right");
+    }
+
+    private static void AssertPaintedContentWithinPage(string content, string label)
+    {
         List<(double X, double Size, bool Bold, string Literal)> runs = [];
         Regex opRegex = new(
-            @"BT (/F[12]) ([0-9.]+) Tf (-?[0-9.]+) (-?[0-9.]+) Td \(((?:[^()\\]|\\.)*)\) Tj ET",
+            @"BT (?<font>/F[12]) (?<size>[0-9.]+) Tf (?<x>-?[0-9.]+) (?<y>-?[0-9.]+) Td \((?<text>(?:[^()\\]|\\.)*)\) Tj ET",
             RegexOptions.Singleline);
         foreach (Match m in opRegex.Matches(content))
         {
-            double size = double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
-            double x = double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
-            runs.Add((x, size, m.Groups[1].Value == "/F2", m.Groups[4].Value));
+            double size = double.Parse(m.Groups["size"].Value, CultureInfo.InvariantCulture);
+            double x = double.Parse(m.Groups["x"].Value, CultureInfo.InvariantCulture);
+            runs.Add((x, size, m.Groups["font"].Value == "/F2", m.Groups["text"].Value));
         }
 
         Assert.IsTrue(runs.Count > 0, label + ": no painted runs found");
+        Assert.AreEqual(Regex.Count(content, @"\) Tj ET"), runs.Count, label + ": unparsed text run");
 
         const double printableRight = 545.28;
         const double printableLeft = 50.0;

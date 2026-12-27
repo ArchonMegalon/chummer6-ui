@@ -544,6 +544,7 @@ ALLOWED_RECIPE_PATHS = frozenset(
         "Chummer.Tests/DesktopProbeEnvironmentGuardTests.cs",
         "Chummer.Tests/Presentation/CharacterCreationWizardProjectorAuthorityFixtures.cs",
         "Chummer.Tests/Presentation/CharacterCreationWizardProjectorAuthorityTests.cs",
+        "Chummer.Tests/Presentation/DesktopFileCoordinatorTests.cs",
         "Chummer.Tests/Presentation/WorkspacePrintPdfComposerTests.cs",
         "Chummer.Presentation/Overview/CharacterCreationWizardDesktopSession.cs",
         "Chummer.Tests/Presentation/CharacterCreationAiFinishGateAvaloniaTests.cs",
