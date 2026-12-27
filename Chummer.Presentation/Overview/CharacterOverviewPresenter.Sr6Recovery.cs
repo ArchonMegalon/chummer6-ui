@@ -226,4 +226,43 @@ public sealed partial class CharacterOverviewPresenter
             }, state);
         return receipt;
     }
+    /// <summary>
+    /// Gen39: gear-purchase counterpart of the SR6 on-open probe. Reads the
+    /// owner/workspace-scoped pending gear intent, reconciles it through a
+    /// read-only owner-fresh Lookup, and clears it only on a digest-valid,
+    /// matching receipt. Storage unavailability is reported, never repaired.
+    /// </summary>
+    private async Task RecoverGearPurchaseOnOpenAsync(long generation, CancellationToken ct)
+    {
+        CharacterOverviewState state = State;
+        if (!IsDisplayGenerationCurrent(generation)
+            || state.WorkspaceId is not { } id || state.DisplayOwnerContext is not { } displayed
+            || !TryCaptureSr6RecoveryOwner(displayed, out var fresh)) return;
+        if (_gearPurchaseCoordinator is not { } coordinator) return;
+        CharacterCareerGearPurchaseResult reconciled;
+        try
+        {
+            reconciled = coordinator.Recover(fresh, id);
+        }
+        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            Publish(State with { Error = "Gear purchase recovery unavailable: " + error.Message });
+            return;
+        }
+        if (reconciled.Outcome is CharacterCareerGearPurchaseOutcome.Applied or CharacterCareerGearPurchaseOutcome.Replayed
+            && reconciled.Receipt is not null)
+        {
+            // The purchase completed while the UI was away; surface its receipt
+            // without replaying anything. A bounded reload keeps the visible
+            // balance/revision consistent with the committed dossier.
+            await CompleteGearPurchasePostCommitAsync(reconciled, id, ct).ConfigureAwait(false);
+            return;
+        }
+        if (reconciled.Outcome is CharacterCareerGearPurchaseOutcome.UnknownOutcome or CharacterCareerGearPurchaseOutcome.Unavailable
+            or CharacterCareerGearPurchaseOutcome.Corrupt)
+        {
+            Publish(State with { Error = "Gear purchase outcome stays unresolved; it remains durable for review. Error: " + (reconciled.Error ?? "none") });
+        }
+    }
 }
+

@@ -382,7 +382,23 @@ public sealed partial class CharacterOverviewPresenter
         }
         int rating = DesktopDialogFieldValueParser.ParseInt(review, "uiPurchaseGearRating", 0);
         decimal quantity = DesktopDialogFactory.ParseDecimalFieldPublic(review, "uiPurchaseGearQuantity", 1m);
-        var owner = Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+        // Gen39: dispatch only under the displayed owner's CURRENT authority.
+        // The displayed stamp is the identity; its old authority is never reused.
+        // Non-owner-bound clients (headless fakes) keep the legacy LocalSingleUser
+        // posture: the governed custody path requires a real owner authority.
+        Chummer.Application.Owners.OwnerContextStamp ownerStamp = default;
+        if (_client is IOwnerBoundWorkspaceMutationClient
+            && State.DisplayOwnerContext is { IsValid: true } displayStamp
+            && IsOriginalPersistenceOwnerCurrent(displayStamp))
+        {
+            ownerStamp = displayStamp;
+        }
+        else if (_client is IOwnerBoundWorkspaceMutationClient)
+        {
+            Publish(State with { Error = "Gear purchase: the owner authority changed; reopen the workspace." });
+            return;
+        }
+        var owner = ownerStamp.IsValid ? ownerStamp.Owner : Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
         var request = new CharacterCareerGearPurchaseRequest(
             wsId,
             operationId,
@@ -422,14 +438,57 @@ public sealed partial class CharacterOverviewPresenter
             ExpectedPreviewDigest = recheck.Preview.PreviewDigest
         };
         CharacterCareerGearPurchaseResult result;
-        try
+        if (_gearPurchaseCoordinator is { } coordinator && ownerStamp.IsValid)
         {
-            result = purchaseService.Commit(owner, command, ct);
+            // Gen39 governed custody: the exact confirmed command is persisted
+            // before dispatch, dispatch runs under the owner's actual lease via
+            // the Core scoped wrapper, and the ledger is cleared only by a
+            // receipt that binds to the stored digest. All non-receipt outcomes
+            // (including refusals) remain durable: none proves no commit happened
+            // before an interrupted response.
+            try
+            {
+                result = coordinator.Commit(ownerStamp, command, ct);
+            }
+            catch (Exception ex)
+            {
+                Publish(State with { Error = "Gear purchase custody error: " + ex.Message });
+                return;
+            }
+            if (result.Outcome is CharacterCareerGearPurchaseOutcome.UnknownOutcome)
+            {
+                CharacterCareerGearPurchaseResult reconciled;
+                try
+                {
+                    reconciled = coordinator.Recover(ownerStamp, wsId);
+                }
+                catch (Exception ex)
+                {
+                    Publish(State with { Error = "Gear purchase reconcile failed: " + ex.Message });
+                    return;
+                }
+                if (reconciled.Outcome is not (CharacterCareerGearPurchaseOutcome.Applied or CharacterCareerGearPurchaseOutcome.Replayed)
+                    || reconciled.Receipt is null)
+                {
+                    Publish(State with { Error = "Gear purchase outcome unknown; it stays durable for recovery on reopen. Error: " + (reconciled.Error ?? "none") });
+                    return;
+                }
+                result = reconciled;
+            }
         }
-        catch (Exception ex)
+        else
         {
-            Publish(State with { Error = "Gear purchase commit failed: " + ex.Message });
-            return;
+            // No coordinator wired (legacy test posture): direct dispatch with no
+            // durable intent. The native runtime always registers the coordinator.
+            try
+            {
+                result = purchaseService.Commit(owner, command, ct);
+            }
+            catch (Exception ex)
+            {
+                Publish(State with { Error = "Gear purchase commit failed: " + ex.Message });
+                return;
+            }
         }
         if (result.Outcome is not (CharacterCareerGearPurchaseOutcome.Applied or CharacterCareerGearPurchaseOutcome.Replayed) || result.Receipt is null)
         {

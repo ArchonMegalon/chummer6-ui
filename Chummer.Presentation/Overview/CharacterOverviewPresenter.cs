@@ -29,6 +29,7 @@ public sealed partial class CharacterOverviewPresenter :
     private readonly IDesktopDialogFactory _dialogFactory;
     private readonly Chummer.Application.Characters.ICharacterCareerGearPurchaseService? _gearCatalogSource;
     private readonly Chummer.Application.Workspaces.IWorkspaceStore? _workspaceStore;
+    private readonly CareerGearPurchaseCoordinator? _gearPurchaseCoordinator;
     private readonly IOverviewCommandDispatcher _commandDispatcher;
     private readonly IDialogCoordinator _dialogCoordinator;
     private readonly IWorkspaceSectionRenderer _workspaceSectionRenderer;
@@ -91,11 +92,13 @@ public sealed partial class CharacterOverviewPresenter :
         ICharacterCreationBootstrapActivationService? characterCreationBootstrapActivationService = null,
         IOwnerBoundCharacterCreationBootstrapService? ownerBoundCharacterCreationBootstrapService = null,
         ISr6CareerAttributeRecoveryStore? sr6CareerAttributeRecoveryStore = null,
+        CareerGearPurchaseCoordinator? gearPurchaseCoordinator = null,
         ICareerRewardRecoveryStore? careerRewardRecoveryStore = null)
     {
         _client = client;
         _sr6CareerAttributeRecoveryStore = sr6CareerAttributeRecoveryStore ?? new UnavailableSr6CareerAttributeRecoveryStore();
         _careerRewardRecoveryStore = careerRewardRecoveryStore ?? new UnavailableCareerRewardRecoveryStore();
+        _gearPurchaseCoordinator = gearPurchaseCoordinator;
         IWorkspaceSessionManager manager = workspaceSessionManager ?? new WorkspaceSessionManager();
         _workspaceSessionPresenter = workspaceSessionPresenter ?? new WorkspaceSessionPresenter(manager);
         _dialogFactory = dialogFactory ?? new DesktopDialogFactory();
