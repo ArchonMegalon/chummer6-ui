@@ -602,10 +602,8 @@ internal static class CareerAttributeAdvanceEditorProjector
             bool enabled = ReadOptionalBool(improvement, "enabled", true);
             bool addToRating = ReadOptionalBool(improvement, "addtorating", false);
             string condition = ReadOptionalText(improvement, "condition", string.Empty);
-            bool careerActive = enabled
-                && !addToRating
-                && (condition.Length == 0
-                    || string.Equals(condition, "career", StringComparison.Ordinal));
+            bool careerActive = CharacterCareerAttributeAdvanceRules.IsCareerActiveImprovement(
+                enabled, addToRating, condition);
             bool targetExact = string.Equals(target, abbreviation, StringComparison.Ordinal);
             bool targetBase = string.Equals(
                 target,

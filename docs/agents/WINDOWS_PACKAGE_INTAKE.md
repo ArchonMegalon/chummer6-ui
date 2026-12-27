@@ -11,17 +11,19 @@ nonsecret Teable binding and assignment handoff.
 
 `config/package-plane.lock.json` fixes the IDs, versions, sizes and SHA-256 bytes
 of 14 Chummer packages: eight Core, two UI-owner and four canonical-owner packages.
-For the Core .219 lock, the two releases in `config/windows-package-downloads.json`
+The lock selects the Core archive in `config/windows-package-downloads.json`.
+That archive and the other pinned release
 supply 13 packages. The fourteenth, `Chummer.Campaign.Contracts.0.1.0-preview.nupkg`,
 can come from the assigned onboarding bundle or the pinned Linux source build
-below. Its SHA-256 is
-`fa338529b34b2904407389ef293c60445ca06fc47638b38f839b34932e9d8fc6`.
-A package with the same name and version can have different bytes.
+below. Always use the Campaign digest from the same lock as the Core archive.
+Rebuilding against a new Core can change the bytes without changing the filename
+or the NuGet version. Setup selects a NuGet cache keyed by the package digests.
 
-`config/agent-workspace.windows.json` records the required SDK and MSBuild
-settings and the canonical package lock digest. Match the bundle to
-`package_lock_sha256` before setup. Intake verifies every package against the
-lock. Keep the existing pins and use a separate cache for a different lock.
+`config/agent-workspace.windows.json` records the SDK, MSBuild settings and
+previous lock digest. During a transition, the previous seal remains available
+for inspection. Building against the new defaults requires the two updated
+locks. Fetch the marker, its recipe parent and the seal in the assigned Git checkout
+so setup can check their history. Intake verifies every package against the lock.
 
 ## Prepare a feed from public inputs on Linux
 
@@ -47,13 +49,13 @@ Windows checkout. Windows setup still works offline with that directory.
 
 ## Setup, check and build
 
-Extract `Windows-worker-Chummer6-219.zip` outside Git. Set `$inputDir` to the
+Extract the assigned Windows bundle outside Git. Set `$inputDir` to the
 extracted `ApprovedPackages` folder. The full bundle supplies all 14 Chummer
 packages offline. From the assigned checkout in Windows PowerShell, run
 
 ```powershell
 $cache = Join-Path $env:LOCALAPPDATA 'Chummer\friday\tasks\windows-desktop-001'
-$inputDir = 'D:\Chummer\219\ApprovedPackages'
+$inputDir = 'D:\Chummer\Assigned\ApprovedPackages'
 .\scripts\start-windows-worker.ps1 -Mode setup -CacheRoot $cache -InputDir $inputDir
 if ($LASTEXITCODE -ne 0) { throw 'Package setup failed; do not build from an incomplete feed.' }
 .\scripts\start-windows-worker.ps1 -Mode check -CacheRoot $cache

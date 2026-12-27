@@ -795,6 +795,10 @@ FRIDAY_ORIGIN_BLOBS = {
     "Chummer.Tests/Presentation/OriginDossierGmConstraintHandoffTests.cs": "534510819ae05788a86c4572dfda270b4704dd1c"
 }
 
+API_PACKAGE_MODE_BASE = "eebbcf6d7e2fb54a2fec952aa5f3edd7bd9ac28a"
+API_PACKAGE_MODE_BLOBS = {
+    "Chummer.Api/Chummer.Api.csproj": "470549300f75d83fa35a7e509c12265b328478e3",
+}
 LIFE_METHOD_BASE = "b40a482aecc75d7206adcb0bc52bbaaf20e4f9b4"
 LIFE_METHOD_BLOBS = {
     "Chummer.Tests/Presentation/DesktopMouseFirstJourneyRuntimeTests.cs": "17e8b10ea6ca337fc05bcfb9e7111990f9ffbac6",
@@ -926,15 +930,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'd82172562c645993d25ff43aa02359284db74373',
-                   'commit': 'ed8ecece1b6edca2b4a28d493f6f178b30db4582',
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '3d0780c2fecd32589e5212336db71605a79fe654',
+                   'commit': '0e6f8ee001946fbe9005ca2404ea0581c5a19b3d',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': '0a8ad786c7cc318045daacaaaaaf3a0186ddb3be36cb6b1ba21cde81c2aeb0a5',
+                   'rawSha256': 'f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71',
                    'rawSizeBytes': 82354,
-                   'semanticCanonicalSha256': '0a8ad786c7cc318045daacaaaaaf3a0186ddb3be36cb6b1ba21cde81c2aeb0a5',
+                   'semanticCanonicalSha256': 'f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71',
                    'semanticCanonicalSizeBytes': 82354,
-                   'tree': '9a2d8ec95b840c2cbd554e3d01db7f26614066da'},
+                   'tree': '0b4883b9eeacced8148e769515b53242f8b75f88'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 
@@ -1151,6 +1155,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 ROAMING_REVIEW_BASE: ROAMING_REVIEW_BLOBS,
                 LINKED_TRANSFER_BASE: LINKED_TRANSFER_BLOBS,
                 ALLOCATION_SLIDERS_BASE: ALLOCATION_SLIDERS_BLOBS,
+                API_PACKAGE_MODE_BASE: API_PACKAGE_MODE_BLOBS,
                 LIFE_METHOD_BASE: LIFE_METHOD_BLOBS,
                 FRIDAY_ORIGIN_BASE: FRIDAY_ORIGIN_BLOBS,
                 ALICE_REVIEW_BASE: ALICE_REVIEW_BLOBS,

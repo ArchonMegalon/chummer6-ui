@@ -140,7 +140,20 @@ def public_url(url, *, initial=False):
 
 def load_manifest(manifest, packages):
     require(isinstance(manifest, dict) and type(manifest.get("schemaVersion")) is int
-            and manifest["schemaVersion"] in (1, 2), "invalid download manifest schema")
+            and manifest["schemaVersion"] in (1, 2, 3), "invalid download manifest schema")
+    if manifest["schemaVersion"] == 3:
+        # A reviewed recipe and its marker precede the lock-only seal. Resolve
+        # one archive from the checked-in lock, never from an available cache.
+        versions = [row["version"] for row in packages.values()
+                    if row["packageId"] == "Chummer.Engine.Contracts"]
+        profiles = manifest.get("coreAssets")
+        require(len(versions) == 1 and isinstance(profiles, dict)
+                and versions[0] in profiles and isinstance(manifest.get("assets"), list),
+                "missing Core archive for the sealed version")
+        selected = dict(manifest)
+        selected.pop("coreAssets")
+        selected.update(schemaVersion=2, assets=[profiles[versions[0]], *manifest["assets"]])
+        return load_manifest(selected, packages)
     keys = {"schemaVersion", "assets", "unavailablePackages"}
     if manifest["schemaVersion"] == 2:
         keys.add("sourceBuildPackages")

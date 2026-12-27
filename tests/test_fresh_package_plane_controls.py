@@ -133,29 +133,86 @@ def test_parity_materializer_keeps_unclassified_and_routing_tests_out_of_functio
     assert result["functionalParityTests"] == ["Behavior_keeps_sr5"]
 
 
+@pytest.mark.parametrize("compatibility", [False, True])
+def test_sealed_next_transition_api_siblings_require_explicit_compatibility(compatibility: bool) -> None:
+    dotnet = shutil.which("dotnet")
+    if not dotnet:
+        pytest.skip("This project evaluation requires the pinned SDK.")
+    project = REPO_ROOT / "Chummer.Api" / "Chummer.Api.csproj"
+    args = ["-p:ChummerUseLocalCompatibilityTree=true"] if compatibility else []
+    evaluated = subprocess.run(
+        [dotnet, "msbuild", str(project), *args, "-getItem:ProjectReference,PackageReference"],
+        cwd=REPO_ROOT, check=True, capture_output=True, text=True, timeout=60,
+    )
+    items = json.loads(evaluated.stdout)["Items"]
+    siblings = {Path(row["FullPath"]).stem for row in items["ProjectReference"]
+                if not Path(row["FullPath"]).resolve().is_relative_to(REPO_ROOT.resolve())}
+    runtime = {"Chummer.Application", "Chummer.Infrastructure", "Chummer.Rulesets.Sr4", "Chummer.Rulesets.Sr6"}
+    expected = runtime | {"Chummer.Contracts", "Chummer.Run.Contracts"}
+    assert siblings == (expected if compatibility else set())
+    packages = {row["Identity"]: row["Version"] for row in items["PackageReference"]}
+    if compatibility:
+        assert not (set(packages) & (runtime | {"Chummer.Engine.Contracts", "Chummer.Run.Contracts"}))
+    else:
+        pins = ET.parse(REPO_ROOT / "Directory.Build.props").getroot()
+        for package in runtime | {"Chummer.Engine.Contracts"}:
+            assert packages[package] == pins.findtext("PropertyGroup/ChummerCoreRuntimePackageVersion")
+        assert packages["Chummer.Run.Contracts"] == pins.findtext("PropertyGroup/ChummerRunContractsPackageVersion")
+
+
+def test_sealed_next_transition_replaces_same_size_same_timestamp_rules_dll(tmp_path: Path) -> None:
+    """Reproduce the deterministic NuGet timestamp collision during an incremental switch."""
+    dotnet = shutil.which("dotnet")
+    if not dotnet:
+        pytest.skip("This managed copy probe requires the pinned SDK.")
+    project = tmp_path / "Consumer.csproj"
+    shutil.copyfile(REPO_ROOT / "Directory.Build.props", tmp_path / "Directory.Build.props")
+    project.write_text(
+        '<Project Sdk="Microsoft.NET.Sdk">'
+        '<PropertyGroup><TargetFramework>net10.0</TargetFramework><OutDir>copied/</OutDir></PropertyGroup>'
+        '<ItemGroup><ReferenceCopyLocalPaths Include="packages/Chummer.Rulesets.Sr5.dll">'
+        '<NuGetPackageId>Chummer.Rulesets.Sr5</NuGetPackageId></ReferenceCopyLocalPaths></ItemGroup>'
+        '</Project>', encoding="utf-8"
+    )
+    source = tmp_path / "packages" / "Chummer.Rulesets.Sr5.dll"
+    target = tmp_path / "copied" / source.name
+    for path, data in [(source, b"current"), (target, b"earlier")]:
+        path.parent.mkdir()
+        path.write_bytes(data)
+        os.utime(path, (315532800, 315532800))
+    assert source.stat().st_mtime_ns == target.stat().st_mtime_ns
+    assert source.stat().st_size == target.stat().st_size
+    subprocess.run(
+        [dotnet, "msbuild", str(project), "-nologo", "-t:PrepareForBuild;_CopyFilesMarkedCopyLocal",
+         "-p:ChummerUseLocalCompatibilityTree=false", "-nr:false"],
+        cwd=REPO_ROOT, check=True, timeout=90,
+    )
+    assert target.read_bytes() == source.read_bytes()
+
+
 def test_current_core_public_release_pins_bind_content_and_consumer_defaults() -> None:
     # Active recipe pins are checked independently of the retained previous seal.
     # This does not claim that the pending next two-lock transaction is sealed.
-    recipe = "4cd984cd8b1237e5e8c44dda8f9e815c528485fd"
-    runtime = "a74eb84068e88719967e12b53f69263c10be3611"
-    version = "0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88"
+    recipe = "a8b71809310549fc9e1b0b8d6f3dbe297d2e3147"
+    runtime = "1c9cc7a2199bd4722b1a48ab090014f4ccd3d3ab"
+    version = "0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd"
     assert package_plane.CORE_RUNTIME_RECIPE_COMMIT == recipe
     assert package_plane.CORE_RUNTIME_SOURCE_COMMIT == runtime
     assert package_plane.CORE_RUNTIME_PACKAGE_VERSION == version
     assert package_plane.EXPECTED_OWNERS["chummer-core-engine"] == (
         "https://github.com/ArchonMegalon/chummer6-core.git", recipe
     )
-    assert package_plane.CORE_RUNTIME_PUBLIC_BUNDLE_SIZE_BYTES == 19494841
+    assert package_plane.CORE_RUNTIME_PUBLIC_BUNDLE_SIZE_BYTES == 19737122
     assert package_plane.CORE_RUNTIME_PUBLIC_BUNDLE_SHA256 == (
-        "c3cc58a3c740aad2683fe1fcd14d78233c8085bb1bc67dfdc869b6500eafa239"
+        "1906c1cd0dde8c4563585f0b750cc4730a159374adf32fbbb2733eff9c7113e7"
     )
     metadata = package_plane.EXPECTED_CORE_RUNTIME_FEED_METADATA
     assert metadata["runtimeSourceCommit"] == runtime
     assert metadata["packageRecipeCommit"] == recipe
     assert metadata["packageVersion"] == version
-    assert metadata["inventorySha256"] == "9eb89cd767ef6e77186f0d1d4d783ef02708193927d3b02e4b72a095cc07cbeb"
-    assert metadata["lockSha256"] == "7fbf5a4388b2ca3514e0c768b347e99f0a4b4ff18d616276e26c0f7439ba0ee3"
-    assert metadata["receiptSha256"] == "a72290d51eb83f7db41a47cf389baa259c31ce20f983b65734382933ccc14c49"
+    assert metadata["inventorySha256"] == "4b20dca5103c0346542a78415262808e1d471ed1c97ec4490cba44e3855ced06"
+    assert metadata["lockSha256"] == "bb6e028118e4dd435f809b0892f693504af00b97c77dc3b602bd61c076fc0e6e"
+    assert metadata["receiptSha256"] == "3ce34dd393407d7aa0db6a8a606814e6e4a0f630e5cc8192e8f09176c3ea1820"
     assert len(package_plane.EXPECTED_CORE_RUNTIME_PACKAGES) == 8
     for package_id, (_, file_name, digest, size) in package_plane.EXPECTED_CORE_RUNTIME_PACKAGES.items():
         assert file_name == f"{package_id}.{version}.nupkg"
@@ -259,8 +316,8 @@ def test_public_core_bundle_uses_exact_anonymous_recipe_and_digest(
     assert target.read_bytes() == b"abc"
     assert calls == [(
         "https://github.com/ArchonMegalon/chummer6-core/releases/download/"
-        "core-runtime-package-plane-4cd984cd8b1237e5e8c44dda8f9e815c528485fd/"
-        "chummer-core-runtime-package-plane-4cd984cd8b1237e5e8c44dda8f9e815c528485fd.zip",
+        "core-runtime-package-plane-a8b71809310549fc9e1b0b8d6f3dbe297d2e3147/"
+        "chummer-core-runtime-package-plane-a8b71809310549fc9e1b0b8d6f3dbe297d2e3147.zip",
         [("User-agent", "chummer6-ui-fresh-package-plane/2")], 30,
     )]
 
@@ -525,10 +582,10 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     assert next_lock["contractVersion"] == 10
     assert "uiOwnerFeed" not in next_lock
     assert next_lock["coreRuntimeFeed"]["packageRecipeCommit"] == (
-        "4cd984cd8b1237e5e8c44dda8f9e815c528485fd"
+        "a8b71809310549fc9e1b0b8d6f3dbe297d2e3147"
     )
     assert next_lock["coreRuntimeFeed"]["runtimeSourceCommit"] == (
-        "a74eb84068e88719967e12b53f69263c10be3611"
+        "1c9cc7a2199bd4722b1a48ab090014f4ccd3d3ab"
     )
     assert next_lock["canonicalOwnerFeed"]["producerCommit"] == (
         "c77395de9f733427ef952c851f4a95b063cb5573"
@@ -538,15 +595,15 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "d82172562c645993d25ff43aa02359284db74373",
-            "commit": "ed8ecece1b6edca2b4a28d493f6f178b30db4582",
+            "blob": "3d0780c2fecd32589e5212336db71605a79fe654",
+            "commit": "0e6f8ee001946fbe9005ca2404ea0581c5a19b3d",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "0a8ad786c7cc318045daacaaaaaf3a0186ddb3be36cb6b1ba21cde81c2aeb0a5",
+            "rawSha256": "f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71",
             "rawSizeBytes": 82354,
-            "semanticCanonicalSha256": "0a8ad786c7cc318045daacaaaaaf3a0186ddb3be36cb6b1ba21cde81c2aeb0a5",
+            "semanticCanonicalSha256": "f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71",
             "semanticCanonicalSizeBytes": 82354,
-            "tree": "9a2d8ec95b840c2cbd554e3d01db7f26614066da",
+            "tree": "0b4883b9eeacced8148e769515b53242f8b75f88",
         },
         "producerLock": {
             "absentAtCommit": True,
@@ -555,7 +612,7 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     }
     assert len(package_plane.encoded_json(next_lock)) == 82354
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "0a8ad786c7cc318045daacaaaaaf3a0186ddb3be36cb6b1ba21cde81c2aeb0a5"
+        "f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -1496,6 +1553,31 @@ def test_owner_package_cache_import_is_exact_and_copy_only(tmp_path: Path) -> No
     assert cache_receipt["importedByCopy"] is True
     assert cache_receipt["packageCount"] == 18
     assert cache_receipt["sourcePath"] == str(cache)
+
+
+def test_sealed_next_transition_producer_and_consumer_caches_are_distinct(tmp_path: Path) -> None:
+    lock, cache, destination = _write_owner_package_cache_fixture(tmp_path)
+    upstream = dict(lock)
+    upstream.pop("uiOwnerFeed")
+    manifest = package_plane.upstream_owner_package_cache_manifest(upstream)
+    with pytest.raises(package_plane.VerificationError, match="manifest authority"):
+        package_plane.import_owner_package_artifact_cache(upstream, cache, destination)
+    assert not list(destination.iterdir())
+
+    # A warm producer can reuse only the sixteen upstream packages. It
+    # must rebuild the other two. The sealed consumer needs all eighteen.
+    for folder, key in (("authority", "authorityArtifacts"), ("packages", "packages")):
+        expected = {entry["fileName"] for entry in manifest[key]}
+        for path in (cache / folder).iterdir():
+            if path.name not in expected:
+                path.unlink()
+    (cache / "owner-package-cache.json").write_bytes(package_plane.encoded_json(manifest))
+    with pytest.raises(package_plane.VerificationError, match="manifest authority"):
+        package_plane.import_owner_package_artifact_cache(lock, cache, destination)
+    assert not list(destination.iterdir())
+    _, _, receipt = package_plane.import_owner_package_artifact_cache(upstream, cache, destination)
+    assert receipt["packageCount"] == len(list(destination.iterdir())) == 16
+    assert receipt["cacheKey"] == manifest["cacheKey"]
 
 
 def test_cold_core_bundle_materializes_exact_authority_and_packages(
@@ -2806,19 +2888,31 @@ def test_canonical_and_ui_package_planes_are_exact_atomic_and_disjoint() -> None
         "c77395de9f733427ef952c851f4a95b063cb5573"
     )
     assert core["packageRecipeCommit"] == (
-        "4cd984cd8b1237e5e8c44dda8f9e815c528485fd"
+        "a8b71809310549fc9e1b0b8d6f3dbe297d2e3147"
     )
     assert core["runtimeSourceCommit"] == (
-        "a74eb84068e88719967e12b53f69263c10be3611"
+        "1c9cc7a2199bd4722b1a48ab090014f4ccd3d3ab"
     )
     assert "3b72367cc13e76d3d50db9eeec3224785037fb5e" not in SCRIPT.read_text(
         encoding="utf-8"
     )
 
 
+def _pre_servicing_seal() -> dict:
+    # S replaces both locks. Keep exercising the actual previous bytes after S.
+    raw = LOCK.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != package_plane.HISTORICAL_SEALED_LOCK_SHA256:
+        raw = subprocess.check_output(
+            ["git", "--no-replace-objects", "show",
+             "eebbcf6d7e2fb54a2fec952aa5f3edd7bd9ac28a:config/package-plane.lock.json"],
+            cwd=REPO_ROOT, timeout=30,
+        )
+    assert hashlib.sha256(raw).hexdigest() == package_plane.HISTORICAL_SEALED_LOCK_SHA256
+    return json.loads(raw)
+
+
 def test_extensions_servicing_only_accepts_the_old_closure_in_the_exact_historical_lock() -> None:
-    historical = json.loads(LOCK.read_bytes())
-    package_plane.validate_lock(historical)
+    historical = _pre_servicing_seal()
     proposed = package_plane.build_next_unsealed_authority_lock(REPO_ROOT, historical)
     proposed["externalPackages"] = historical["externalPackages"]
     with pytest.raises(package_plane.VerificationError, match="historical sealed lock"):
@@ -2826,11 +2920,13 @@ def test_extensions_servicing_only_accepts_the_old_closure_in_the_exact_historic
     sources = historical["consumer"]["sourceFiles"]
     sources["Chummer.Tests/Chummer.Tests.csproj"] = "0" * 64
     with pytest.raises(package_plane.VerificationError, match="historical sealed lock"):
+        package_plane.build_next_unsealed_authority_lock(REPO_ROOT, historical)
+    with pytest.raises(package_plane.VerificationError):
         package_plane.validate_lock(historical)
 
 
 def test_extensions_servicing_preserves_other_inputs_and_rejects_replaced_digests() -> None:
-    previous = json.loads(LOCK.read_bytes())
+    previous = _pre_servicing_seal()
     original_bytes = package_plane.encoded_json(previous)
     proposed = package_plane.build_next_unsealed_authority_lock(REPO_ROOT, previous)
     assert package_plane.encoded_json(previous) == original_bytes
@@ -2851,7 +2947,7 @@ def test_extensions_servicing_preserves_other_inputs_and_rejects_replaced_digest
     with pytest.raises(package_plane.VerificationError, match="authority differs before servicing"):
         package_plane.build_next_unsealed_authority_lock(REPO_ROOT, previous)
     new["Microsoft.Extensions.Validation"].update(
-        next(r for r in json.loads(LOCK.read_bytes())["externalPackages"]
+        next(r for r in _pre_servicing_seal()["externalPackages"]
              if r["packageId"] == "Microsoft.Extensions.Validation")
     )
     with pytest.raises(package_plane.VerificationError, match="external package authority"):
@@ -4352,7 +4448,8 @@ def test_unexpected_feed_package_is_rejected(tmp_path: Path) -> None:
 
 
 def test_windows_runtime_closure_rows_sizes_authority_and_counts_are_exact() -> None:
-    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    raw = LOCK.read_bytes()
+    lock = json.loads(raw)
     external = lock["externalPackages"]
     expected_rows = [
         {key: value for key, value in row.items() if key != "sizeBytes"}
@@ -4378,7 +4475,10 @@ def test_windows_runtime_closure_rows_sizes_authority_and_counts_are_exact() -> 
     authority = hashlib.sha256(
         json.dumps(external, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
-    assert authority == "cd1054a9eeb9e36cbb5223c91d1e259746c848a41bc55c98fab1da5d355422a7"
+    if hashlib.sha256(raw).hexdigest() == package_plane.HISTORICAL_SEALED_LOCK_SHA256:
+        assert authority == "cd1054a9eeb9e36cbb5223c91d1e259746c848a41bc55c98fab1da5d355422a7"
+    else:
+        assert authority == "165f7f3f3248f4f464e47175f0aa012bfde146cec385d7763eca0b451bbc48e0"
 
 
 def test_windows_runtime_download_requires_the_fixed_official_size(

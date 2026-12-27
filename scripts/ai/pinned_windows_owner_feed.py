@@ -1,12 +1,14 @@
 """Reproduce the two sealed UI-owner packages in the intake tool's private directory.
 
-This is the Linux controller's opt-in source path for the .219 Windows feed.
+This is the Linux controller's opt-in source path for the Windows feed.
 The existing pack recipe checks commits, trees, projects, restore and outputs.
 It must only be loaded after authenticating the built-in lock and recipe bytes.
 """
+import copy
 import hashlib
 import json
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -15,7 +17,11 @@ from xml.sax.saxutils import quoteattr
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK_DIGEST = "afd25fa7104d2f9125aa61d48a9ed544106d335750122761922e15d84038cca8"
+REVIEWED_INPUTS = "f5dace7af8e1cfd02b6dab1ec31d7ab03b765006e9a8e4bb1860fa5b5489c426"
 RECIPE = "scripts/ai/verify_fresh_checkout_package_plane.py"
+PLANE = "config/package-plane.lock.json"
+PRODUCER = "config/ui-owner-package-plane.lock.json"
+MARKER = "config/ui-preseal-publication.json"
 
 
 def verify(data, expected, label):
@@ -23,9 +29,76 @@ def verify(data, expected, label):
         raise ValueError(f"{label} differs from the reviewed input")
 
 
+def canonical(lock):
+    return json.dumps(lock, sort_keys=True, separators=(",", ":")).encode()
+
+
+def reviewed_inputs(lock, producer):
+    # GitHub assigns the marker ID on rebase. These five derived values are
+    # checked against the exact lock-only commit and its parent below.
+    plane = copy.deepcopy(lock)
+    owner = plane["uiOwnerFeed"]
+    for key in ("inventorySha256", "receiptSha256", "producerLockSha256", "packageRecipeCommit"):
+        del owner[key]
+    del plane["consumer"]["sourceFiles"][PRODUCER]
+    template = dict(producer)
+    del template["packageRecipeCommit"]
+    return canonical([plane, template])
+
+
+def verify_seal(root, lock, expected):
+    owner = lock["uiOwnerFeed"]
+    marker = owner["packageRecipeCommit"]
+    if not re.fullmatch(r"[a-f0-9]{40}", marker) or marker == "0" * 40:
+        raise ValueError("lock has no recipe commit")
+    data = (root / PRODUCER).read_bytes().replace(b"\r\n", b"\n")
+    verify(data, owner["producerLockSha256"], "producer lock")
+    producer = json.loads(data)
+    verify(reviewed_inputs(lock, producer), expected, "lock inputs")
+    if producer["packageRecipeCommit"] != marker or (
+            lock["consumer"]["sourceFiles"][PRODUCER] != owner["producerLockSha256"]):
+        raise ValueError("lock and producer disagree")
+
+    def git(*args):
+        return subprocess.run(
+            ["git" if sys.platform == "win32" else "/usr/bin/git", "--no-replace-objects", *args],
+            cwd=root, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=45,
+        ).stdout
+
+    # The PR checkout may be a synthetic merge. Find the actual seal, never
+    # infer its parent from the checkout or accept a proposed lock on disk.
+    seal = git("rev-list", "--no-merges", "-1", "HEAD", "--", PLANE).decode().strip()
+    if not re.fullmatch(r"[a-f0-9]{40}", seal) or (
+            git("rev-list", "--parents", "-1", seal).decode().split() != [seal, marker]
+            or git("diff-tree", "--no-commit-id", "--name-only", "-r", seal).decode().splitlines()
+            != sorted([PLANE, PRODUCER])
+            or canonical(json.loads(git("show", f"{seal}:{PLANE}"))) != canonical(lock)
+            or git("show", f"{seal}:{PRODUCER}") != data):
+        raise ValueError("lock does not match the reviewed two-file seal")
+    # S must be based on the published marker-only Q, not on the recipe
+    # itself or a merge that happens to contain the same files.
+    parents = git("rev-list", "--parents", "-1", marker).decode().split()
+    if len(parents) != 2 or (
+            git("diff-tree", "--no-commit-id", "--name-only", "-r", marker).decode().splitlines()
+            != [MARKER]):
+        raise ValueError("seal parent is not a marker-only commit")
+    record = json.loads(git("show", f"{marker}:{MARKER}"))
+    if (record.get("contractName") != "chummer6-ui.split-preseal-publication/v2"
+            or record.get("markerPath") != MARKER
+            or record.get("recipeTree") != git("rev-parse", parents[1] + "^{tree}").decode().strip()
+            or record.get("allowedSealChanges") != sorted([PLANE, PRODUCER])
+            or any(record.get(field) is not False for field in
+                   ("authority", "packageConsumerClaim", "publicationAuthorized", "releaseClaim"))):
+        raise ValueError("marker does not bind the reviewed recipe")
+    verify(git("show", f"{marker}:{RECIPE}"), owner["packageRecipeSha256"], "owner recipe")
+
+
 def load_lock():
-    lock = json.loads((ROOT / "config/package-plane.lock.json").read_bytes())
-    verify(json.dumps(lock, sort_keys=True, separators=(",", ":")).encode(), LOCK_DIGEST, "lock")
+    lock = json.loads((ROOT / PLANE).read_bytes())
+    if hashlib.sha256(canonical(lock)).hexdigest() != LOCK_DIGEST:
+        verify_seal(ROOT, lock, REVIEWED_INPUTS)
+        return lock
     owner = lock["uiOwnerFeed"]
     verify((ROOT / owner["producerLockPath"]).read_bytes(), owner["producerLockSha256"], "producer lock")
     return lock
@@ -111,6 +184,8 @@ def build(stage, sdk):
         pack_config=config, environment=env, recipe_commit=owner["packageRecipeCommit"],
         producer_lock_sha256=owner["producerLockSha256"],
     )
+    verify(module["encoded_json"](inventory), owner["inventorySha256"], "inventory")
+    verify(module["encoded_json"](receipt), owner["receiptSha256"], "receipt")
     if (inventory != module["expected_ui_owner_inventory"](lock)
             or receipt != module["expected_ui_owner_receipt"](lock)
             or receipt.get("publicationAuthorized") is not False

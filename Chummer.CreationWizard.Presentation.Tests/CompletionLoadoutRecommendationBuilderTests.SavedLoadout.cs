@@ -71,6 +71,29 @@ public sealed partial class CompletionLoadoutRecommendationBuilderTests
     }
 
     [TestMethod]
+    public void Saved_stock_knives_retain_their_instances_without_loose_ammunition()
+    {
+        using var fixture = CompletionRecommendationTestFixture.Create(TestContext);
+        fixture.SaveAttributes([]);
+        fixture.PrepareContacts();
+        const string knife = "weapon:eb16de72-e646-4880-aa5b-21a5a0a2b342";
+        var receipt = SaveLoadout(fixture, "Blades", knife);
+        var inputs = fixture.ReadInputs(includeLoadout: true);
+        var files = fixture.CaptureFiles();
+        byte[] before = JsonSerializer.SerializeToUtf8Bytes(inputs);
+        var ammo = inputs.Lifestyles.Gear.State.Authority.Options.Single(row => row.SourceId == AmmoSource);
+        Assert.IsFalse(inputs.Lifestyles.Gear.State.PendingDraft!.Lines.Any(row => row.SourceId == AmmoSource));
+        var proposal = Proposal(CompletionRecommendationBuilder.BuildMissingOnly(inputs,
+            Intent(fixture, inputs, CompletionAssistantRules.StreetSamurai)));
+        Assert.IsFalse(proposal.Request.Purchases.Any(row => row.Gear?.OptionId == ammo.OptionId));
+        Assert.IsFalse(proposal.Evaluation.Value!.Review.Lifestyles!.Gear.Lines.Any(row => row.SourceId == AmmoSource));
+        AssertSavedLoadoutRetained(fixture, inputs, proposal, receipt);
+        AssertFreshCore(inputs, proposal);
+        CollectionAssert.AreEqual(before, JsonSerializer.SerializeToUtf8Bytes(inputs));
+        fixture.AssertFilesUnchanged(files);
+    }
+
+    [TestMethod]
     [DataRow("Tasers")]
     [DataRow("Blades")]
     public void Unsupported_nonconventional_weapon_cannot_create_a_saved_ammo_baseline(string category)
@@ -83,9 +106,11 @@ public sealed partial class CompletionLoadoutRecommendationBuilderTests
         Assert.AreEqual(CharacterCreationFoundationOutcomes.Success, prepared.Outcome, string.Join(",", prepared.Blockers));
         Assert.IsNotNull(prepared.Value);
         var state = prepared.Value;
+        // A stock knife is a valid purchase. Intrinsic blades with zero standalone
+        // cost and the tasers remain outside the supported purchase rules.
         var options = state.Inputs.Authority.Options.Where(row => row.Kind == CharacterCreationLoadoutKinds.Weapon
-            && row.Category == category).ToArray();
-        Assert.IsTrue(options.Length > 0, "The real source catalogue must contain the unsupported category.");
+            && row.Category == category && (category != "Blades" || row.UnitCost == 0m)).ToArray();
+        Assert.IsTrue(options.Length > 0, "The real source catalogue must contain unsupported weapons.");
         Assert.IsTrue(options.All(row => !row.IsSelectable && row.Blockers.Count > 0));
         var files = fixture.CaptureFiles();
         // This v1 purchase lane rejects intrinsic/effect-bearing weapons. Do
@@ -99,7 +124,8 @@ public sealed partial class CompletionLoadoutRecommendationBuilderTests
         fixture.AssertFilesUnchanged(files);
     }
 
-    private static CharacterCreationLoadoutReceipt SaveLoadout(CompletionRecommendationTestFixture fixture, string weaponCategory)
+    private static CharacterCreationLoadoutReceipt SaveLoadout(CompletionRecommendationTestFixture fixture, string weaponCategory,
+        string? weaponOptionId = null)
     {
         // Use the genuine manual service and persisted receipt ledger; a copied
         // completion projection is not an admitted saved draft.
@@ -110,6 +136,7 @@ public sealed partial class CompletionLoadoutRecommendationBuilderTests
         var state = prepared.Value;
         CharacterCreationLoadoutCatalogOption Option(string kind, string? category = null)
             => state.Inputs.Authority.Options.Where(row => row.Kind == kind && (category is null || row.Category == category)
+                && (kind != CharacterCreationLoadoutKinds.Weapon || weaponOptionId is null || row.OptionId == weaponOptionId)
                 && row.IsSelectable && row.PricingIsExact && row.AvailabilityIsExact && row.Blockers.Count == 0 && row.UnitCost > 0m)
                 .OrderBy(row => row.UnitCost).ThenBy(row => row.OptionId, StringComparer.Ordinal).First();
         // Retain two distinct weapon instances and the one armor permitted by

@@ -6,7 +6,7 @@
     <RestoreDisableParallel>true</RestoreDisableParallel>
     <MaxCpuCount>1</MaxCpuCount>
     <ChummerContractsPackageId Condition="'$(ChummerContractsPackageId)' == ''">Chummer.Engine.Contracts</ChummerContractsPackageId>
-    <ChummerContractsPackageVersion Condition="'$(ChummerContractsPackageVersion)' == ''">0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88</ChummerContractsPackageVersion>
+    <ChummerContractsPackageVersion Condition="'$(ChummerContractsPackageVersion)' == ''">0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd</ChummerContractsPackageVersion>
     <ChummerCampaignContractsPackageId Condition="'$(ChummerCampaignContractsPackageId)' == ''">Chummer.Campaign.Contracts</ChummerCampaignContractsPackageId>
     <ChummerCampaignContractsPackageVersion Condition="'$(ChummerCampaignContractsPackageVersion)' == ''">0.1.0-preview</ChummerCampaignContractsPackageVersion>
     <ChummerRunContractsPackageId Condition="'$(ChummerRunContractsPackageId)' == ''">Chummer.Run.Contracts</ChummerRunContractsPackageId>
@@ -15,7 +15,7 @@
     <ChummerHubRegistryContractsPackageVersion Condition="'$(ChummerHubRegistryContractsPackageVersion)' == ''">0.1.1-packageplane.20260927.1</ChummerHubRegistryContractsPackageVersion>
     <ChummerUiKitPackageId Condition="'$(ChummerUiKitPackageId)' == ''">Chummer.Ui.Kit</ChummerUiKitPackageId>
     <ChummerUiKitPackageVersion Condition="'$(ChummerUiKitPackageVersion)' == ''">0.1.0-preview</ChummerUiKitPackageVersion>
-    <ChummerCoreRuntimePackageVersion Condition="'$(ChummerCoreRuntimePackageVersion)' == ''">0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88</ChummerCoreRuntimePackageVersion>
+    <ChummerCoreRuntimePackageVersion Condition="'$(ChummerCoreRuntimePackageVersion)' == ''">0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd</ChummerCoreRuntimePackageVersion>
     <ChummerCompatibilityRoot Condition="'$(ChummerCompatibilityRoot)' == ''">$(MSBuildThisFileDirectory)../</ChummerCompatibilityRoot>
     <ChummerLocalContractsProject Condition="'$(ChummerLocalContractsProject)' == ''">$(ChummerCompatibilityRoot)chummer-core-engine/Chummer.Contracts/Chummer.Contracts.csproj</ChummerLocalContractsProject>
     <ChummerLocalCampaignContractsProject Condition="'$(ChummerLocalCampaignContractsProject)' == ''">$(ChummerCompatibilityRoot)chummer.run-services/Chummer.Campaign.Contracts/Chummer.Campaign.Contracts.csproj</ChummerLocalCampaignContractsProject>
@@ -24,6 +24,17 @@
     <ChummerLocalUiKitProject Condition="'$(ChummerLocalUiKitProject)' == ''">$(ChummerCompatibilityRoot)chummer-ui-kit/src/Chummer.Ui.Kit/Chummer.Ui.Kit.csproj</ChummerLocalUiKitProject>
     <ChummerLocalMediaContractsProject Condition="'$(ChummerLocalMediaContractsProject)' == ''">$(ChummerCompatibilityRoot)fleet/repos/chummer-media-factory/src/Chummer.Media.Contracts/Chummer.Media.Contracts.csproj</ChummerLocalMediaContractsProject>
     <ChummerUseLocalCompatibilityTree Condition="'$(ChummerUseLocalCompatibilityTree)' == ''">false</ChummerUseLocalCompatibilityTree>
+    <!-- NuGet can normalize timestamps across versions. Equal-size rules DLLs
+         must be copied from the restored package even on an incremental build. -->
+    <SkipCopyUnchangedFiles Condition="'$(ChummerUseLocalCompatibilityTree)' != 'true'">false</SkipCopyUnchangedFiles>
     <ChummerUseLockedOwnerContractPackages Condition="'$(ChummerUseLockedOwnerContractPackages)' == ''">false</ChummerUseLockedOwnerContractPackages>
   </PropertyGroup>
+  <!-- The package feed contains only the serviced Abstractions build. Pin it
+       at the two independent dependency roots so a clean offline restore never
+       needs NuGet's approximate version selection. -->
+  <ItemGroup Condition="'$(ChummerUseLocalCompatibilityTree)' != 'true' and
+                        ('$(MSBuildProjectName)' == 'Chummer.Presentation' or
+                         '$(MSBuildProjectName)' == 'Chummer.Workspaces.Postgres')">
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+  </ItemGroup>
 </Project>

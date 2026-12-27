@@ -46,15 +46,15 @@ SEALED_NEXT_AUTHORITY_ORACLE_PATH = "config/ui-next-authority-oracle-v10.json"
 SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
     "chummer6-ui.sealed-next-authority-cache-production/v1"
 )
-SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'd82172562c645993d25ff43aa02359284db74373',
-                   'commit': 'ed8ecece1b6edca2b4a28d493f6f178b30db4582',
+SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '3d0780c2fecd32589e5212336db71605a79fe654',
+                   'commit': '0e6f8ee001946fbe9005ca2404ea0581c5a19b3d',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': '0a8ad786c7cc318045daacaaaaaf3a0186ddb3be36cb6b1ba21cde81c2aeb0a5',
+                   'rawSha256': 'f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71',
                    'rawSizeBytes': 82354,
-                   'semanticCanonicalSha256': '0a8ad786c7cc318045daacaaaaaf3a0186ddb3be36cb6b1ba21cde81c2aeb0a5',
+                   'semanticCanonicalSha256': 'f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71',
                    'semanticCanonicalSizeBytes': 82354,
-                   'tree': '9a2d8ec95b840c2cbd554e3d01db7f26614066da'},
+                   'tree': '0b4883b9eeacced8148e769515b53242f8b75f88'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 SPLIT_PRESEAL_VERIFIER_PATH = Path(__file__).with_name(
@@ -93,7 +93,7 @@ EXPECTED_SDK_ARCHIVE = {
 }
 MAX_SDK_ARCHIVE_BYTES = 512 * 1024 * 1024
 EXPECTED_OWNERS = {'chummer-core-engine': ('https://github.com/ArchonMegalon/chummer6-core.git',
-                         '4cd984cd8b1237e5e8c44dda8f9e815c528485fd'),
+                         'a8b71809310549fc9e1b0b8d6f3dbe297d2e3147'),
  'chummer-ui-kit': ('https://github.com/ArchonMegalon/chummer6-ui-kit.git',
                     'd51ecd99cf72098d4adc8db0192bff7bf9fd8e61')}
 EXPECTED_PACKAGES = {
@@ -159,56 +159,56 @@ EXPECTED_HUB_CANONICAL_FEED = {'inventoryContract': 'chummer-hub.external-packag
                'sha256': '002dbe7ccf56cc306d9fecd048d6c3025481547b0bf082b94ceac5bc6d563f30',
                'sizeBytes': 1862480,
                'version': '0.1.1-packageplane.20260927.1'}]}
-CORE_RUNTIME_SOURCE_COMMIT = 'a74eb84068e88719967e12b53f69263c10be3611'
-CORE_RUNTIME_RECIPE_COMMIT = '4cd984cd8b1237e5e8c44dda8f9e815c528485fd'
-CORE_RUNTIME_PACKAGE_VERSION = '0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88'
-CORE_RUNTIME_PUBLIC_BUNDLE_SHA256 = 'c3cc58a3c740aad2683fe1fcd14d78233c8085bb1bc67dfdc869b6500eafa239'
-CORE_RUNTIME_PUBLIC_BUNDLE_SIZE_BYTES = 19494841
+CORE_RUNTIME_SOURCE_COMMIT = '1c9cc7a2199bd4722b1a48ab090014f4ccd3d3ab'
+CORE_RUNTIME_RECIPE_COMMIT = 'a8b71809310549fc9e1b0b8d6f3dbe297d2e3147'
+CORE_RUNTIME_PACKAGE_VERSION = '0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd'
+CORE_RUNTIME_PUBLIC_BUNDLE_SHA256 = '1906c1cd0dde8c4563585f0b750cc4730a159374adf32fbbb2733eff9c7113e7'
+CORE_RUNTIME_PUBLIC_BUNDLE_SIZE_BYTES = 19737122
 EXPECTED_CORE_RUNTIME_FEED_METADATA = {'inventoryContract': 'chummer-core.runtime-package-inventory/v1',
  'inventoryFileName': 'chummer-core-runtime-packages.inventory.json',
- 'inventorySha256': '9eb89cd767ef6e77186f0d1d4d783ef02708193927d3b02e4b72a095cc07cbeb',
+ 'inventorySha256': '4b20dca5103c0346542a78415262808e1d471ed1c97ec4490cba44e3855ced06',
  'lockContract': 'chummer-core.runtime-package-plane-lock/v1',
  'lockFileName': 'runtime-package-plane.lock.json',
- 'lockSha256': '7fbf5a4388b2ca3514e0c768b347e99f0a4b4ff18d616276e26c0f7439ba0ee3',
- 'packageRecipeCommit': '4cd984cd8b1237e5e8c44dda8f9e815c528485fd',
- 'packageVersion': '0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88',
+ 'lockSha256': 'bb6e028118e4dd435f809b0892f693504af00b97c77dc3b602bd61c076fc0e6e',
+ 'packageRecipeCommit': 'a8b71809310549fc9e1b0b8d6f3dbe297d2e3147',
+ 'packageVersion': '0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd',
  'receiptContract': 'chummer-core.no-siblings-package-plane/v3',
  'receiptFileName': 'no-siblings.v3.receipt.json',
- 'receiptSha256': 'a72290d51eb83f7db41a47cf389baa259c31ce20f983b65734382933ccc14c49',
+ 'receiptSha256': '3ce34dd393407d7aa0db6a8a606814e6e4a0f630e5cc8192e8f09176c3ea1820',
  'repository': 'https://github.com/ArchonMegalon/chummer6-core.git',
- 'runtimeSourceCommit': 'a74eb84068e88719967e12b53f69263c10be3611'}
+ 'runtimeSourceCommit': '1c9cc7a2199bd4722b1a48ab090014f4ccd3d3ab'}
 EXPECTED_CORE_RUNTIME_PACKAGES = {'Chummer.Engine.Contracts': ('Chummer.Contracts/Chummer.Contracts.csproj',
-                              'Chummer.Engine.Contracts.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg',
-                              '91173f297298e84da8a929105149b956196a144e25d83dbebf4d21d7074adacb',
-                              3984425),
+                              'Chummer.Engine.Contracts.0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd.nupkg',
+                              'e7bbfb2d6c1d9ad307714d57efd2c5066db8971c191969dad7db4eb90b65f4e5',
+                              3990252),
  'Chummer.Application': ('Chummer.Application/Chummer.Application.csproj',
-                         'Chummer.Application.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg',
-                         '7a6da3ea742f41117d998ac0b3f07064636e5d7e5e689d406dceb8f872e12fe0',
-                         3274197),
+                         'Chummer.Application.0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd.nupkg',
+                         'c7b5a378c46f7a1a963c06a420a2274eb43a0d5c78a7169e95d5135b4726fb84',
+                         3331840),
  'Chummer.Rulesets.Hosting': ('Chummer.Rulesets.Hosting/Chummer.Rulesets.Hosting.csproj',
-                              'Chummer.Rulesets.Hosting.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg',
-                              '3414f5e5e16aaf1435d9cb39468caf747a08c5f6c20f5d5349a99a75d3ab1561',
-                              14392),
+                              'Chummer.Rulesets.Hosting.0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd.nupkg',
+                              '19f8190da1a89448398a12c81cd108c60b6f21fdb082a1754e94ff40acad0bc2',
+                              14389),
  'Chummer.Rulesets.Sr5': ('Chummer.Rulesets.Sr5/Chummer.Rulesets.Sr5.csproj',
-                          'Chummer.Rulesets.Sr5.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg',
-                          '2b239cf1dee52ba988ef4888ad52ebb6210a6e75416b7bfc225234980ac8d59b',
-                          32587),
+                          'Chummer.Rulesets.Sr5.0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd.nupkg',
+                          '50bf9424bc3b60c907b3ba2595871b0dfbb28d6be33a1c3153955a6882a5266b',
+                          31793),
  'Chummer.Rulesets.Sr6': ('Chummer.Rulesets.Sr6/Chummer.Rulesets.Sr6.csproj',
-                          'Chummer.Rulesets.Sr6.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg',
-                          'a30f5e13db52b67d7d0e69bcc3304685c9818f87f4e94c24c4d2d0b9e44feada',
-                          138719),
+                          'Chummer.Rulesets.Sr6.0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd.nupkg',
+                          '3f0948b8b5b6df590a584a330c8a7edf1a4ef79854779902cad98f47d67aef77',
+                          138916),
  'Chummer.Infrastructure': ('Chummer.Infrastructure/Chummer.Infrastructure.csproj',
-                            'Chummer.Infrastructure.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg',
-                            'ad521f772d63df6cdc62e5b4420edbf4d756ec59b59f22cea0134d38554ca16f',
-                            4259397),
+                            'Chummer.Infrastructure.0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd.nupkg',
+                            '93fcc6e1276578d670673e487a9c4c09f328466467a94b51380d2fb0becb6e11',
+                            4320583),
  'Chummer.Rulesets.Sr4': ('Chummer.Rulesets.Sr4/Chummer.Rulesets.Sr4.csproj',
-                          'Chummer.Rulesets.Sr4.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg',
-                          '38879a2f61d369a74f82f9df5d8924eab6f21fbbc068679162c394dc74b21af3',
+                          'Chummer.Rulesets.Sr4.0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd.nupkg',
+                          'b3f2f9c3087db51088456244595e710da293059cb8737277a8d2f89b19c8eadf',
                           34065),
  'Chummer.Engine.GmCharacterEdits': ('Chummer.GmCharacterEdits/Chummer.GmCharacterEdits.csproj',
-                                     'Chummer.Engine.GmCharacterEdits.0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88.nupkg',
-                                     '67bf298f3a33110d6039631e73ac0058d18177794cc5c21ff26abda5eee0cbc8',
-                                     7715304)}
+                                     'Chummer.Engine.GmCharacterEdits.0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd.nupkg',
+                                     '74e2beb6ef371f227b46ff87d14b197033ca833675679bf39d5bb6bf1bf59217',
+                                     7833529)}
 EXPECTED_CURRENT_OWNER_CONTRACT_FEED_SHA256 = (
     "4c8e2fef141cbd1faf696a1d304bd4216bdd83f9273a82153858fe82518a7d2e"
 )
@@ -1274,6 +1274,10 @@ def build_next_unsealed_authority_lock(
         json.dumps(external, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     if previous_digest == PREVIOUS_EXTERNAL_AUTHORITY_SHA256:
+        # The previous external set only belongs to the exact historical seal.
+        # Check before replacing the old Core feed and consumer entries below.
+        if hashlib.sha256(encoded_json(previous_lock)).hexdigest() != HISTORICAL_SEALED_LOCK_SHA256:
+            raise VerificationError("external package authority is restricted to the historical sealed lock")
         for package in external:
             package_id = package["packageId"]
             if package_id not in SERVICED_EXTENSIONS:
@@ -4519,8 +4523,6 @@ def import_owner_package_artifact_cache(
     lock: dict[str, Any],
     cache: Path,
     destination_feed: Path,
-    *,
-    upstream_only: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     if not cache.is_absolute() or cache.is_symlink() or not cache.is_dir():
         raise VerificationError(
@@ -4540,6 +4542,10 @@ def import_owner_package_artifact_cache(
     require_owned_traversable_directory(authority_root, "owner cache authority")
     require_owned_traversable_directory(package_root, "owner cache packages")
 
+    # Only the warm producer deliberately removes uiOwnerFeed from its
+    # already validated input. A sealed consumer must authenticate both
+    # UI packages as well. Never let a flag or cache contents choose the scope.
+    upstream_only = "uiOwnerFeed" not in lock
     expected_manifest = (
         upstream_owner_package_cache_manifest(lock)
         if upstream_only
@@ -4593,7 +4599,7 @@ def import_owner_package_artifact_cache(
     ):
         raise VerificationError("cached Hub sealed receipt authority differs")
     ui_owner = lock.get("uiOwnerFeed")
-    if isinstance(ui_owner, dict) and not upstream_only:
+    if isinstance(ui_owner, dict):
         if load_json(
             authority_root / ui_owner["producerLockFileName"]
         ) != build_ui_owner_producer_lock(
@@ -5830,7 +5836,6 @@ def produce_owner_package_cache(args: argparse.Namespace) -> dict[str, Any]:
                 upstream_lock,
                 args.owner_package_cache,
                 feed,
-                upstream_only=True,
             )
         sdk_root = args.sdk_root
         if sdk_root is None:
@@ -6301,7 +6306,6 @@ def verify(args: argparse.Namespace) -> dict[str, Any]:
                 lock,
                 args.owner_package_cache,
                 feed,
-                upstream_only=True,
             )
         sdk_root, sdk_archive_sha512 = acquire_sdk(
             lock["sdkArchive"], temporary / "private-dotnet-sdk"

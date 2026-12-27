@@ -11,11 +11,21 @@
   <ItemGroup>
     <ProjectReference Include="..\Chummer.Desktop.Runtime\Chummer.Desktop.Runtime.csproj" />
     <ProjectReference Include="..\Chummer.Presentation\Chummer.Presentation.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ChummerUseLocalCompatibilityTree)' == 'true'">
     <ProjectReference Include="..\..\chummer.run-services\Chummer.Run.Contracts\Chummer.Run.Contracts.csproj" />
     <ProjectReference Include="..\..\chummer-core-engine\Chummer.Application\Chummer.Application.csproj" />
     <ProjectReference Include="..\..\chummer-core-engine\Chummer.Contracts\Chummer.Contracts.csproj" />
     <ProjectReference Include="..\..\chummer-core-engine\Chummer.Infrastructure\Chummer.Infrastructure.csproj" />
     <ProjectReference Include="..\..\chummer-core-engine\Chummer.Rulesets.Sr4\Chummer.Rulesets.Sr4.csproj" />
     <ProjectReference Include="..\..\chummer-core-engine\Chummer.Rulesets.Sr6\Chummer.Rulesets.Sr6.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ChummerUseLocalCompatibilityTree)' != 'true'">
+    <PackageReference Include="$(ChummerRunContractsPackageId)" Version="$(ChummerRunContractsPackageVersion)" />
+    <PackageReference Include="$(ChummerContractsPackageId)" Version="$(ChummerContractsPackageVersion)" />
+    <PackageReference Include="Chummer.Application" Version="$(ChummerCoreRuntimePackageVersion)" />
+    <PackageReference Include="Chummer.Infrastructure" Version="$(ChummerCoreRuntimePackageVersion)" />
+    <PackageReference Include="Chummer.Rulesets.Sr4" Version="$(ChummerCoreRuntimePackageVersion)" />
+    <PackageReference Include="Chummer.Rulesets.Sr6" Version="$(ChummerCoreRuntimePackageVersion)" />
   </ItemGroup>
 </Project>

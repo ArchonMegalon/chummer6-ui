@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -304,6 +305,85 @@ class IntakeTests(unittest.TestCase):
             with self.assertRaises(feed.IntakeError):
                 feed.load_manifest({**manifest, "sourceBuildPackages": invalid}, packages)
 
+    def test_selects_only_the_archive_matching_the_lock(self):
+        packages = feed.load_packages(feed.read_json(ROOT / owner.PLANE))
+        manifest = feed.read_json(ROOT / "config/windows-package-downloads.json")
+        version = next(p["version"] for p in packages.values() if p["packageId"] == "Chummer.Engine.Contracts")
+        assets = manifest["coreAssets"]
+        self.assertEqual(len(assets), 2)
+        self.assertEqual(feed.load_manifest(manifest, packages)[0], assets[version])
+        selected = assets.pop(version)
+        with self.assertRaisesRegex(feed.IntakeError, "missing Core archive"):
+            feed.load_manifest(manifest, packages)
+        assets[version] = next(iter(assets.values()))
+        self.assertNotEqual(selected, assets[version])
+        with self.assertRaisesRegex(feed.IntakeError, "unknown or duplicate"):
+            feed.load_manifest(manifest, packages)
+
+    def test_seal_requires_reviewed_inputs_and_the_exact_two_lock_child(self):
+        self.assert_seal("valid")
+
+    def test_seal_rejects_mixed_marker_and_wrong_recipe(self):
+        for fault in ("mixed", "tree", "release"):
+            with self.subTest(fault=fault):
+                self.assert_seal(fault)
+
+    def assert_seal(self, scenario):
+        root = self.root / scenario
+        root.mkdir()
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-c", "user.name=Offline test", "-c", "user.email=offline@example.invalid",
+                 "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *args],
+                cwd=root, text=True).strip()
+
+        git("init", "-q")
+        path = root / owner.RECIPE
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"fixture")
+        git("add", owner.RECIPE)
+        git("commit", "-qm", "recipe fixture")
+        marker_file = root / owner.MARKER
+        marker_file.parent.mkdir()
+        record = json.loads((ROOT / owner.MARKER).read_bytes())
+        record.update(recipeTree="0" * 40 if scenario == "tree" else git("rev-parse", "HEAD^{tree}"),
+                      releaseClaim=scenario == "release")
+        marker_file.write_bytes(owner.canonical(record))
+        if scenario == "mixed":
+            (root / "unexpected.txt").write_bytes(b"unrelated")
+            git("add", "unexpected.txt")
+        git("add", owner.MARKER)
+        git("commit", "-qm", "marker fixture")
+        lock = json.loads((ROOT / owner.PLANE).read_bytes())
+        producer = json.loads((ROOT / owner.PRODUCER).read_bytes())
+        marker = git("rev-parse", "HEAD")
+        producer.update(packageRecipeCommit=marker, packageRecipeSha256=pin(b"fixture")["sha256"])
+        data = owner.canonical(producer)
+        plane = root / owner.PLANE
+        (root / owner.PRODUCER).write_bytes(data)
+        lock["uiOwnerFeed"].update(packageRecipeCommit=marker, producerLockSha256=pin(data)["sha256"],
+                                   packageRecipeSha256=pin(b"fixture")["sha256"])
+        lock["consumer"]["sourceFiles"][owner.PRODUCER] = pin(data)["sha256"]
+        expected = pin(owner.reviewed_inputs(lock, producer))["sha256"]
+        plane.write_bytes(owner.canonical(lock))
+        with self.assertRaisesRegex(ValueError, "two-file seal"):
+            owner.verify_seal(root, lock, expected)
+        git("add", owner.PLANE, owner.PRODUCER)
+        git("commit", "-qm", "seal fixture")
+        if scenario != "valid":
+            with self.assertRaisesRegex(ValueError, "marker"):
+                owner.verify_seal(root, lock, expected)
+            return
+        owner.verify_seal(root, lock, expected)
+        for field in ("receiptSha256", "inventorySha256", "packageRecipeCommit", "producerLockSha256"):
+            candidate = copy.deepcopy(lock)
+            candidate["uiOwnerFeed"][field] = "e" * len(candidate["uiOwnerFeed"][field])
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                owner.verify_seal(root, candidate, expected)
+        lock["packages"][0]["sha256"] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "lock inputs"):
+            owner.verify_seal(root, lock, expected)
+
     def test_owner_build_requires_two_opt_ins_and_real_manifest_before_network(self):
         lock = ROOT / "config/package-plane.lock.json"
         manifest = ROOT / "config/windows-package-downloads.json"
@@ -335,15 +415,20 @@ class IntakeTests(unittest.TestCase):
                 owner.load_lock()
 
     def test_source_build_checks_recipe_before_loading_code(self):
+        # A current seal reads the actual Git ancestry. Authenticate that
+        # first, before replacing the separate dotnet version subprocess.
+        verified_lock = owner.load_lock()
         with mock.patch.object(owner.Path, "cwd", return_value=self.cache), \
                 mock.patch.object(owner.sys, "platform", "linux"), \
+                mock.patch.object(owner, "load_lock", return_value=verified_lock), \
                 mock.patch.object(owner.subprocess, "run", return_value=mock.Mock(stdout="10.0.103")), \
                 mock.patch.object(owner, "prepare_feed"), \
-                mock.patch.object(owner, "fetch", return_value=b"unexpected bytes"), \
+                mock.patch.object(owner, "fetch", return_value=b"unexpected bytes") as fetch, \
                 mock.patch.object(owner.runpy, "run_path") as execute:
             (self.cache / "fixture.zip").unlink()
             with self.assertRaisesRegex(ValueError, "owner recipe"):
                 owner.build(self.output, self.root)
+            fetch.assert_called_once()
             execute.assert_not_called()
 
     def test_owner_build_rechecks_returned_package_before_rename_and_reuses_verified_output(self):
