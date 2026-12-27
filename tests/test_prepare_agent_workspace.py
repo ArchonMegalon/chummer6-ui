@@ -42,6 +42,12 @@ class WorkspaceTests(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", "test baseline")
         self.manifest["known_baseline"] = self.git("rev-parse", "HEAD")
+        # This one-commit copy has no seal history. Pin the fixture's exact
+        # bytes independently. The real checkout is exercised separately.
+        original = json.loads((self.root / "config/package-plane.lock.json").read_bytes())
+        self.manifest["package_lock_sha256"] = hashlib.sha256(
+            json.dumps(original, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
         self.env = patch.dict(os.environ, {"TEABLE_BASE_URL": "https://teable.invalid",
                                          "TEABLE_BASE_ID": "base-test", "TEABLE_API_KEY": "test-token-never-log"})
         self.env.start()
@@ -94,6 +100,17 @@ class WorkspaceTests(unittest.TestCase):
         packages = workspace.package_pins(ROOT, production)
         self.assertTrue(any(p["packageId"] == "Chummer.Ui.Kit" for p in packages))
 
+    def test_same_version_different_campaign_content_uses_a_fresh_cache(self):
+        packages = workspace.package_pins(self.root, self.manifest)
+        first = workspace.package_cache(self.cache, packages)
+        self.assertEqual(first, workspace.package_cache(self.cache, reversed(packages)))
+        campaign = next(p for p in packages if p["packageId"] == "Chummer.Campaign.Contracts")
+        campaign["sha256"] = hashlib.sha256(b"same version, rebuilt dependency").hexdigest()
+        second = workspace.package_cache(self.cache, packages)
+        self.assertNotEqual(first, second)
+        self.assertNotEqual(workspace.nuget_config(first, self.cache / "feed"),
+                            workspace.nuget_config(second, self.cache / "feed"))
+
     def test_baseline_remains_valid_after_local_commit_and_dirty_edits(self):
         (self.root / "local.txt").write_text("task commit")
         self.git("add", "local.txt")
@@ -102,6 +119,21 @@ class WorkspaceTests(unittest.TestCase):
         (self.root / "local.txt").write_text("work in progress")
         self.assertTrue(self.check()["worktree_dirty"])
         self.assertIn("BEGIN UNTRUSTED ASSIGNMENT", self.prompt([self.task()]))
+
+    def test_mixed_recipe_and_earlier_seal_never_authorize_build(self):
+        lock = json.loads((self.root / "config/package-plane.lock.json").read_bytes())
+        current = lock["coreRuntimeFeed"]["packages"][0]["version"]
+        self.manifest["previous_runtime_version"] = current
+        props = self.root / "Directory.Build.props"
+        default = self.manifest["package_properties"]["ChummerContractsPackageVersion"]
+        pending = default + ".future"
+        props.write_text(props.read_text().replace(default, pending))
+        for name in ("ChummerContractsPackageVersion", "ChummerCoreRuntimePackageVersion"):
+            self.manifest["package_properties"][name] = pending
+        with self.sdk():
+            result = self.check()
+        self.assertFalse(result["build_ready"])
+        self.assertIn("awaiting its matching Core package seal", " ".join(result["build_blockers"]))
 
     def test_wrong_origin_and_missing_baseline_fail_without_echoing_url(self):
         self.git("remote", "set-url", "origin", "https://test-token-never-log@github.com/other/repo.git")
@@ -253,9 +285,12 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn("must be refreshed", path.read_text())
 
     def seed_exact_fixture_assets(self):
-        """Keep real IDs/versions, with byte pins for deliberately synthetic test ZIPs."""
+        """Build a matching synthetic feed for the current recipe's package pins."""
         lock_path = self.root / "config/package-plane.lock.json"
         lock = json.loads(lock_path.read_text())
+        runtime = self.manifest["package_properties"]["ChummerCoreRuntimePackageVersion"]
+        for row in lock["coreRuntimeFeed"]["packages"]:
+            row.update(version=runtime, fileName=f'{row["packageId"]}.{runtime}.nupkg')
         members = {}
         bundle = io.BytesIO()
         with zipfile.ZipFile(bundle, "w") as archive:
@@ -427,7 +462,8 @@ class WorkspaceTests(unittest.TestCase):
             self.assertNotIn("test-token-never-log", json.dumps(command))
             self.assertNotIn("TEABLE_API_KEY", options["env"])
             self.assertNotIn("RestoreSources", options["env"])
-            self.assertEqual(options["env"]["NUGET_PACKAGES"], str(self.cache / "nuget-packages"))
+            self.assertEqual(options["env"]["NUGET_PACKAGES"], str(workspace.package_cache(
+                self.cache, workspace.package_pins(self.root, self.manifest))))
             self.assertFalse(options.get("shell", False))
         self.assertIn("--no-restore", calls[-1][0])
         self.assertIn("-m:1", calls[-1][0])

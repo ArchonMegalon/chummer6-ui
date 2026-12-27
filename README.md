@@ -86,7 +86,7 @@ verifier requires the original Q to remain its exact marker-only commit, the
 new P to retain both canonical locks and that marker byte-for-byte, and the new
 Q to refresh only the marker. Further corrections must authenticate every
 intervening recipe/marker transaction back to the prior seal; history traversal
-is bounded to 16 unsealed markers. No recovery grants consumer authority. Lock bytes
+is bounded to 128 unsealed markers. No recovery grants consumer authority. Lock bytes
 from the rejected S are never reused: the cold producer must regenerate them
 against the newly published recovery Q before its exact two-lock S is proposed.
 
@@ -130,9 +130,11 @@ remain open. This is jointly verified generation, not a claim that files remain
 immutable against the same operating-system user after the producer returns.
 The lock-only S commit and the downstream Fresh consumer must rehash and
 validate the exact lock bytes and self-bindings before granting any authority.
-For a warm
-UI-only rebuild against an already exact 16-package upstream cache, retain the
-existing `--owner-package-cache /absolute/path` mode instead.
+For a warm UI-only rebuild, pass the exact 16-package upstream cache with
+`--owner-package-cache /absolute/path` and specify a new
+`--produce-owner-package-cache-output` directory. Once S is committed, run
+the consumer with `--owner-package-cache` pointing at the complete 18-package
+output. The consumer checks the UI packages and their provenance before it builds.
 
 `scripts/ai/test-matrix.sh` is the host-aware entrypoint for the current test matrix:
 - always runs the Linux `net10.0` suite

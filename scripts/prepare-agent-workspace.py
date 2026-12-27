@@ -89,8 +89,19 @@ def package_pins(root, manifest):
             raise SetupError("Remove a restore override before onboarding: " + name.upper())
     lock = json.loads((root / "config/package-plane.lock.json").read_text(encoding="utf-8"))
     canonical = json.dumps(lock, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
-    if hashlib.sha256(canonical).hexdigest() != manifest["package_lock_sha256"]:
-        raise SetupError("The package lock differs from the approved baseline. Request a controller-assigned pin update.")
+    pins = dict(manifest["package_properties"])
+    if hashlib.sha256(canonical).hexdigest() == manifest["package_lock_sha256"]:
+        # A marker-only checkout still carries the old sealed lock. Keep
+        # inspection and recovery available, without authorizing a mixed build.
+        if lock["coreRuntimeFeed"]["packages"][0]["version"] == manifest["previous_runtime_version"]:
+            for name in ("ChummerContractsPackageVersion", "ChummerCoreRuntimePackageVersion"):
+                pins[name] = manifest["previous_runtime_version"]
+    else:
+        try:
+            owner = load_script(root, "pinned_windows_owner_feed", "scripts/ai/pinned_windows_owner_feed.py")
+            owner.verify_seal(root, lock, owner.REVIEWED_INPUTS)
+        except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
+            raise SetupError("The package lock differs from the approved baseline. Request a controller-assigned pin update.") from None
     if lock.get("sdkVersion") != sdk["version"]:
         raise SetupError("The package lock and SDK pin disagree.")
     packages = []
@@ -99,7 +110,7 @@ def package_pins(root, manifest):
         if not rows:
             raise SetupError("An approved package group is empty.")
         for row in rows:
-            if prop and row["version"] != manifest["package_properties"][prop]:
+            if prop and row["version"] != pins[prop]:
                 raise SetupError("The package lock differs from an approved package version.")
             if not re.fullmatch(r"[0-9a-f]{64}", row["sha256"]):
                 raise SetupError("A locked package has no valid SHA-256.")
@@ -109,7 +120,7 @@ def package_pins(root, manifest):
                              ("Chummer.Campaign.Contracts", "ChummerCampaignContractsPackageVersion"),
                              ("Chummer.Ui.Kit", "ChummerUiKitPackageVersion"),
                              ("Chummer.Hub.Registry.Contracts", "ChummerHubRegistryContractsPackageVersion")):
-        if selected.get(package_id) != manifest["package_properties"][prop]:
+        if selected.get(package_id) != pins[prop]:
             raise SetupError("The package lock is missing an approved shared package pin.")
     return packages
 
@@ -125,7 +136,11 @@ def inspect_feed(root, packages, feed):
 
 
 def package_intake(root):
-    spec = importlib.util.spec_from_file_location("windows_package_intake", root / "scripts/fetch-windows-package-feed.py")
+    return load_script(root, "windows_package_intake", "scripts/fetch-windows-package-feed.py")
+
+
+def load_script(root, name, path):
+    spec = importlib.util.spec_from_file_location(name, relative_path(root, path))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -150,7 +165,16 @@ def local_paths(root, cache_root=None, feed=None):
     return cache_root, feed, intake.physical(cache_root / "NuGet.Config")
 
 
-def nuget_config(cache_root, feed):
+def package_cache(cache_root, packages):
+    # Campaign can keep its package ID and version across different Core
+    # graphs. NuGet will reuse a previously extracted version without reading
+    # the newly verified feed. Isolate that cache by the exact input bytes.
+    inputs = sorted((row["fileName"], row["sha256"]) for row in packages)
+    digest = hashlib.sha256(json.dumps(inputs, separators=(",", ":")).encode()).hexdigest()
+    return cache_root / "nuget-packages" / digest[:24]
+
+
+def nuget_config(packages_path, feed):
     config = ET.Element("configuration")
     sources = ET.SubElement(config, "packageSources")
     ET.SubElement(sources, "clear")
@@ -161,7 +185,7 @@ def nuget_config(cache_root, feed):
         ET.SubElement(ET.SubElement(mapping, "packageSource", key=key), "package", pattern=pattern)
     ET.SubElement(ET.SubElement(config, "fallbackPackageFolders"), "clear")
     ET.SubElement(ET.SubElement(config, "config"), "add", key="globalPackagesFolder",
-                  value=str(cache_root / "nuget-packages"))
+                  value=str(packages_path))
     return ET.tostring(config, encoding="utf-8", xml_declaration=True)
 
 
@@ -194,7 +218,8 @@ def check_workspace(root, manifest, feed=None, cache_root=None, *, strict_feed=T
             raise
         package_report = {"supplied": True, "locked_shared_packages_verified": False,
                           "verification_error": str(exc)}
-    config_ready = config_path.is_file() and config_path.read_bytes() == nuget_config(cache_root, selected_feed)
+    packages_path = intake.physical(package_cache(cache_root, packages))
+    config_ready = config_path.is_file() and config_path.read_bytes() == nuget_config(packages_path, selected_feed)
     sdk_installed = False
     sdk_selected = False
     if shutil.which("dotnet"):
@@ -206,6 +231,10 @@ def check_workspace(root, manifest, feed=None, cache_root=None, *, strict_feed=T
         except SetupError:
             pass
     blockers = []
+    if any(row["packageId"] == "Chummer.Engine.Contracts"
+           and row["version"] != manifest["package_properties"]["ChummerContractsPackageVersion"]
+           for row in packages):
+        blockers.append("The desktop recipe is awaiting its matching Core package seal.")
     if not native_windows():
         blockers.append("A native Windows host is required for this build lane.")
     if not sdk_installed or not sdk_selected:
@@ -222,7 +251,7 @@ def check_workspace(root, manifest, feed=None, cache_root=None, *, strict_feed=T
         "sdk_version": manifest["sdk_version"], "sdk_installed": sdk_installed,
         "sdk_selected": sdk_selected, "native_windows": native_windows(),
         "coordination_configured": configured,
-        "packages": package_report,
+        "packages": package_report, "packages_path": str(packages_path),
         "cache_root": str(cache_root), "package_feed": str(selected_feed), "nuget_config": str(config_path),
         "nuget_config_verified": config_ready,
         "build_ready": not blockers, "prerequisites_ready": not blockers, "build_blockers": blockers,
@@ -264,6 +293,7 @@ def setup_workspace(root, manifest, cache_root=None, feed=None, *, download=Fals
         raise SetupError("Choose a package feed outside the repository for setup.")
     intake = package_intake(root)
     with local_build_lock(root):
+        packages_path = intake.physical(package_cache(cache_root, package_pins(root, manifest)))
         cache_root.mkdir(parents=True, exist_ok=True)
         intake.physical(feed).parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -274,10 +304,11 @@ def setup_workspace(root, manifest, cache_root=None, feed=None, *, download=Fals
             raise SetupError("Windows package intake failed: " + str(exc)) from None
         for name in ("nuget-packages", "nuget-http", "nuget-plugins", "dotnet-home"):
             intake.physical(cache_root / name).mkdir(exist_ok=True)
+        packages_path.mkdir(exist_ok=True)
         fd, temporary = tempfile.mkstemp(prefix=".nuget-", dir=cache_root)
         try:
             with os.fdopen(fd, "wb") as target:
-                target.write(nuget_config(cache_root, feed))
+                target.write(nuget_config(packages_path, feed))
             os.replace(temporary, config_path)
         finally:
             if os.path.exists(temporary):
@@ -302,7 +333,8 @@ def build_desktop(root, manifest, cache_root=None, feed=None, project="primary")
                    "RESTORESOURCES", "RESTOREADDITIONALPROJECTSOURCES", "RESTOREFALLBACKFOLDERS",
                    "RESTOREADDITIONALPROJECTFALLBACKFOLDERS", "RESTOREPACKAGESPATH"}
         env = {key: value for key, value in env.items() if key.upper() not in ignored}
-        for key, folder in (("NUGET_PACKAGES", "nuget-packages"), ("NUGET_HTTP_CACHE_PATH", "nuget-http"),
+        env["NUGET_PACKAGES"] = str(intake.physical(Path(report["packages_path"])))
+        for key, folder in (("NUGET_HTTP_CACHE_PATH", "nuget-http"),
                             ("NUGET_PLUGINS_CACHE_PATH", "nuget-plugins"), ("DOTNET_CLI_HOME", "dotnet-home")):
             env[key] = str(intake.physical(cache_root / folder))
         env.update(DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_SKIP_FIRST_TIME_EXPERIENCE="1")

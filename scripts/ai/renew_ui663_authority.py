@@ -187,7 +187,23 @@ def refresh_oracle(root, v):
 
 
 def refresh_pin_tests(root, previous, current):
-    """Update only the two active-pin assertions; retain historical test fixtures."""
+    """Update current release and transition assertions. Keep historical fixtures intact."""
+    updates = {}
+    if previous.CORE_RUNTIME_RECIPE_COMMIT != current.CORE_RUNTIME_RECIPE_COMMIT:
+        # The unsigned build pins Core independently of the generated locks.
+        # Verify all three copies before writing any of them.
+        for relative in (
+            ".github/workflows/unsigned-macos-native-build.yml",
+            "scripts/build-unsigned-macos-native.sh",
+            "tests/test_unsigned_macos_native_build.py",
+        ):
+            target = root / relative
+            existing = target.read_bytes()
+            old = previous.CORE_RUNTIME_RECIPE_COMMIT.encode("ascii")
+            new = current.CORE_RUNTIME_RECIPE_COMMIT.encode("ascii")
+            require(existing.count(old) == 1 and new not in existing,
+                    f"unexpected Core recipe in {relative}")
+            updates[target] = existing.replace(old, new)
     replacements = {}
     for name in ("CORE_RUNTIME_SOURCE_COMMIT", "CORE_RUNTIME_RECIPE_COMMIT",
                  "CORE_RUNTIME_PACKAGE_VERSION", "CORE_RUNTIME_PUBLIC_BUNDLE_SHA256",
@@ -201,6 +217,8 @@ def refresh_pin_tests(root, previous, current):
     source = path.read_text()
     lines = source.splitlines(keepends=True)
     names = {"test_current_core_public_release_pins_bind_content_and_consumer_defaults",
+             "test_public_core_bundle_uses_exact_anonymous_recipe_and_digest",
+             "test_canonical_and_ui_package_planes_are_exact_atomic_and_disjoint",
              "test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation"}
     for node in reversed(ast.parse(source).body):
         if isinstance(node, ast.FunctionDef) and node.name in names:
@@ -209,7 +227,11 @@ def refresh_pin_tests(root, previous, current):
             pattern = "|".join(re.escape(key) for key in sorted(replacements, key=len, reverse=True))
             text = re.sub(pattern, lambda match: replacements[match[0]], text)
             lines[node.lineno - 1:node.end_lineno] = [text]
+            names.remove(node.name)
+    require(not names, "active pin tests missing")
     path.write_text("".join(lines))
+    for target, content in updates.items():
+        target.write_bytes(content)
 
 
 def validate_core(v, policy, args):
