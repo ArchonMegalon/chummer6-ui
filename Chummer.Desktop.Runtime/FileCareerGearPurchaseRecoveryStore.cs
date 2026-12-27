@@ -35,6 +35,19 @@ public sealed class FileCareerGearPurchaseRecoveryStore : ICareerGearPurchaseRec
         return read;
     }
 
+    /// <summary>Read-only alias of TryRead (same lease + verification; never mutates).</summary>
+public bool TryPeek(OwnerScope owner, CharacterWorkspaceId workspaceId, out CareerGearPurchasePendingRecovery? pending)
+    {
+        CareerGearPurchasePendingRecovery? found = null;
+        bool read = WithLock(owner.NormalizedValue, owner.IsLocalSingleUser, workspaceId, path =>
+        {
+            found = Read(path, owner.NormalizedValue, owner.IsLocalSingleUser, workspaceId)?.Pending;
+            return true;
+        });
+        pending = found;
+        return read;
+    }
+
     public bool TryAdd(CareerGearPurchasePendingRecovery pending)
     {
         if (!pending.IsValid) return false;

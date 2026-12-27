@@ -545,7 +545,25 @@ public sealed partial class CharacterOverviewPresenter
         }
         if (result.Outcome is not (CharacterCareerGearPurchaseOutcome.Applied or CharacterCareerGearPurchaseOutcome.Replayed) || result.Receipt is null)
         {
-            Publish(State with { Error = "Gear purchase commit unavailable: " + result.Outcome + (result.Error is null ? string.Empty : ": " + result.Error) });
+            // Gen40 item 1: a refusal the service itself declared (Conflict /
+            // NotFound / Unavailable with no dispatch ambiguity) is compatible
+            // with proven pre-dispatch cancellation: when the durable intent
+            // still binds this exact command and a read-only owner-fresh
+            // Lookup proves the Core write never landed (NotFound), the intent
+            // is cleared so the picker stays usable. Any other case keeps the
+            // intent durable for the on-open recovery probe.
+            if (_gearPurchaseCoordinator is { } clearCoordinator && ownerStamp.IsValid
+                && result.Outcome is not CharacterCareerGearPurchaseOutcome.UnknownOutcome
+                && clearCoordinator.TryClearIfPreDispatchCancelled(ownerStamp, wsId, command))
+            {
+                Publish(State with { Error = "Gear purchase was refused before dispatch ("
+                    + result.Outcome + (result.Error is null ? string.Empty : ": " + result.Error)
+                    + "); the pending intent was cleared after proving no commit exists." });
+            }
+            else
+            {
+                Publish(State with { Error = "Gear purchase commit unavailable: " + result.Outcome + (result.Error is null ? string.Empty : ": " + result.Error) });
+            }
             return;
         }
         await CompleteGearPurchasePostCommitAsync(result, wsId, ct).ConfigureAwait(true);

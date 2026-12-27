@@ -262,6 +262,23 @@ public sealed partial class CharacterOverviewPresenter
             or CharacterCareerGearPurchaseOutcome.Corrupt)
         {
             Publish(State with { Error = "Gear purchase outcome stays unresolved; it remains durable for review. Error: " + (reconciled.Error ?? "none") });
+            return;
+        }
+        // Gen40 item 1: NotFound has two meanings, distinguished read-only:
+        // no durable intent = an ordinary open, stays silent; a durable intent
+        // whose Core lookup proves the write never landed = an interrupted
+        // purchase the user must SEE. The notice names the operation and
+        // states funds/inventory are untouched; it never replays anything.
+        if (reconciled.Outcome is CharacterCareerGearPurchaseOutcome.NotFound
+            && coordinator.TryPeekPendingIntent(fresh, id, out var peeked)
+            && peeked is not null && peeked.IsValid
+            && peeked.BelongsTo(fresh.Owner, id))
+        {
+            Publish(State with
+            {
+                Error = "An interrupted gear purchase (operation " + peeked.Command.Request.OperationId
+                    + ") has no committed result. Funds and inventory are untouched; it stays durable for review."
+            });
         }
     }
 }

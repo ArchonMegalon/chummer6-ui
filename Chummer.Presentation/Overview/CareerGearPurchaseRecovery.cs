@@ -42,6 +42,16 @@ public sealed record CareerGearPurchasePendingRecovery(
 public interface ICareerGearPurchaseRecoveryStore
 {
     bool TryRead(OwnerScope owner, CharacterWorkspaceId workspaceId, out CareerGearPurchasePendingRecovery? pending);
+
+    /// <summary>
+    /// Read-only peek used by the on-open recovery probe to distinguish
+    /// "no pending intent" (normal open, stays silent) from "a durable intent
+    /// exists" (the unresolved purchase the user must see). Returns false
+    /// only when the store itself is unavailable; a store that answers with
+    /// no entry returns true with a null entry.
+    /// </summary>
+    bool TryPeek(OwnerScope owner, CharacterWorkspaceId workspaceId, out CareerGearPurchasePendingRecovery? pending);
+
     bool TryAdd(CareerGearPurchasePendingRecovery pending);
     bool TryClear(CareerGearPurchasePendingRecovery expected);
 }
@@ -49,6 +59,11 @@ public interface ICareerGearPurchaseRecoveryStore
 public sealed class UnavailableCareerGearPurchaseRecoveryStore : ICareerGearPurchaseRecoveryStore
 {
     public bool TryRead(OwnerScope owner, CharacterWorkspaceId workspaceId, out CareerGearPurchasePendingRecovery? pending)
+    {
+        pending = null;
+        return false;
+    }
+    public bool TryPeek(OwnerScope owner, CharacterWorkspaceId workspaceId, out CareerGearPurchasePendingRecovery? pending)
     {
         pending = null;
         return false;
