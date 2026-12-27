@@ -1,13 +1,13 @@
 {
   "contract": "chummer6-ui.owner-package-plane-lock/v1",
-  "dependencyAuthorityCacheKey": "40fe2623c22ab3542763a5fa953e243ace630e27dc803bf03fa7218ba7a3533c",
-  "packageRecipeCommit": "9446e2abc4bbd1033ed9c59d5c0f22784ca0523a",
+  "dependencyAuthorityCacheKey": "d064f80f48bee24743350b3582bdff5a61d489cb04d3ce703c8e9fed4dc2b36f",
+  "packageRecipeCommit": "ff18029231b89661c4b1d49261b7b086255c1648",
   "packageRecipePath": "scripts/ai/verify_fresh_checkout_package_plane.py",
-  "packageRecipeSha256": "12a98a495e278f729de58595d0223441aa0ce76f8bf5a6d3be9730da952353d6",
+  "packageRecipeSha256": "1311d84ff4cd74150852c014119691b23380b172f85db6d561e3f9ccc1d1822a",
   "packages": [
     {
       "dependencies": {
-        "Chummer.Engine.Contracts": "0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88"
+        "Chummer.Engine.Contracts": "0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd"
       },
       "fileName": "Chummer.Campaign.Contracts.0.1.0-preview.nupkg",
       "packageId": "Chummer.Campaign.Contracts",
