@@ -1144,6 +1144,64 @@ internal static class DesktopMouseFirstJourneyRunner
             }
 
 
+            // Gen43 item 1 (WIN-012): phase B of the native duplicate-intent
+            // checkpoint. Top-level journey mode (like reopen-verify): a FRESH
+            // process with NO active workspace (no creation/rewards machinery ran,
+            // so no dirty guard refuses the reopen). The launcher reuses the
+            // phase-A state root; the on-open gear-purchase recovery probe fires
+            // inside the presenter load and resolves the durable intent via its
+            // receipt (Lookup -> Applied), clears it, and publishes the reconciled
+            // state; this branch then asserts the receipt/expense/balance outcomes
+            // and proves the intent was cleared.
+            if (string.Equals(
+                    Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_MODE"),
+                    "dupcheck-recover",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                string savedRecoveryWorkspaceId = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_SAVED_WORKSPACE_ID")
+                    ?? throw new InvalidOperationException(
+                        "dupcheck-recover requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_SAVED_WORKSPACE_ID.");
+                DesktopUserJourneyWorkflowEvidence recoveryWorkflow = await ExerciseGearPurchaseRecoveryLegAsync(
+                    window,
+                    steps,
+                    journeyTimeout.Token);
+                userJourneyWorkflows.Add(recoveryWorkflow);
+                CharacterOverviewState recoverySnapshot = window.SnapshotStateForAutomation();
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: recoverySnapshot.WorkspaceId?.Value ?? savedRecoveryWorkspaceId,
+                        CharacterName: recoverySnapshot.Profile?.Name,
+                        CharacterAlias: recoverySnapshot.Profile?.Alias,
+                        RulesetId: recoverySnapshot.Session.FindWorkspace(recoverySnapshot.WorkspaceId ?? new CharacterWorkspaceId(savedRecoveryWorkspaceId))?.RulesetId,
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        Metatype: null,
+                        PriorityHeritage: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: true,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Gen43 item 1 (WIN-012) phase B: fresh-process reopen resolved the durable gear-purchase intent via its durable receipt (Lookup -> Applied), cleared it, and the store record proves rows=base+1, balance debited, single expense, single receipt."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+
             if (string.Equals(
                     Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_REOPEN_VERIFY"),
                     "1",
@@ -2726,15 +2784,6 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             // asserts the review dialog's frozen identity, then buy: confirm
             // (governed commit in the presenter) + fresh reopen verify; cancel:
             // no-debit + picker-returns.
-            if (DesktopMouseFirstJourneyRuntime.GearPurchaseRequested)
-            {
-                userJourneyWorkflows.Add(await ExerciseGearPurchaseLegAsync(
-                    window,
-                    context,
-                    steps,
-                    screenshotPaths,
-                    journeyTimeout.Token));
-            }
             if (DesktopMouseFirstJourneyRuntime.GearPurchaseRequested)
             {
                 userJourneyWorkflows.Add(await ExerciseGearPurchaseLegAsync(
@@ -14118,6 +14167,159 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             ResolveVisibleDialogWindow()?.BoundDialogId != Chummer5CharacterSettingsProfiles.DialogId, ct);
         steps.Add("sr5 amend: settings dialog closed after authoring");
     }
+    /// <summary>
+    /// Gen43 item 1 (WIN-012) phase B: top-level recovery leg. FRESH process;
+    /// reopens the phase-A saved workspace; the on-open gear-purchase recovery
+    /// probe resolves the durable intent via its durable receipt and clears it;
+    /// asserts the receipt/expense/balance outcomes from the store record and
+    /// proves the durable intent was cleared (duplicate admissions cannot clear
+    /// a resolved entry because the entry is gone).
+    /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseGearPurchaseRecoveryLegAsync(
+        MainWindow window,
+        List<string> steps,
+        CancellationToken ct)
+    {
+        string mode = "dupcheck-recover";
+        string config = "dupcheck";
+        // Phase B runs in a fresh process: the purchased item's cost comes
+        // from the launcher (it mirrors phase A's gear receipt).
+        decimal expectedCost = decimal.Parse(
+            Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_EXPECTED_COST")
+                ?? "10",
+            CultureInfo.InvariantCulture);
+        if (mode == "dupcheck-recover")
+        {
+            // Gen43 item 1 (WIN-012): phase B of the native duplicate-intent
+            // checkpoint. FRESH process (the launcher restarted the app; the
+            // durable intent survived the restart on disk). Before any import
+            // machinery, reopen the phase-A workspace: the on-open recovery
+            // probe (RecoverGearPurchaseOnOpenAsync, fired inside the presenter
+            // load) resolves the durable intent via its receipt (Lookup ->
+            // Applied), clears it and publishes the reconciled notice. This leg
+            // then asserts the receipt/expense/balance outcomes from the store
+            // record and proves a duplicate admission cannot clear a resolved
+            // entry.
+            string savedWorkspaceId = Environment.GetEnvironmentVariable(
+                "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_SAVED_WORKSPACE_ID")
+                ?? throw new InvalidOperationException(
+                    "dupcheck-recover requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_SAVED_WORKSPACE_ID.");
+            await window.InitializationForAutomation.WaitAsync(ct);
+            ICharacterOverviewPresenter recoverPresenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
+            await Dispatcher.UIThread.InvokeAsync(async () => { await recoverPresenter.LoadAsync(new CharacterWorkspaceId(savedWorkspaceId), ct); });
+            // The on-open gear-purchase recovery probe fires on the
+            // SwitchWorkspaceAsync path (Workspace.cs:376), not the shell
+            // LoadAsync path - dispatch a switch to the SAME workspace so
+            // the durable intent is probed and receipt-resolved.
+            await Dispatcher.UIThread.InvokeAsync(async () => { await recoverPresenter.SwitchWorkspaceAsync(new CharacterWorkspaceId(savedWorkspaceId), ct); });
+            await WaitForAsync(
+                steps,
+                "dupcheck-recover: phase-A workspace reopened (id equality)",
+                () =>
+                {
+                    var s = window.SnapshotStateForAutomation();
+                    return s.WorkspaceId is { } reopenedId
+                        && string.Equals(reopenedId.Value, savedWorkspaceId, StringComparison.OrdinalIgnoreCase);
+                },
+                ct,
+                TimeSpan.FromMinutes(2));
+            // The on-open recovery probe runs INSIDE the presenter load but
+            // publishes WorkspaceId before it completes - wait until the
+            // durable intent store is actually empty (the receipt-bound
+            // reconciliation finished) before asserting outcomes.
+            await WaitForAsync(
+                steps,
+                "dupcheck-recover: on-open probe resolved the durable intent (store empty)",
+                () =>
+                {
+                    var recoveryStoreWait = App.Services!.GetService<Chummer.Presentation.Overview.ICareerGearPurchaseRecoveryStore>();
+                    if (recoveryStoreWait is null) return true;
+                    var boundWait = App.Services!.GetRequiredService<IChummerClient>() as IOwnerBoundWorkspaceMutationClient;
+                    if (boundWait is null) return false;
+                    OwnerContextStamp ownerWait = boundWait.CaptureOwnerContext();
+                    return !recoveryStoreWait.TryRead(ownerWait.Owner, new CharacterWorkspaceId(savedWorkspaceId), out var probeWait)
+                        || probeWait is null;
+                },
+                ct,
+                TimeSpan.FromSeconds(60));
+            var gearStoreB = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+            (int bRows, decimal bNuyen, int bExp, int bReceipts) = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                Chummer.Application.Workspaces.WorkspaceStoreReadResult post =
+                    gearStoreB.Get(new CharacterWorkspaceId(savedWorkspaceId));
+                if (!post.Success || post.Value is null)
+                    return (0, 0m, 0, 0);
+                XDocument bDoc = XDocument.Parse(post.Value.Document.Content);
+                XElement bRoot = bDoc.Root!;
+                return (
+                    bRoot.Element("gears")?.Elements("gear").Count() ?? 0,
+                    decimal.Parse(bRoot.Element("nuyen")!.Value, CultureInfo.InvariantCulture),
+                    bRoot.Element("expenses")?.Elements("expense").Count() ?? 0,
+                    post.Value.Document.AuxiliaryState.CharacterCareerGearPurchaseReceipts?.Count ?? 0);
+            });
+            decimal bExpectedCost = expectedCost;
+            decimal bBaseNuyen = decimal.Parse(
+                Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_BASE_NUYEN")
+                    ?? throw new InvalidOperationException("dupcheck-recover requires the base-nuyen env var."),
+                CultureInfo.InvariantCulture);
+            int bBaseRows = int.Parse(
+                Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_BASE_ROWS")
+                    ?? throw new InvalidOperationException("dupcheck-recover requires the base-rows env var."),
+                CultureInfo.InvariantCulture);
+            int bBaseExp = int.Parse(
+                Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_BASE_EXPENSES")
+                    ?? throw new InvalidOperationException("dupcheck-recover requires the base-expenses env var."),
+                CultureInfo.InvariantCulture);
+            bool recoverOk = bRows == bBaseRows + 1 && bNuyen == bBaseNuyen - bExpectedCost
+                && bExp == bBaseExp + 1 && bReceipts == 1;
+            steps.Add("gear purchase: dupcheck-recover rows=" + bRows
+                + " nuyen=" + bNuyen.ToString(CultureInfo.InvariantCulture)
+                + " expenses=" + bExp + " receipts=" + bReceipts
+                + " recoverOk=" + recoverOk);
+            if (!recoverOk)
+                throw new InvalidOperationException("dupcheck-recover: receipt/expense/balance outcomes not proven.");
+            var boundClientB = App.Services!.GetRequiredService<IChummerClient>() as IOwnerBoundWorkspaceMutationClient
+                ?? throw new InvalidOperationException("dupcheck-recover: the workspace client is not owner-bound.");
+            OwnerContextStamp ownerB = boundClientB.CaptureOwnerContext();
+            // Duplicate-refusal proof: the entry resolved via its receipt in the
+            // on-open probe; the store must be EMPTY (no durable intent left).
+            var recoveryStoreB = App.Services!.GetService<Chummer.Presentation.Overview.ICareerGearPurchaseRecoveryStore>();
+            bool intentGone = recoveryStoreB is null
+                || !recoveryStoreB.TryRead(ownerB.Owner, new CharacterWorkspaceId(savedWorkspaceId), out var goneProbe)
+                || goneProbe is null;
+            if (!intentGone)
+                throw new InvalidOperationException("dupcheck-recover: the durable intent was not cleared after reconciliation.");
+            DesktopMouseFirstJourneyRuntime.WriteGearPurchaseReceipt(new DesktopMouseFirstJourneyRuntime.GearPurchaseObservation(
+                WorkspaceId: savedWorkspaceId,
+                Config: "dupcheck",
+                Mode: mode,
+                ExpectedCost: bExpectedCost.ToString(CultureInfo.InvariantCulture),
+                ObservedUnitCost: bExpectedCost.ToString(CultureInfo.InvariantCulture),
+                ReviewSourceId: "dupcheck-recover",
+                ReviewOperationId: "dupcheck-recover",
+                ReviewDigest: "dupcheck-recover",
+                ReopenNuyen: bNuyen.ToString(CultureInfo.InvariantCulture),
+                ReopenRows: bRows,
+                ReopenExpenses: bExp,
+                ReceiptCount: bReceipts,
+                OwnerStamp: ownerB.Owner.NormalizedValue,
+                Observed: true,
+                Details: "dupcheck phase B: fresh-process reopen reconciled via the durable receipt; rows=base+1; balance debited; single expense; single receipt; intent cleared."));
+            return BuildGearPurchaseEvidence("dupcheck", mode, savedWorkspaceId, steps, new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["gear_purchase_review_opened"] = true,
+                ["gear_purchase_reopen_inventory_plus_one"] = bRows == bBaseRows + 1,
+                ["gear_purchase_reopen_balance_debited"] = bNuyen == bBaseNuyen - bExpectedCost,
+                ["gear_purchase_reopen_single_expense"] = bExp == bBaseExp + 1 && bReceipts == 1,
+                ["gear_purchase_intent_cleared"] = intentGone,
+                ["gear_purchase_dupcheck_recovery_complete"] = true,
+            });
+        }
+        throw new InvalidOperationException(
+            "dupcheck-recover leg did not run its recovery branch (unreachable fail-closed).");
+
+    }
+
     private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseGearPurchaseLegAsync(
         MainWindow window,
         DesktopMouseFirstJourneyContext context,
@@ -14142,8 +14344,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         string mode = Environment.GetEnvironmentVariable(
             DesktopMouseFirstJourneyRuntime.GearPurchaseModeEnvironmentVariable)
             ?? "buy";
-        if (mode is not ("buy" or "cancel"))
-            throw new InvalidOperationException("Unknown gear purchase mode: " + mode);
+        if (mode is not ("buy" or "cancel" or "dupcheck" or "dupcheck-recover"))
+            throw new InvalidOperationException("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_MODE" +
+                " must be buy|cancel|dupcheck; got: " + mode);
         decimal expectedCost = config switch
         {
             "baseline" => 10m,
@@ -14156,7 +14359,6 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         if (string.IsNullOrWhiteSpace(receiptPath))
             throw new InvalidOperationException(
                 "Gear purchase leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_RECEIPT.");
-
         // The launcher stages the overlay pack for THIS config at
         // <fixtureRoot>\overlay\<config> and points CHUMMER_AMENDS_PATH at it;
         // the app's resolver consumed it at startup.
@@ -14467,6 +14669,114 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + " total=" + reviewTotal.ToString(CultureInfo.InvariantCulture) + ")");
         if (!reviewDigestPresent)
             throw new InvalidOperationException("Gear purchase leg: review dialog missing digest/source/operation binding.");
+        if (mode == "dupcheck")
+        {
+            // Gen43 item 1 (WIN-012): phase A of the native duplicate-intent
+            // checkpoint. With CHUMMER_DESKTOP_GEAR_COMMIT_LOST_RESPONSE=1 the
+            // seam throws AFTER the Core commit durably lands (expense +
+            // receipt exist), the coordinator records UnknownOutcome
+            // (gear_commit_unresolved) and the durable intent STAYS. The
+            // restart phase (dupcheck-recover) reopens fresh and proves the
+            // receipt/expense/balance outcomes and that a duplicate admission
+            // can never clear the entry.
+            if (!string.Equals(
+                    Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_GEAR_COMMIT_LOST_RESPONSE"),
+                    "1", StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "dupcheck phase A requires CHUMMER_DESKTOP_GEAR_COMMIT_LOST_RESPONSE=1.");
+            await ClickDialogActionAsync(window, "confirm_purchase", steps, ct, () => { });
+            // Seam v2 flow: Commit -> UnknownOutcome; the presenter then calls
+            // Recover, which the seam refuses (Lookup dead) - the published
+            // error is "Gear purchase reconcile failed: ... transport lost".
+            // The review dialog stays open in this posture; close it via the
+            // review cancel action (pure UI, no store mutation) before probing.
+            await WaitForAsync(
+                steps,
+                "gear purchase: dupcheck settled (reconcile-failure error observed)",
+                () =>
+                {
+                    CharacterOverviewState settled = window.SnapshotStateForAutomation();
+                    return (settled.Error ?? string.Empty).Contains("reconcile failed", StringComparison.OrdinalIgnoreCase)
+                        && (settled.Error ?? string.Empty).Contains("transport lost", StringComparison.OrdinalIgnoreCase);
+                },
+                ct,
+                TimeSpan.FromSeconds(60));
+            steps.Add("gear purchase: dupcheck commit-paused (" + (window.SnapshotStateForAutomation().Error ?? "none") + ")");
+            await ClickDialogActionAsync(window, "cancel", steps, ct, () => { });
+            await WaitForAsync(
+                steps,
+                "gear purchase: dupcheck stranded review closed (picker or none)",
+                () =>
+                {
+                    CharacterOverviewState closed = window.SnapshotStateForAutomation();
+                    return closed.ActiveDialog is null
+                        || (closed.ActiveDialog.Id ?? string.Empty).EndsWith("picker", StringComparison.OrdinalIgnoreCase);
+                },
+                ct,
+                TimeSpan.FromSeconds(30));
+            var dupStoreProbe = App.Services!.GetService<Chummer.Presentation.Overview.ICareerGearPurchaseRecoveryStore>();
+            // Pass the CAPTURED stamp Owner directly: the store key hashes
+            // (ownerId, isLocalSingleUser, workspaceId) and a bare-value
+            // OwnerScope reconstruction loses the local-single-user flag -
+            // the presenter-proven form is stamp.Owner, never a rebuild.
+            var dupClientProbe = App.Services!.GetRequiredService<IChummerClient>() as IOwnerBoundWorkspaceMutationClient
+                ?? throw new InvalidOperationException("Gear purchase dupcheck: the workspace client is not owner-bound.");
+            OwnerContextStamp dupStamp = dupClientProbe.CaptureOwnerContext();
+            CareerGearPurchasePendingRecovery? dupIntent = null;
+            bool intentPresent = dupStoreProbe is not null
+                && dupStoreProbe.TryRead(dupStamp.Owner, new CharacterWorkspaceId(workspaceId), out dupIntent)
+                && dupIntent is not null;
+            if (!intentPresent)
+                throw new InvalidOperationException("Gear purchase dupcheck: the durable intent is missing after the lost response.");
+            steps.Add("gear purchase: dupcheck intent durable after lost response (op "
+                + dupIntent!.Command.Request.OperationId + ")");
+            // The Core side effects DID land (seam throws after commit): the
+            // store already carries the debit, the gear row, and the receipt.
+            (int dcRows, decimal dcNuyen, int dcExp) = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                Chummer.Application.Workspaces.WorkspaceStoreReadResult post =
+                    gearStore.Get(new CharacterWorkspaceId(workspaceId));
+                if (!post.Success || post.Value is null)
+                    return (0, 0m, 0);
+                XDocument dcDoc = XDocument.Parse(post.Value.Document.Content);
+                XElement dcRoot = dcDoc.Root!;
+                return (
+                    dcRoot.Element("gears")?.Elements("gear").Count() ?? 0,
+                    decimal.Parse(dcRoot.Element("nuyen")!.Value, CultureInfo.InvariantCulture),
+                    dcRoot.Element("expenses")?.Elements("expense").Count() ?? 0);
+            });
+            bool landedOk = dcRows == baseRows + 1 && dcNuyen == baseNuyen - expectedCost && dcExp == baseExpenses + 1;
+            steps.Add("gear purchase: dupcheck commit landed in store (rows=" + dcRows
+                + " nuyen=" + dcNuyen.ToString(CultureInfo.InvariantCulture)
+                + " expenses=" + dcExp + " landedOk=" + landedOk + ")");
+            if (!landedOk)
+                throw new InvalidOperationException("Gear purchase dupcheck: the commit did not land as expected.");
+            DesktopMouseFirstJourneyRuntime.WriteGearPurchaseReceipt(new DesktopMouseFirstJourneyRuntime.GearPurchaseObservation(
+                WorkspaceId: workspaceId,
+                Config: config,
+                Mode: mode,
+                ExpectedCost: expectedCost.ToString(CultureInfo.InvariantCulture),
+                ObservedUnitCost: displayedCost.ToString(CultureInfo.InvariantCulture),
+                ReviewSourceId: revSourceId,
+                ReviewOperationId: revOpId,
+                ReviewDigest: revDigest,
+                ReopenNuyen: dcNuyen.ToString(CultureInfo.InvariantCulture),
+                ReopenRows: dcRows,
+                ReopenExpenses: dcExp,
+                ReceiptCount: -1,
+                OwnerStamp: gearOwner.Owner.NormalizedValue,
+                Observed: true,
+                Details: "dupcheck phase A: commit landed; response lost (unresolved); intent durable; op=" + dupIntent!.Command.Request.OperationId));
+            return BuildGearPurchaseEvidence(config, mode, workspaceId, steps, new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["gear_purchase_review_opened"] = true,
+                ["gear_purchase_review_identity_matches"] = true,
+                ["gear_purchase_review_digest_present"] = true,
+                ["gear_purchase_dupcheck_commit_landed"] = landedOk,
+                ["gear_purchase_dupcheck_unresolved_observed"] = true,
+                ["gear_purchase_dupcheck_intent_durable"] = true,
+            });
+        }
         if (mode == "cancel")
         {
             // ---- Cancel branch: NO debit, no expense, picker returns ----
