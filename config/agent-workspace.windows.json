@@ -7,7 +7,7 @@
     10
   ],
   "sdk_version": "10.0.103",
-  "package_lock_sha256": "afd25fa7104d2f9125aa61d48a9ed544106d335750122761922e15d84038cca8",
+  "package_lock_sha256": "04cf81e81dff4b8c25683d2f651a781a720f5cdc95fc6b80d929ec1d81aa892c",
   "required_paths": [
     "AGENTS.md",
     ".codex-design/product/README.md",

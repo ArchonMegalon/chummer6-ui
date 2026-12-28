@@ -16,8 +16,8 @@ from xml.sax.saxutils import quoteattr
 
 
 ROOT = Path(__file__).resolve().parents[2]
-LOCK_DIGEST = "afd25fa7104d2f9125aa61d48a9ed544106d335750122761922e15d84038cca8"
-REVIEWED_INPUTS = "f5dace7af8e1cfd02b6dab1ec31d7ab03b765006e9a8e4bb1860fa5b5489c426"
+LOCK_DIGEST = "04cf81e81dff4b8c25683d2f651a781a720f5cdc95fc6b80d929ec1d81aa892c"
+REVIEWED_INPUTS = "53e31e6d2b11c3246598fbf76556e37e3c5255f0d12a4a0258955a9a26b5fc89"
 RECIPE = "scripts/ai/verify_fresh_checkout_package_plane.py"
 PLANE = "config/package-plane.lock.json"
 PRODUCER = "config/ui-owner-package-plane.lock.json"

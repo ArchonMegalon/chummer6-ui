@@ -412,6 +412,14 @@ ALLOWED_RECIPE_PATHS = frozenset(
         "Chummer.Tests/InProcessWorkspaceContinuationTests.cs",
         "Chummer.Tests/DesktopInstallLinkingRuntimeTests.cs",
         "Chummer.Tests/Presentation/CharacterOverviewPresenterTests.cs",
+        "Chummer.Desktop.Runtime/CareerGearPurchaseOwnerScope.cs",
+        "Chummer.Desktop.Runtime/FileCareerGearPurchaseRecoveryStore.cs",
+        "Chummer.Presentation/Overview/CareerGearPurchaseCoordinator.cs",
+        "Chummer.Presentation/Overview/CareerGearPurchaseRecovery.cs",
+        "Chummer.Tests/Presentation/CareerGearPurchaseRecoveryStoreTests.cs",
+        "Chummer.Tests/Presentation/CareerGearPurchaseRestartVisibilityTests.cs",
+        "Chummer.Tests/Presentation/GearCatalogAsyncLoadPresenterTests.cs",
+        "Chummer.Tests/Presentation/GearPurchaseDialogFeedSeamTests.cs",
         "Chummer.Tests/Presentation/CharacterCreationLifestylesOwnerTests.cs",
         "Chummer.Tests/Chummer.Tests.csproj",
         "Chummer.Tests/Presentation/DesktopDialogFactoryTests.cs",
@@ -931,15 +939,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '3d0780c2fecd32589e5212336db71605a79fe654',
-                   'commit': '0e6f8ee001946fbe9005ca2404ea0581c5a19b3d',
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '723182c3d4059dd1a340f8833c7a4de3a8b717ab',
+                   'commit': '075bb742252146e42a89572477374e27a36ad795',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': 'f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71',
-                   'rawSizeBytes': 82354,
-                   'semanticCanonicalSha256': 'f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71',
-                   'semanticCanonicalSizeBytes': 82354,
-                   'tree': '0b4883b9eeacced8148e769515b53242f8b75f88'},
+                   'rawSha256': '7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8',
+                   'rawSizeBytes': 83477,
+                   'semanticCanonicalSha256': '7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8',
+                   'semanticCanonicalSizeBytes': 83477,
+                   'tree': '3be0087e6eb2d328fd7fcaeab1154b976e479275'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 

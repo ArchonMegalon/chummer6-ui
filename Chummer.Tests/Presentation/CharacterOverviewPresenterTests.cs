@@ -7440,7 +7440,7 @@ public class CharacterOverviewPresenterTests
     }
 
 
-    private class FakeChummerClient : IChummerClient
+    internal class FakeChummerClient : IChummerClient
     {
 
         private string _name = "Troy Simmons";

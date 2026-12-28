@@ -46,15 +46,15 @@ SEALED_NEXT_AUTHORITY_ORACLE_PATH = "config/ui-next-authority-oracle-v10.json"
 SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
     "chummer6-ui.sealed-next-authority-cache-production/v1"
 )
-SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '3d0780c2fecd32589e5212336db71605a79fe654',
-                   'commit': '0e6f8ee001946fbe9005ca2404ea0581c5a19b3d',
+SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '723182c3d4059dd1a340f8833c7a4de3a8b717ab',
+                   'commit': '075bb742252146e42a89572477374e27a36ad795',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': 'f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71',
-                   'rawSizeBytes': 82354,
-                   'semanticCanonicalSha256': 'f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71',
-                   'semanticCanonicalSizeBytes': 82354,
-                   'tree': '0b4883b9eeacced8148e769515b53242f8b75f88'},
+                   'rawSha256': '7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8',
+                   'rawSizeBytes': 83477,
+                   'semanticCanonicalSha256': '7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8',
+                   'semanticCanonicalSizeBytes': 83477,
+                   'tree': '3be0087e6eb2d328fd7fcaeab1154b976e479275'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 SPLIT_PRESEAL_VERIFIER_PATH = Path(__file__).with_name(
@@ -322,7 +322,8 @@ FOCUSED_EXISTING_OWNER_REGRESSION_TESTS = (
 # Seven Play, six roster, two startup and thirteen transfer cases are linked.
 # The shared full-suite floor is also enforced by the pinned manual runner.
 # Focused class minimums and exact source counts track additions independently.
-FULL_PRODUCT_TEST_MINIMUM_TESTS = 984
+# SR5 gear adds six store, twelve restart, twelve catalog and seven picker cases.
+FULL_PRODUCT_TEST_MINIMUM_TESTS = 1021
 PRODUCT_TEST_ASSEMBLY = (
     "Chummer.Product.UnitTests/bin/Release/net10.0/Chummer.Product.UnitTests.dll"
 )
@@ -423,6 +424,10 @@ EXPECTED_TEST_COMPILE_ITEMS = {
     "../Chummer.Tests/Presentation/Sr5LocalPlayJournalCapacityTests.cs": "Presentation/Sr5LocalPlayJournalCapacityTests.cs",
     "../Chummer.Tests/Presentation/Sr5LocalPlayPresenterIsolationTests.cs": "Presentation/Sr5LocalPlayPresenterIsolationTests.cs",
     "../Chummer.Tests/Presentation/CharacterOverviewPresenterTests.cs": "Presentation/CharacterOverviewPresenterTests.cs",
+    "../Chummer.Tests/Presentation/CareerGearPurchaseRecoveryStoreTests.cs": "Presentation/CareerGearPurchaseRecoveryStoreTests.cs",
+    "../Chummer.Tests/Presentation/CareerGearPurchaseRestartVisibilityTests.cs": "Presentation/CareerGearPurchaseRestartVisibilityTests.cs",
+    "../Chummer.Tests/Presentation/GearCatalogAsyncLoadPresenterTests.cs": "Presentation/GearCatalogAsyncLoadPresenterTests.cs",
+    "../Chummer.Tests/Presentation/GearPurchaseDialogFeedSeamTests.cs": "Presentation/GearPurchaseDialogFeedSeamTests.cs",
     "../Chummer.Tests/Presentation/CharacterCreationLifestylesOwnerTests.cs": "Presentation/CharacterCreationLifestylesOwnerTests.cs",
     "../Chummer.Tests/Presentation/WorkspaceOverviewLoaderTests.cs": "Presentation/WorkspaceOverviewLoaderTests.cs",
     "../Chummer.Tests/Presentation/WorkspaceXmlMutationCatalogTests.cs": "Presentation/WorkspaceXmlMutationCatalogTests.cs",
@@ -678,6 +683,14 @@ EXPECTED_CONSUMER_SOURCE_FILES = frozenset(
         "Chummer.Tests/Presentation/CareerSkillSpecializationParityTests.cs",
         "Chummer.Tests/Presentation/CareerWeaponFireParityTests.cs",
         "Chummer.Tests/Presentation/CharacterOverviewPresenterTests.cs",
+        "Chummer.Desktop.Runtime/CareerGearPurchaseOwnerScope.cs",
+        "Chummer.Desktop.Runtime/FileCareerGearPurchaseRecoveryStore.cs",
+        "Chummer.Presentation/Overview/CareerGearPurchaseCoordinator.cs",
+        "Chummer.Presentation/Overview/CareerGearPurchaseRecovery.cs",
+        "Chummer.Tests/Presentation/CareerGearPurchaseRecoveryStoreTests.cs",
+        "Chummer.Tests/Presentation/CareerGearPurchaseRestartVisibilityTests.cs",
+        "Chummer.Tests/Presentation/GearCatalogAsyncLoadPresenterTests.cs",
+        "Chummer.Tests/Presentation/GearPurchaseDialogFeedSeamTests.cs",
         "Chummer.Tests/Presentation/CharacterCreationLifestylesOwnerTests.cs",
         "Chummer.Tests/Presentation/DesktopDialogFactoryTests.cs",
         "Chummer.Tests/Presentation/WorkspaceOverviewLoaderTests.cs",

@@ -259,6 +259,10 @@
     <Compile Include="Presentation\CharacterOverviewStateBridgeTests.cs" />
     <Compile Include="Presentation\CharacterOverviewViewModelAdapterTests.cs" />
     <Compile Include="Presentation\CharacterOverviewPresenterTests.cs" />
+    <Compile Include="Presentation\CareerGearPurchaseRecoveryStoreTests.cs" />
+    <Compile Include="Presentation\CareerGearPurchaseRestartVisibilityTests.cs" />
+    <Compile Include="Presentation\GearCatalogAsyncLoadPresenterTests.cs" />
+    <Compile Include="Presentation\GearPurchaseDialogFeedSeamTests.cs" />
     <Compile Include="Presentation\Sr6CareerAttributeRecoveryStoreTests.cs" />
     <Compile Include="Presentation\CareerRewardRecoveryStoreTests.cs" />
     <Compile Include="Presentation\CareerQualityWorkflowTests.cs" />
