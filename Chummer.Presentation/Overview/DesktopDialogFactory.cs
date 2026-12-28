@@ -43,13 +43,67 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string Availability,
         decimal BaseCost,
         bool Affordable,
-        Guid? SourceId = null)
+        Guid? SourceId = null,
+        // T105: Core quote attestation. QuotedUnitCost is the real Core quote
+        // for the exact QuotedInputs (rating/quantity/markup/discount); when
+        // present the picker renders it verbatim and never computes a price.
+        decimal? QuotedUnitCost = null,
+        string? QuotedRating = null,
+        string? QuotedQuantity = null,
+        string? QuotedMarkupPercent = null,
+        bool? QuotedBlackMarketDiscount = null,
+        string? QuotedPreviewDigest = null,
+        // T105: row-level Core support flags and Core-bounded inputs.
+        decimal? MarkupMinimum = null,
+        decimal? MarkupMaximum = null,
+        bool? BlackMarketSupported = null,
+        int? RatingMinimum = null,
+        int? RatingMaximum = null,
+        decimal? QuantityMinimum = null,
+        decimal? QuantityMaximum = null,
+        decimal? QuantityDefault = null,
+        bool? StackSupported = null,
+        bool? ParentGearSupported = null,
+        // T105: the immutable catalog selection issued by QueryCatalog,
+        // scalarized. All six fields present -> the presenter may pass the
+        // 3-arg Preview with this exact selection; any field missing -> the
+        // row quotes through the 1-arg overload (binding-less rows).
+        string? SelectionOwnerId = null,
+        long? SelectionRevision = null,
+        string? SelectionSourceDigest = null,
+        string? SelectionAuxiliaryDigest = null,
+        string? SelectionRuleDigest = null,
+        string? SelectionRuntimeDigest = null)
     {
+        public bool HasSelection =>
+            !string.IsNullOrWhiteSpace(SelectionOwnerId)
+            && SelectionRevision is > 0
+            && !string.IsNullOrWhiteSpace(SelectionSourceDigest)
+            && !string.IsNullOrWhiteSpace(SelectionAuxiliaryDigest)
+            && !string.IsNullOrWhiteSpace(SelectionRuleDigest)
+            && !string.IsNullOrWhiteSpace(SelectionRuntimeDigest);
         public static GearCatalogPayloadRow FromDialogRow(DesktopDialogGearCatalogRow row) =>
             new(row.Name, row.Group, row.Branch, row.Book, row.Source, row.Availability, row.BaseCost, row.Affordable, row.SourceId);
 
         public DesktopDialogGearCatalogRow ToDialogRow() =>
-            new(Name, Group, Branch, Book, Source, Availability, BaseCost, Affordable, SourceId);
+            new(Name, Group, Branch, Book, Source, Availability, BaseCost, Affordable, SourceId,
+                QuotedUnitCost, QuotedRating, QuotedQuantity, QuotedMarkupPercent, QuotedBlackMarketDiscount,
+                QuotedPreviewDigest, MarkupMinimum, MarkupMaximum, BlackMarketSupported, RatingMinimum,
+                RatingMaximum, QuantityMinimum, QuantityMaximum, QuantityDefault, StackSupported,
+                ParentGearSupported, SelectionOwnerId, SelectionRevision, SelectionSourceDigest,
+                SelectionAuxiliaryDigest, SelectionRuleDigest, SelectionRuntimeDigest);
+
+        // T105: true when the visible price must come from a Core quote bound
+        // to exactly the currently displayed inputs; any input mismatch makes
+        // the displayed price stale until a fresh quote lands.
+        public bool MatchesQuotedInputs(int rating, decimal quantity, decimal markupPercent, bool blackMarket)
+            => QuotedUnitCost is not null
+                && string.Equals(QuotedRating, rating.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                && string.Equals(QuotedQuantity, quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                && string.Equals(QuotedMarkupPercent, markupPercent.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                && QuotedBlackMarketDiscount == blackMarket;
+
+        public bool HasCoreQuote => QuotedUnitCost is not null && !string.IsNullOrWhiteSpace(QuotedPreviewDigest);
     }
 
     /// <summary>Serialize rows into the hidden payload field value.</summary>
@@ -105,9 +159,50 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         string Availability,
         decimal BaseCost,
         bool Affordable,
-        Guid? SourceId = null)
+        Guid? SourceId = null,
+        // T105 quote/option attestation copied from the payload row (null on
+        // legacy sample rows -> ungoverned legacy posture).
+        decimal? QuotedUnitCost = null,
+        string? QuotedRating = null,
+        string? QuotedQuantity = null,
+        string? QuotedMarkupPercent = null,
+        bool? QuotedBlackMarketDiscount = null,
+        string? QuotedPreviewDigest = null,
+        decimal? MarkupMinimum = null,
+        decimal? MarkupMaximum = null,
+        bool? BlackMarketSupported = null,
+        int? RatingMinimum = null,
+        int? RatingMaximum = null,
+        decimal? QuantityMinimum = null,
+        decimal? QuantityMaximum = null,
+        decimal? QuantityDefault = null,
+        bool? StackSupported = null,
+        bool? ParentGearSupported = null,
+        string? SelectionOwnerId = null,
+        long? SelectionRevision = null,
+        string? SelectionSourceDigest = null,
+        string? SelectionAuxiliaryDigest = null,
+        string? SelectionRuleDigest = null,
+        string? SelectionRuntimeDigest = null)
     {
-        public string CandidateLine => Name + " — " + Branch + " — " + FormatNuyen(BaseCost);
+        public string CandidateLine => Name + " - " + Branch + " - " + FormatNuyen(BaseCost);
+
+        public bool HasCoreQuote => QuotedUnitCost is not null && !string.IsNullOrWhiteSpace(QuotedPreviewDigest);
+
+        public bool HasSelection =>
+            !string.IsNullOrWhiteSpace(SelectionOwnerId)
+            && SelectionRevision is > 0
+            && !string.IsNullOrWhiteSpace(SelectionSourceDigest)
+            && !string.IsNullOrWhiteSpace(SelectionAuxiliaryDigest)
+            && !string.IsNullOrWhiteSpace(SelectionRuleDigest)
+            && !string.IsNullOrWhiteSpace(SelectionRuntimeDigest);
+
+        public bool MatchesQuotedInputs(int rating, decimal quantity, decimal markupPercent, bool blackMarket)
+            => QuotedUnitCost is not null
+                && string.Equals(QuotedRating, rating.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                && string.Equals(QuotedQuantity, quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                && string.Equals(QuotedMarkupPercent, markupPercent.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                && QuotedBlackMarketDiscount == blackMarket;
 
         public int AvailScore
         {
@@ -5272,7 +5367,39 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
 
         var selected = filtered.FirstOrDefault(option => string.Equals(option.Name, requestedName, StringComparison.OrdinalIgnoreCase))
             ?? filtered[0];
-        decimal cost = freeItem ? 0m : selected.BaseCost * (1m + (markupPercent / 100m)) * (blackMarket ? 0.9m : 1m);
+        // T105: governed career rebuild. When the selected payload row carries
+        // a Core quote, the visible price IS that quote for exactly the
+        // displayed inputs; local math never produces a price here. Input
+        // mismatches keep the quote value visible but flag it stale, and swap
+        // the Add actions for a refresh action until a fresh Core quote lands
+        // via the presenter.
+        bool governed = selected.HasCoreQuote;
+        decimal cost;
+        string costNote;
+        bool quoteCurrent = false;
+        if (governed)
+        {
+            int govRating = DesktopDialogFieldValueParser.ParseInt(dialog, "uiGearRating", 0);
+            decimal govQuantity = ParseDecimalField(dialog, "uiGearQuantity", 1m);
+            decimal govMarkup = ParseDecimalField(dialog, "uiGearMarkup", 0m);
+            bool govBlackMarket = DesktopDialogFieldValueParser.ParseBool(dialog, "uiGearBlackMarketDiscount", false);
+            quoteCurrent = selected.MatchesQuotedInputs(govRating, govQuantity, govMarkup, govBlackMarket);
+            cost = selected.QuotedUnitCost ?? 0m;
+            costNote = quoteCurrent
+                ? "Core quote " + FormatNuyen(cost)
+                : "Core quote pending - refresh required";
+        }
+        else
+        {
+            // Legacy posture (no payload row): sample-catalog math exactly as
+            // before, pinned by parity tests.
+            cost = freeItem ? 0m : selected.BaseCost * (1m + (markupPercent / 100m)) * (blackMarket ? 0.9m : 1m);
+            costNote = string.Empty;
+        }
+        bool blackMarketSupported = selected.BlackMarketSupported ?? false;
+        bool stackSupported = selected.StackSupported ?? false;
+        bool parentGearSupported = selected.ParentGearSupported ?? false;
+        string costText = governed && !selected.HasCoreQuote ? "unavailable" : FormatNuyen(cost);
         string effectiveCategory = MatchesSelectionCategory(category, selected.Branch, selected.Group)
             ? category
             : selected.Branch;
@@ -5282,20 +5409,26 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             ("Selected", selected.Name),
             ("Category", selected.Group),
             ("Availability", selected.Availability),
-            ("Cost", FormatNuyen(cost)),
+            ("Cost", costText),
             ("Book", selected.Book));
         string searchScope = BuildSelectionSearchScope(searchInCategoryOnly);
         string selectionTrail = BuildGridValue(
             ("Category Path", BuildSelectionCategoryPath("Gear", selected.Group, selected.Branch, selected.Name)),
             ("Search Scope", searchScope),
             ("Selected Entry", selected.Name),
-            ("Follow-through", "Stack and discount stay live"));
+            governed ? ("Pricing", costNote) : ("Follow-through", "Stack and discount stay live"));
         string filterSummary = $"Filtered Catalog | {filtered.Length} shown / {options.Length} total{Environment.NewLine}Category Path | {BuildSelectionCategoryPath("Gear", selected.Group, selected.Branch)}{Environment.NewLine}Filters | availability, source, and pricing stay live";
-        string liveRecalc = BuildGridValue(
-            ("Recalculated Cost", FormatNuyen(cost)),
-            ("Free Item", freeItem ? "Yes" : "No"),
-            ("Black Market", blackMarket ? "Yes" : "No"),
-            ("Add Again", "Stays open"));
+        string liveRecalc = governed
+            ? BuildGridValue(
+                ("Cost", costText),
+                ("Price Basis", costNote),
+                ("Black Market", blackMarket ? (blackMarketSupported ? "Yes" : "Yes (refused by Core)") : "No"),
+                ("Stacking", stackSupported ? "Available" : "Not supported by Core"))
+            : BuildGridValue(
+                ("Recalculated Cost", FormatNuyen(cost)),
+                ("Free Item", freeItem ? "Yes" : "No"),
+                ("Black Market", blackMarket ? "Yes" : "No"),
+                ("Add Again", "Stays open"));
         string categoryCommands = BuildSelectionList(
         [
             $"Group | {selected.Group}",
@@ -5311,23 +5444,49 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             $"Use OK once or Add & More to keep shopping in {selected.Branch}",
             "Keep quantity, markup, and source visible while confirming"
         ]);
+        string BrowsePrice(DesktopDialogGearCatalogRow option) => governed
+            ? (string.Equals(option.Name, selected.Name, StringComparison.OrdinalIgnoreCase)
+                ? costText
+                : "select to price")
+            : FormatNuyen(freeItem ? 0m : option.BaseCost * (blackMarket ? 0.9m : 1m));
         string browseGrid = BuildSelectionBrowseGrid(
             filtered.Take(3).Select(option => (
                 option.Name,
                 option.Branch,
                 option.Availability,
-                FormatNuyen(freeItem ? 0m : option.BaseCost * (blackMarket ? 0.9m : 1m))
+                BrowsePrice(option)
             )).ToArray());
 
+        DesktopDialogField[] governedFields = governed
+            ? dialog.Fields.Select(field =>
+        {
+            // T105: unsupported career-path options are explicitly disabled
+            // (read-only forced-off toggles) rather than silently ignored.
+            if (string.Equals(field.Id, "uiGearFreeItem", StringComparison.Ordinal))
+                return field with { Value = "false", IsReadOnly = true, Label = "Free Item (not supported)" };
+            if (string.Equals(field.Id, "uiGearStack", StringComparison.Ordinal))
+                return field with { Value = "false", IsReadOnly = true, Label = stackSupported ? "Stack" : "Stack (not supported)" };
+            if (string.Equals(field.Id, "uiGearDoItYourself", StringComparison.Ordinal))
+                return field with { Value = "false", IsReadOnly = true, Label = "Do It Yourself (not supported)" };
+            if (string.Equals(field.Id, "uiGearBlackMarketDiscount", StringComparison.Ordinal))
+                return field with { Label = blackMarketSupported ? "Black Market Discount" : "Black Market Discount (not supported)", IsReadOnly = !blackMarketSupported };
+            return field;
+            }).ToArray()
+            : dialog.Fields.ToArray();
+
+        string addLabel = governed && !quoteCurrent
+            ? "Refresh Core quote"
+            : $"Add {selected.Name}";
         return ReplaceDialogActions(
             ReplaceDialogFields(
-                dialog,
+                dialog with { Fields = governedFields },
                 ("uiGearCategory", effectiveCategory, effectiveCategory),
                 ("uiGearCategoryTree", categoryTree, categoryTree),
                 ("uiGearCandidateList", candidateList, candidateList),
                 ("uiGearBrowseGrid", browseGrid, browseGrid),
                 ("uiGearName", selected.Name, selected.Name),
-                ("uiGearCost", cost.ToString("0.##", CultureInfo.InvariantCulture), cost.ToString("0.##", CultureInfo.InvariantCulture)),
+                ("uiGearCost", governed ? FormatNuyen(cost) : cost.ToString("0.##", CultureInfo.InvariantCulture),
+                governed ? FormatNuyen(cost) : cost.ToString("0.##", CultureInfo.InvariantCulture)),
                 ("uiGearSelectedBranch", selected.Branch, selected.Branch),
                 ("uiGearSource", selected.Source, selected.Source),
                 ("uiGearSelectionDetails", details, details),
@@ -5338,7 +5497,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
                 ("uiGearResultCommands", resultCommands, resultCommands)),
             ("focus_category", BuildSelectionCategoryActionLabel(effectiveCategory, selected.Branch), false),
             ("toggle_search_scope", BuildSelectionSearchActionLabel(searchInCategoryOnly), false),
-            ("add", $"Add {selected.Name}", true),
+            ("add", addLabel, true),
             ("add_more", $"Add & More {selected.Name}", false));
     }
 

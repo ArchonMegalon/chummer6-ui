@@ -262,6 +262,8 @@
     <Compile Include="Presentation\CareerGearPurchaseRecoveryStoreTests.cs" />
     <Compile Include="Presentation\CareerGearPurchaseRestartVisibilityTests.cs" />
     <Compile Include="Presentation\GearCatalogAsyncLoadPresenterTests.cs" />
+    <Compile Include="Presentation\GearQuoteGovernanceTests.cs" />
+    <Compile Include="Presentation\GearQuoteGovernanceMatrixTests.cs" />
     <Compile Include="Presentation\GearPurchaseDialogFeedSeamTests.cs" />
     <Compile Include="Presentation\Sr6CareerAttributeRecoveryStoreTests.cs" />
     <Compile Include="Presentation\CareerRewardRecoveryStoreTests.cs" />

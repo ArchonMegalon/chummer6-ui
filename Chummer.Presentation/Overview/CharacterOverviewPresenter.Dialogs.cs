@@ -125,8 +125,12 @@ public sealed partial class CharacterOverviewPresenter
                     foreach (var row in result.Catalog.Rows)
                     {
                         if (!CanRead()) return;
+                        // T105: quote at the picker's default inputs
+                        // (rating 0, quantity 1, markup 0, no discount)
+                        // so the initial display is quote-current and Add
+                        // can open the review without a forced refresh.
                         var request = new CharacterCareerGearPurchaseRequest(
-                            wsId, Guid.NewGuid(), row.SourceId, row.Ratings?.Minimum ?? 0, 1m, today);
+                            wsId, Guid.NewGuid(), row.SourceId, 0, 1m, today);
                         var preview = service.Preview(owner, request);
                         if (++count % 25 == 0)
                         {
@@ -141,9 +145,43 @@ public sealed partial class CharacterOverviewPresenter
                             continue;
                         var quote = preview.Preview.Quote;
                         string availability = quote.Availability.ToString(System.Globalization.CultureInfo.InvariantCulture) + quote.Legality;
+                        // T105: rows carry the real Core quote for their default
+                        // inputs plus the row's option attestation so the picker
+                        // can bind prices, gate inputs, and disable unsupported
+                        // toggles without local math.
+                        var sel = row.Selection;
+                        var bind = sel?.Binding;
                         rows.Add(new DesktopDialogFactory.GearCatalogPayloadRow(
                             quote.Source.Name, "General", "General", quote.Source.SourceBook, quote.Source.SourceBook,
-                            availability, quote.UnitCost, true, row.SourceId));
+                            availability, quote.UnitCost, true, row.SourceId,
+                            QuotedUnitCost: quote.UnitCost,
+                            // T105: the attestation MUST name the inputs that
+                            // were actually quoted (the picker's defaults:
+                            // rating 0, quantity 1, markup 0, no discount) so
+                            // the row is quote-current on arrival. Attesting
+                            // Ratings.Minimum instead would make every rated
+                            // row born-stale and force a refresh before Add.
+                            QuotedRating: 0.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                            QuotedQuantity: 1m.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                            QuotedMarkupPercent: 0m.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                            QuotedBlackMarketDiscount: false,
+                            QuotedPreviewDigest: preview.Preview.PreviewDigest,
+                            MarkupMinimum: row.Options?.MarkupPercent?.Minimum,
+                            MarkupMaximum: row.Options?.MarkupPercent?.Maximum,
+                            BlackMarketSupported: row.Options?.BlackMarketDiscount?.Supported,
+                            RatingMinimum: row.Ratings?.Minimum,
+                            RatingMaximum: row.Ratings?.Maximum,
+                            QuantityMinimum: row.Quantity?.Minimum,
+                            QuantityMaximum: row.Quantity?.Maximum,
+                            QuantityDefault: row.Quantity?.DefaultValue,
+                            StackSupported: row.Options?.StackPurchase?.Supported,
+                            ParentGearSupported: row.Options?.ParentGear?.Supported,
+                            SelectionOwnerId: bind?.OwnerId,
+                            SelectionRevision: bind?.WorkspaceRevision,
+                            SelectionSourceDigest: bind?.SourceDigest,
+                            SelectionAuxiliaryDigest: bind?.AuxiliaryStateDigest,
+                            SelectionRuleDigest: bind?.RuleStateDigest,
+                            SelectionRuntimeDigest: bind?.RuntimeDigest));
                     }
                     if (!CanRead()) return;
                     if (rows.Count == 0)
@@ -240,6 +278,29 @@ public sealed partial class CharacterOverviewPresenter
         }
         int rating = DesktopDialogFieldValueParser.ParseInt(picker, "uiGearRating", 0);
         decimal quantity = DesktopDialogFactory.ParseDecimalFieldPublic(picker, "uiGearQuantity", 1m);
+        decimal markupPercent = DesktopDialogFactory.ParseDecimalFieldPublic(picker, "uiGearMarkup", 0m);
+        bool blackMarket = DesktopDialogFieldValueParser.ParseBool(picker, "uiGearBlackMarketDiscount", false);
+        // T105: free and stacking options are explicitly unsupported on the
+        // career path (the picker forces the toggles off); refuse them here so
+        // no request can smuggle them in.
+        if (DesktopDialogFieldValueParser.ParseBool(picker, "uiGearFreeItem", false))
+        {
+            Publish(State with { Error = "Gear purchase: free items are not supported by Core pricing." });
+            return;
+        }
+        if (DesktopDialogFieldValueParser.ParseBool(picker, "uiGearStack", false))
+        {
+            Publish(State with { Error = "Gear purchase: stacking purchases are not supported by Core pricing." });
+            return;
+        }
+        // T105: the visible price must already be a Core quote for exactly
+        // these inputs before Add opens a review; otherwise refresh first -
+        // never a locally computed price.
+        if (!selectedRow.MatchesQuotedInputs(rating, quantity, markupPercent, blackMarket))
+        {
+            Publish(State with { Error = "Gear purchase: the displayed inputs changed; refresh the Core quote before purchasing." });
+            return;
+        }
         long generation = CaptureDisplayGeneration();
         CharacterOverviewState current = State;
         if (!IsOriginalPersistenceOwnerCurrent(current.DisplayOwnerContext)) return;
@@ -251,11 +312,27 @@ public sealed partial class CharacterOverviewPresenter
             rating,
             quantity,
             // IsValidRequest requires Kind == Unspecified.
-            DateTime.SpecifyKind(DateTime.Today, DateTimeKind.Unspecified));
+            DateTime.SpecifyKind(DateTime.Today, DateTimeKind.Unspecified),
+            markupPercent,
+            blackMarket);
         CharacterCareerGearPurchasePreviewResult preview;
         try
         {
-            preview = purchaseService.Preview(owner, request);
+            // T105: pass the row's immutable QueryCatalog selection so Core
+            // rebinds the exact loaded selection; a stale binding refuses with
+            // gear_catalog_selection_stale instead of silently re-quoting.
+            preview = selectedRow.HasSelection
+                ? purchaseService.Preview(owner, request, new CharacterCareerGearPurchaseCatalogSelection(
+                    selectedRow.SourceId ?? Guid.Empty,
+                    new CharacterCareerGearPurchaseBinding(
+                        selectedRow.SelectionOwnerId!,
+                        wsId,
+                        selectedRow.SelectionRevision!.Value,
+                        selectedRow.SelectionSourceDigest!,
+                        selectedRow.SelectionAuxiliaryDigest!,
+                        selectedRow.SelectionRuleDigest!,
+                        selectedRow.SelectionRuntimeDigest!)))
+                : purchaseService.Preview(owner, request);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -289,6 +366,8 @@ public sealed partial class CharacterOverviewPresenter
             new DesktopDialogField("uiPurchaseSourceId", "Source", (selectedRow.SourceId ?? Guid.Empty).ToString("D", System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
             new DesktopDialogField("uiPurchaseOperationId", "Operation", request.OperationId.ToString("D", System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
             new DesktopDialogField("uiPurchaseExpenseDateTicks", "Expense date", request.ExpenseDateLocal.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
+            new DesktopDialogField("uiPurchaseMarkupPercent", "Markup %", markupPercent.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
+            new DesktopDialogField("uiPurchaseBlackMarketDiscount", "Black market", blackMarket ? "true" : "false", string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
         };
         var actions = new List<DesktopDialogAction>
         {
@@ -350,13 +429,19 @@ public sealed partial class CharacterOverviewPresenter
             return;
         }
         var owner = ownerStamp.IsValid ? ownerStamp.Owner : Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+        // T105: the quote inputs travel with the review dialog so the confirm
+        // recheck prices EXACTLY the quoted request (digest gate stays exact).
+        decimal confirmMarkup = DesktopDialogFactory.ParseDecimalFieldPublic(review, "uiPurchaseMarkupPercent", 0m);
+        bool confirmBlackMarket = DesktopDialogFieldValueParser.ParseBool(review, "uiPurchaseBlackMarketDiscount", false);
         var request = new CharacterCareerGearPurchaseRequest(
             wsId,
             operationId,
             sourceId,
             rating,
             quantity,
-            new DateTime(expenseTicks, DateTimeKind.Unspecified));
+            new DateTime(expenseTicks, DateTimeKind.Unspecified),
+            confirmMarkup,
+            confirmBlackMarket);
         CharacterCareerGearPurchasePreviewResult recheck;
         try
         {
@@ -598,7 +683,114 @@ public sealed partial class CharacterOverviewPresenter
             ActiveDialog = updatedDialog,
             Error = null
         });
+        // T105: on the governed gear picker, an input change re-quotes the
+        // selected row through Core so the visible price stays a real Core
+        // quote for exactly the displayed inputs (never local math).
+        _ = RequoteGearSelectionAsync(updatedDialog, fieldId);
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// T105: re-quotes the selected gear row through Core when a governed
+    /// picker's price inputs change. Fire-and-forget: the field update returns
+    /// immediately; the fresh Core quote rewrites the payload row and the
+    /// rebuild publishes the new price when it lands.
+    /// </summary>
+    private async Task RequoteGearSelectionAsync(DesktopDialogState dialog, string fieldId)
+    {
+        if (!string.Equals(dialog.Id, "dialog.ui.gear_add", StringComparison.Ordinal))
+            return;
+        if (!string.Equals(fieldId, "uiGearRating", StringComparison.Ordinal)
+            && !string.Equals(fieldId, "uiGearQuantity", StringComparison.Ordinal)
+            && !string.Equals(fieldId, "uiGearMarkup", StringComparison.Ordinal)
+            && !string.Equals(fieldId, "uiGearBlackMarketDiscount", StringComparison.Ordinal))
+            return;
+        if (_gearCatalogSource is not { } service || _workspaceStore is not { } store)
+            return;
+        string? payload = DesktopDialogFieldValueParser.GetValue(dialog, DesktopDialogFactory.GearCatalogPayloadFieldId);
+        if (string.IsNullOrWhiteSpace(payload))
+            return;
+        List<DesktopDialogFactory.GearCatalogPayloadRow> rows;
+        try
+        {
+            rows = new List<DesktopDialogFactory.GearCatalogPayloadRow>(DesktopDialogFactory.DecodeGearCatalogPayload(payload));
+        }
+        catch (Exception ex)
+        {
+            Publish(State with { Error = "Gear quote refresh failed: unreadable catalog payload. " + ex.Message });
+            return;
+        }
+        string? status = DesktopDialogFieldValueParser.GetValue(dialog, DesktopDialogFactory.GearCatalogStatusFieldId);
+        if (!string.Equals(status, DesktopDialogFactory.GearCatalogStatusReady, StringComparison.Ordinal))
+            return;
+        string requestedName = DesktopDialogFieldValueParser.GetValue(dialog, "uiGearName") ?? string.Empty;
+        var selected = rows.FirstOrDefault(row => string.Equals(row.Name, requestedName, StringComparison.OrdinalIgnoreCase));
+        if (selected is null || !selected.HasCoreQuote || !selected.HasSelection)
+            return;
+        int rating = DesktopDialogFieldValueParser.ParseInt(dialog, "uiGearRating", 0);
+        decimal quantity = DesktopDialogFactory.ParseDecimalFieldPublic(dialog, "uiGearQuantity", 1m);
+        decimal markup = DesktopDialogFactory.ParseDecimalFieldPublic(dialog, "uiGearMarkup", 0m);
+        bool blackMarket = DesktopDialogFieldValueParser.ParseBool(dialog, "uiGearBlackMarketDiscount", false);
+        if (State.WorkspaceId is not { } wsId)
+            return;
+        var owner = State.DisplayOwnerContext?.Owner ?? Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+        var request = new CharacterCareerGearPurchaseRequest(
+            wsId,
+            Guid.NewGuid(),
+            selected.SourceId ?? Guid.Empty,
+            rating,
+            quantity,
+            DateTime.SpecifyKind(DateTime.Today, DateTimeKind.Unspecified),
+            markup,
+            blackMarket);
+        CharacterCareerGearPurchasePreviewResult quote;
+        try
+        {
+            quote = service.Preview(owner, request, new CharacterCareerGearPurchaseCatalogSelection(
+                selected.SourceId ?? Guid.Empty,
+                new CharacterCareerGearPurchaseBinding(
+                    selected.SelectionOwnerId!,
+                    wsId,
+                    selected.SelectionRevision!.Value,
+                    selected.SelectionSourceDigest!,
+                    selected.SelectionAuxiliaryDigest!,
+                    selected.SelectionRuleDigest!,
+                    selected.SelectionRuntimeDigest!)));
+        }
+        catch (Exception ex)
+        {
+            Publish(State with { Error = "Gear quote refresh failed: " + ex.Message });
+            return;
+        }
+        if (quote.Outcome != CharacterCareerGearPurchaseOutcome.Available || quote.Preview is null)
+        {
+            Publish(State with { Error = "Gear quote refresh: " + (quote.Error ?? quote.Outcome.ToString()) });
+            return;
+        }
+        var fresh = selected with
+        {
+            QuotedUnitCost = quote.Preview.Quote.UnitCost,
+            QuotedRating = rating.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            QuotedQuantity = quantity.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            QuotedMarkupPercent = markup.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            QuotedBlackMarketDiscount = blackMarket,
+            QuotedPreviewDigest = quote.Preview.PreviewDigest,
+        };
+        int index = rows.FindIndex(row => string.Equals(row.Name, requestedName, StringComparison.OrdinalIgnoreCase));
+        rows[index] = fresh;
+        string encoded = DesktopDialogFactory.EncodeGearCatalogPayload(rows);
+        CharacterOverviewState latest = State;
+        if (latest.ActiveDialog is not { } active || !string.Equals(active.Id, dialog.Id, StringComparison.Ordinal))
+            return;
+        DesktopDialogState refreshed = active with
+        {
+            Fields = active.Fields.Select(field => string.Equals(field.Id, DesktopDialogFactory.GearCatalogPayloadFieldId, StringComparison.Ordinal)
+                ? field with { Value = encoded }
+                : field).ToArray(),
+        };
+        refreshed = DesktopDialogFactory.RebuildDynamicDialog(refreshed, State.Preferences) with { CreationAuthority = active.CreationAuthority };
+        Publish(latest with { ActiveDialog = refreshed, Error = null });
+        await Task.CompletedTask;
     }
 
     public async Task ExecuteDialogActionAsync(string actionId, CancellationToken ct)
