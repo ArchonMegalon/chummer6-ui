@@ -5345,6 +5345,14 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             // Gen39 item 2: an empty picker never offers add actions or sample
             // pricing; only the close route remains available, so a Career
             // path can never confirm a sample purchase.
+            // T106: while the catalog loads, a partial PRICED payload may be
+            // present under loading:rows N/M; then the streaming picker shows
+            // those first usable rows (close-only). Any other loading/unready
+            // posture stays empty.
+            if (options.Length > 0 && catalogStatus?.StartsWith("loading:rows ", StringComparison.Ordinal) == true)
+            {
+                return BuildStreamingGearPicker(dialog, catalogStatus, BuildStreamingProfileNote(dialog));
+            }
             return BuildEmptyGearSelectionDialog(dialog);
         }
 
@@ -5520,14 +5528,63 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             : "Catalog unavailable | No resolver-priced rows are available for this career workspace.";
         DesktopDialogState emptied = ReplaceDialogFields(
             dialog,
+            // T106: the loading/unavailable posture must not carry ANY sample
+            // rows, price grids or details: details, trail, live recalc and
+            // the command lists are rebuilt from the selected row in the
+            // ready rebuild and would otherwise show sample residue.
             ("uiGearCandidateList", "(no catalog rows)", "(no catalog rows)"),
             ("uiGearBrowseGrid", string.Empty, string.Empty),
             ("uiGearName", string.Empty, string.Empty),
             ("uiGearCost", string.Empty, string.Empty),
             ("uiGearSelectedBranch", string.Empty, string.Empty),
             ("uiGearSource", string.Empty, string.Empty),
+            ("uiGearSelectionDetails", string.Empty, string.Empty),
+            ("uiGearSelectionTrail", string.Empty, string.Empty),
+            ("uiGearLiveRecalc", string.Empty, string.Empty),
+            ("uiGearCategoryCommands", string.Empty, string.Empty),
+            ("uiGearResultCommands", string.Empty, string.Empty),
+            ("uiGearBookFilter", "All Books", "All Books"),
+            ("uiGearCategory", "Show All", "Show All"),
+            ("uiGearSearch", string.Empty, string.Empty),
             ("uiGearFilterSummary", note, note));
         return emptied with { Actions = [new DesktopDialogAction("cancel", "Close", true)] };
+    }
+
+    /// <summary>
+    /// T106: streaming first-usable-rows posture. The partial priced payload
+    /// (already attached by the presenter) renders as the candidate list while
+    /// the status field stays loading:rows N/M; every add route stays off, only
+    /// Close is offered, and the profile note carries the priced count + ms.
+    /// </summary>
+    public static DesktopDialogState BuildStreamingGearPicker(DesktopDialogState dialog, string progress, string profile)
+    {
+        var rows = ResolveGearCatalogOptions(dialog);
+        string list = rows.Count == 0
+            ? "(no catalog rows)"
+            : BuildSelectionList(rows.Select(option => "  " + option.CandidateLine));
+        DesktopDialogState emptied = ReplaceDialogFields(
+            dialog,
+            (GearCatalogStatusFieldId, progress, string.Empty),
+            ("uiGearCandidateList", list, list),
+            ("uiGearBrowseGrid", string.Empty, string.Empty),
+            ("uiGearName", string.Empty, string.Empty),
+            ("uiGearCost", string.Empty, string.Empty),
+            ("uiGearSelectedBranch", string.Empty, string.Empty),
+            ("uiGearSource", string.Empty, string.Empty),
+            ("uiGearSelectionDetails", string.Empty, string.Empty),
+            ("uiGearSelectionTrail", string.Empty, string.Empty),
+            ("uiGearLiveRecalc", string.Empty, string.Empty),
+            ("uiGearCategoryCommands", string.Empty, string.Empty),
+            ("uiGearResultCommands", string.Empty, string.Empty),
+            ("uiGearFilterSummary", profile, profile));
+        return emptied with { Actions = [new DesktopDialogAction("cancel", "Close", true)] };
+    }
+
+    private static string BuildStreamingProfileNote(DesktopDialogState dialog)
+    {
+        string? status = DesktopDialogFieldValueParser.GetValue(dialog, GearCatalogStatusFieldId);
+        int total = ResolveGearCatalogOptions(dialog).Count;
+        return "Catalog loading | " + (status ?? "loading") + "; " + total + " usable rows listed; the rest keep loading.";
     }
 
     /// <summary>
@@ -5569,11 +5626,27 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
     /// <summary>Gen39 item 2: flips the catalog status field to unavailable on empty/failed load.</summary>
     public static DesktopDialogState MarkGearCatalogUnavailable(DesktopDialogState dialog)
     {
-        return ReplaceDialogField(
+        // T106: a failed load leaves NO partial catalog behind - the hidden
+        // payload field is dropped along with the status flip so the
+        // unavailable posture carries zero rows, grids or details.
+        return ClearGearCatalogPayload(ReplaceDialogField(
             dialog,
             GearCatalogStatusFieldId,
             GearCatalogStatusUnavailable,
-            string.Empty);
+            string.Empty));
+    }
+
+    /// <summary>T106: removes any hidden gear catalog payload field.</summary>
+    public static DesktopDialogState ClearGearCatalogPayload(DesktopDialogState dialog)
+    {
+        if (!dialog.Fields.Any(f => f.Id == GearCatalogPayloadFieldId))
+        {
+            return dialog;
+        }
+        return dialog with
+        {
+            Fields = dialog.Fields.Where(f => f.Id != GearCatalogPayloadFieldId).ToArray()
+        };
     }
 
     private static IReadOnlyList<DesktopDialogGearCatalogRow> ResolveGearCatalogOptions(DesktopDialogState dialog)

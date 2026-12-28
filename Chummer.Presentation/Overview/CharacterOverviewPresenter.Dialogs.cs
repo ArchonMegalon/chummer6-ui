@@ -2,6 +2,7 @@ using Chummer.Contracts.Characters;
 using Chummer.Contracts.Presentation;
 using Chummer.Contracts.Rulesets;
 using Chummer.Contracts.Workspaces;
+using System.Diagnostics;
 using Chummer.Presentation.Rulesets;
 
 namespace Chummer.Presentation.Overview;
@@ -73,6 +74,15 @@ public sealed partial class CharacterOverviewPresenter
             && State.DisplayOwnerContext == original.DisplayOwnerContext
             && !_disposeRequested && !_disposed;
 
+        // T106: streaming publishes REPLACE the payload field so repeated
+        // partial publications never stack duplicate payloads.
+        static DesktopDialogField[] WithGearPayload(System.Collections.Generic.IReadOnlyList<DesktopDialogField> fields, DesktopDialogField payload)
+        {
+            return fields.Any(f => f.Id == DesktopDialogFactory.GearCatalogPayloadFieldId)
+                ? fields.Select(f => f.Id == DesktopDialogFactory.GearCatalogPayloadFieldId ? payload : f).ToArray()
+                : fields.Append(payload).ToArray();
+        }
+
         void UpdatePicker(Func<DesktopDialogState, DesktopDialogState> change, string? error = null)
         {
             if (!IsOriginalPersistenceOwnerCurrent(original.DisplayOwnerContext)) return;
@@ -121,6 +131,7 @@ public sealed partial class CharacterOverviewPresenter
 
                     var rows = new List<DesktopDialogFactory.GearCatalogPayloadRow>();
                     int count = 0;
+                    long started = Stopwatch.GetTimestamp();
                     var today = DateTime.SpecifyKind(DateTime.Today, DateTimeKind.Unspecified);
                     foreach (var row in result.Catalog.Rows)
                     {
@@ -182,6 +193,26 @@ public sealed partial class CharacterOverviewPresenter
                             SelectionAuxiliaryDigest: bind?.AuxiliaryStateDigest,
                             SelectionRuleDigest: bind?.RuleStateDigest,
                             SelectionRuntimeDigest: bind?.RuntimeDigest));
+                        // T106: first usable rows arrive while the rest of the
+                        // catalog is still pricing. Publish a partial priced
+                        // payload every 25 rows under loading:rows N/M; the
+                        // picker stays close-only until the ready rebuild.
+                        if (rows.Count % 25 == 0)
+                        {
+                            int total = result.Catalog.Rows.Count;
+                            string progress = FormattableString.Invariant($"loading:rows {rows.Count}/{total}");
+                            long ms = (Stopwatch.GetTimestamp() - started) * 1000 / Stopwatch.Frequency;
+                            UpdatePicker(active =>
+                            {
+                                var partialPayload = new DesktopDialogField(DesktopDialogFactory.GearCatalogPayloadFieldId,
+                                    "GearCatalog", DesktopDialogFactory.EncodeGearCatalogPayload(rows), string.Empty,
+                                    IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden);
+                                string profile = FormattableString.Invariant(
+                                    $"Catalog loading | {rows.Count} of {total} entries priced in {ms} ms; listed rows are usable now, the rest keep loading.");
+                                var withPartial = active with { Fields = WithGearPayload(active.Fields, partialPayload) };
+                                return DesktopDialogFactory.BuildStreamingGearPicker(withPartial, progress, profile);
+                            });
+                        }
                     }
                     if (!CanRead()) return;
                     if (rows.Count == 0)
@@ -196,7 +227,7 @@ public sealed partial class CharacterOverviewPresenter
                     {
                         var loaded = DesktopDialogFactory.MarkGearCatalogReady(active with
                         {
-                            Fields = active.Fields.Append(payload).ToArray()
+                            Fields = WithGearPayload(active.Fields, payload)
                         });
                         return DesktopDialogFactory.RebuildDynamicDialog(loaded, State.Preferences)
                             with { CreationAuthority = active.CreationAuthority };
