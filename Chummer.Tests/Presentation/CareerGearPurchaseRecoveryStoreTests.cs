@@ -118,7 +118,7 @@ public sealed class CareerGearPurchaseRecoveryStoreTests
             var service = new StubPurchaseService();
             var coordinator = new CareerGearPurchaseCoordinator(new StubScope(service), new FileCareerGearPurchaseRecoveryStore(path));
             var owner = new OwnerContextStamp(new OwnerScope(pending.OriginalOwnerId), "test-authority", 0);
-            var first = coordinator.Commit(owner, pending.Command, CancellationToken.None);
+            var first = coordinator.Commit(owner, pending.Command, CancellationToken.None, out _);
             Assert.AreEqual(CharacterCareerGearPurchaseOutcome.UnknownOutcome, first.Outcome);
             Assert.AreEqual(1, service.Commits);
             var reopened = new CareerGearPurchaseCoordinator(new StubScope(service), new FileCareerGearPurchaseRecoveryStore(path));
@@ -126,7 +126,7 @@ public sealed class CareerGearPurchaseRecoveryStoreTests
             Assert.AreEqual(CharacterCareerGearPurchaseOutcome.NotFound, recovered.Outcome);
             Assert.AreEqual(1, service.Lookups);
             Assert.AreEqual(1, service.Commits, "recovery must never replay a mutation");
-            var blocked = reopened.Commit(owner, pending.Command, CancellationToken.None);
+            var blocked = reopened.Commit(owner, pending.Command, CancellationToken.None, out _);
             Assert.AreEqual(CharacterCareerGearPurchaseOutcome.Unavailable, blocked.Outcome);
             Assert.AreEqual(1, service.Commits);
         }
@@ -144,7 +144,7 @@ public sealed class CareerGearPurchaseRecoveryStoreTests
             var store = new FileCareerGearPurchaseRecoveryStore(path);
             var coordinator = new CareerGearPurchaseCoordinator(new StubScope(service), store);
             var owner = new OwnerContextStamp(new OwnerScope(pending.OriginalOwnerId), "test-authority", 0);
-            Assert.AreEqual(CharacterCareerGearPurchaseOutcome.UnknownOutcome, coordinator.Commit(owner, pending.Command, CancellationToken.None).Outcome);
+            Assert.AreEqual(CharacterCareerGearPurchaseOutcome.UnknownOutcome, coordinator.Commit(owner, pending.Command, CancellationToken.None, out _).Outcome);
             var source = new CharacterCareerGearPurchaseSource(pending.Command.Request.SourceId, "Gear", "Gear", "0", "Gear", "d", "d");
             var quote = new CharacterCareerGearPurchaseQuote(source, "", "", 100m, 1m, 1m, 99m, 0, "", Guid.NewGuid(), Guid.NewGuid(), "");
             var receipt = new CharacterCareerGearPurchaseReceipt(pending.Command, quote, pending.CommandDigest, 2, "", "", "");

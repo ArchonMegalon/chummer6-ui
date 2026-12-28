@@ -491,6 +491,10 @@ public sealed partial class CharacterOverviewPresenter
             ExpectedPreviewDigest = recheck.Preview.PreviewDigest
         };
         CharacterCareerGearPurchaseResult result;
+        // Gen43 item 1: custody token for proven pre-dispatch cancellation.
+        // Declared here so the failure branch below can consult it for both
+        // coordinator postures (direct dispatch never sets it).
+        CareerGearPurchasePendingRecovery? createdIntent = null;
         if (_gearPurchaseCoordinator is { } coordinator && ownerStamp.IsValid)
         {
             // Gen39 governed custody: the exact confirmed command is persisted
@@ -501,7 +505,7 @@ public sealed partial class CharacterOverviewPresenter
             // before an interrupted response.
             try
             {
-                result = coordinator.Commit(ownerStamp, command, ct);
+                result = coordinator.Commit(ownerStamp, command, ct, out createdIntent);
             }
             catch (Exception ex)
             {
@@ -545,25 +549,43 @@ public sealed partial class CharacterOverviewPresenter
         }
         if (result.Outcome is not (CharacterCareerGearPurchaseOutcome.Applied or CharacterCareerGearPurchaseOutcome.Replayed) || result.Receipt is null)
         {
-            // Gen40 item 1: a refusal the service itself declared (Conflict /
-            // NotFound / Unavailable with no dispatch ambiguity) is compatible
-            // with proven pre-dispatch cancellation: when the durable intent
-            // still binds this exact command and a read-only owner-fresh
-            // Lookup proves the Core write never landed (NotFound), the intent
-            // is cleared so the picker stays usable. Any other case keeps the
-            // intent durable for the on-open recovery probe.
+            // Gen43 item 1: proven pre-dispatch cancellation is bound to
+            // attempt custody. Only the attempt that CREATED the durable entry
+            // (createdIntent non-null, set by Commit on successful admission)
+            // may prove-and-clear it on a first-hand refusal the service itself
+            // declared. A duplicate admission (gear_intent_unavailable) holds
+            // no custody - the stored intent belongs to another attempt,
+            // possibly paused after dispatch or UnknownOutcome - and a missing
+            // receipt alone cannot establish that the first writer never
+            // dispatched. Its intent stays durable for the on-open recovery
+            // probe (receipt-bound resolution) or review; the notice below
+            // distinguishes the two postures read-only.
+            string custodyNote = string.Empty;
             if (_gearPurchaseCoordinator is { } clearCoordinator && ownerStamp.IsValid
-                && result.Outcome is not CharacterCareerGearPurchaseOutcome.UnknownOutcome
-                && clearCoordinator.TryClearIfPreDispatchCancelled(ownerStamp, wsId, command))
+                && result.Outcome is not CharacterCareerGearPurchaseOutcome.UnknownOutcome)
             {
-                Publish(State with { Error = "Gear purchase was refused before dispatch ("
-                    + result.Outcome + (result.Error is null ? string.Empty : ": " + result.Error)
-                    + "); the pending intent was cleared after proving no commit exists." });
+                if (createdIntent is not null)
+                {
+                    if (clearCoordinator.TryClearIfPreDispatchCancelled(ownerStamp, wsId, command, createdIntent, result.Outcome))
+                    {
+                        Publish(State with { Error = "Gear purchase was refused before dispatch ("
+                            + result.Outcome + (result.Error is null ? string.Empty : ": " + result.Error)
+                            + "); the pending intent was cleared after proving no commit exists." });
+                        return;
+                    }
+                    custodyNote = " The purchase intent stays durable for review on reopen.";
+                }
+                else if (clearCoordinator.TryPeekPendingIntent(ownerStamp, wsId, out var blockedBy))
+                {
+                    // No custody: this attempt's admission was refused because a
+                    // durable intent already exists. Read-only peek decides the
+                    // notice; the store is never mutated from this branch.
+                    custodyNote = blockedBy is not null
+                        ? " An earlier purchase attempt stays pending; resolve or review it before buying again."
+                        : " The purchase intent stays durable for review on reopen.";
+                }
             }
-            else
-            {
-                Publish(State with { Error = "Gear purchase commit unavailable: " + result.Outcome + (result.Error is null ? string.Empty : ": " + result.Error) });
-            }
+            Publish(State with { Error = "Gear purchase commit unavailable: " + result.Outcome + (result.Error is null ? string.Empty : ": " + result.Error) + custodyNote });
             return;
         }
         await CompleteGearPurchasePostCommitAsync(result, wsId, ct).ConfigureAwait(true);
