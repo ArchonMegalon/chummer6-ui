@@ -595,24 +595,24 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "3d0780c2fecd32589e5212336db71605a79fe654",
-            "commit": "0e6f8ee001946fbe9005ca2404ea0581c5a19b3d",
+            "blob": "723182c3d4059dd1a340f8833c7a4de3a8b717ab",
+            "commit": "075bb742252146e42a89572477374e27a36ad795",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71",
-            "rawSizeBytes": 82354,
-            "semanticCanonicalSha256": "f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71",
-            "semanticCanonicalSizeBytes": 82354,
-            "tree": "0b4883b9eeacced8148e769515b53242f8b75f88",
+            "rawSha256": "7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8",
+            "rawSizeBytes": 83477,
+            "semanticCanonicalSha256": "7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8",
+            "semanticCanonicalSizeBytes": 83477,
+            "tree": "3be0087e6eb2d328fd7fcaeab1154b976e479275",
         },
         "producerLock": {
             "absentAtCommit": True,
             "path": "config/ui-owner-package-plane.lock.json",
         },
     }
-    assert len(package_plane.encoded_json(next_lock)) == 82354
+    assert len(package_plane.encoded_json(next_lock)) == 83477
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "f99b69cf3ca619c0ac531c66f44ebc2dbe836a106afe2fcd2f89edacc489ba71"
+        "7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -2469,7 +2469,7 @@ def test_new_runner_method_regression_is_a_bound_package_consumer_input() -> Non
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{relative}"] == "CreationWizard/NewRunnerBuildMethodTests.cs"
     package_plane.validate_test_compile_items(REPO_ROOT)
     assert (REPO_ROOT / relative).read_text(encoding="utf-8").count("[DataRow(") == 9
-    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 984
+    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 1021
 
 
 def test_checked_in_locks_are_exact_retained_bytes_or_current_sealed_authority() -> None:
@@ -2549,7 +2549,7 @@ def test_linked_character_preview_and_owner_tests_are_exact_consumer_members() -
         "Chummer.Desktop.Runtime.Tests/GrantBoundRoamingSyncLedgerTests.cs",
     }
     assert desktop_export_and_roaming <= oracle_members
-    assert len(oracle_members) == 251
+    assert len(oracle_members) == 259
     assert "config/ui-owner-package-plane.lock.json" not in oracle_members
     assert package_plane.EXPECTED_CONSUMER_SOURCE_FILES == oracle_members | {"config/ui-owner-package-plane.lock.json"}
     for source in sources:
@@ -2675,7 +2675,7 @@ def test_creation_wizard_sources_are_in_the_mandatory_product_suite() -> None:
     }
     assert completion_sources <= preseal.ALLOWED_RECIPE_PATHS
     assert sum(static_mstest_case_count(source) for source in completion_sources) == 104
-    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 984
+    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 1021
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS["CreationWizardCoreProjectionTests.cs"] is None
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[
         "../Chummer.CreationWizard.CoreProjection.Tests/CoreCreationProjectionScenario.cs"
@@ -3343,7 +3343,7 @@ def test_full_product_test_compile_is_serialized_without_shared_compiler() -> No
     assert '"useSharedCompilation": False' in full_suite_execution
     assert '"compileRunner": "serialized-package-plane-build"' in full_suite_execution
     assert '"runner": "direct-exact-assembly"' in full_suite_execution
-    assert 'FULL_PRODUCT_TEST_MINIMUM_TESTS = 984' in source
+    assert 'FULL_PRODUCT_TEST_MINIMUM_TESTS = 1021' in source
     full_suite_runner = full_suite_execution.split(
         'full_test_execution = {', 1
     )[1]
@@ -3420,6 +3420,36 @@ def test_continuation_tests_and_bridge_are_exact_consumer_members() -> None:
     assert package_plane.FOCUSED_CONTINUATION_MINIMUM_TESTS == 19
     source = SCRIPT.read_text(encoding="utf-8")
     assert '"focusedContinuationTestExecution": focused_continuation_execution' in source
+
+
+def test_gear_purchase_sources_and_restart_tests_are_in_the_pinned_consumer() -> None:
+    production = {
+        "Chummer.Desktop.Runtime/CareerGearPurchaseOwnerScope.cs",
+        "Chummer.Desktop.Runtime/FileCareerGearPurchaseRecoveryStore.cs",
+        "Chummer.Presentation/Overview/CareerGearPurchaseCoordinator.cs",
+        "Chummer.Presentation/Overview/CareerGearPurchaseRecovery.cs",
+    }
+    linked = {
+        "Chummer.Tests/Presentation/CareerGearPurchaseRecoveryStoreTests.cs": 6,
+        "Chummer.Tests/Presentation/CareerGearPurchaseRestartVisibilityTests.cs": 12,
+        "Chummer.Tests/Presentation/GearCatalogAsyncLoadPresenterTests.cs": 12,
+        "Chummer.Tests/Presentation/GearPurchaseDialogFeedSeamTests.cs": 7,
+    }
+    inputs = production | set(linked)
+    assert inputs <= package_plane.EXPECTED_CONSUMER_SOURCE_FILES
+    assert inputs <= package_plane.load_split_preseal_verifier().ALLOWED_RECIPE_PATHS
+    oracle = package_plane.fixed_next_authority_oracle_lock(REPO_ROOT)
+    for path in inputs:
+        assert oracle["consumer"]["sourceFiles"][path] == package_plane.source_digest(REPO_ROOT / path)
+
+    project = ET.parse(REPO_ROOT / "Chummer.Tests/Chummer.Tests.csproj").getroot()
+    includes = [node.attrib["Include"].replace("\\", "/") for node in project.iter("Compile") if "Include" in node.attrib]
+    for path, count in linked.items():
+        relative = path.removeprefix("Chummer.Tests/")
+        assert includes.count(relative) == 1
+        assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{path}"] == relative
+        assert static_mstest_case_count(path) == count
+    package_plane.validate_test_compile_items(REPO_ROOT)
 
 
 def test_owner_context_recipe_and_source_membership_are_exact_and_closed() -> None:
@@ -3559,7 +3589,7 @@ def test_sealed_next_transition_roster_and_native_startup_source_closure_is_boun
     includes = [node.attrib["Include"].replace("\\", "/") for node in project.findall(".//Compile") if "Include" in node.attrib]
     for relative in ("InProcessLocalRosterTests.cs", "WorkspaceRuleEnvironmentStartupTests.cs", "WorkspaceTransferCompatibilityTests.cs", "Presentation/Sr5LocalPlayConsumerTests.cs"):
         assert includes.count(relative) == 1
-    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 984
+    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 1021
     package_plane.validate_test_compile_items(REPO_ROOT)
 
 
@@ -3630,7 +3660,7 @@ def test_existing_owner_regressions_have_exact_links_counts_and_no_new_dependenc
         assert static_mstest_case_count(relative) == minimum
     assert sum(minimum for _, _, minimum in expected) == 231
     # Historical contributions to the pinned full-suite minimum. Current class counts are checked above.
-    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 467 + 19 + 26 + 20 + 222 + 2 + 65 + 4 + 2 + 8 + 10 + 102 + 9 + 7 + 6 + 2 + 13
+    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 467 + 19 + 26 + 20 + 222 + 2 + 65 + 4 + 2 + 8 + 10 + 102 + 9 + 7 + 6 + 2 + 13 + 6 + 12 + 12 + 7
     for relative, namespace in (
         ("Chummer.Tests/Presentation/ShellBootstrapDataProviderTests.cs", "Chummer.Rulesets.Hosting.Presentation"),
         ("Chummer.Tests/Presentation/ShellPresenterTests.cs", "Chummer.Rulesets.Hosting.Presentation"),
@@ -3674,7 +3704,7 @@ def test_finalization_owner_focused_gate_binds_exact_additive_cases_and_source()
     assert static_mstest_case_count(relative) == 65
     # Include all thirteen Foundation shared-read/method-exclusion cases while
     # retaining the previous 47 owner cases and seven adoption/roster cases.
-    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 747 + 65 + 7 + 2 + 8 + 10 + 102 + 9 + 6 + 7 + 6 + 2 + 13
+    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 747 + 65 + 7 + 2 + 8 + 10 + 102 + 9 + 6 + 7 + 6 + 2 + 13 + 6 + 12 + 12 + 7
     assert relative in package_plane.EXPECTED_CONSUMER_SOURCE_FILES
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{relative}"] == (
         "CreationWizard/WorkspaceOverviewFinalizationOwnerTests.cs"
@@ -5074,7 +5104,7 @@ def test_shared_wizard_sources_and_portable_fixtures_have_exact_authority() -> N
             {"Include": "../../Chummer.Presentation/Chummer.Presentation.csproj"}]
         assert project.findtext(".//EnableDefaultCompileItems") == "false"
     # Console fixtures are independently runnable; do not inflate the MSTest floor.
-    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 984
+    assert package_plane.FULL_PRODUCT_TEST_MINIMUM_TESTS == 1021
     package_plane.validate_test_compile_items(REPO_ROOT)
 
 

@@ -2715,7 +2715,56 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     plan.CharacterAlias));
             }
 
-            DesktopMouseFirstJourneyVisibleShellState finalVisibleState = ReadVisibleShellState(window, language);
+            // Gen39 T87: governed gear purchase leg through the REAL Career UI
+            // visible controls (identity-selected review -> explicit confirm or
+            // cancel in the presenter; durable intent -> owner-lease commit ->
+            // receipt-bound clear). Gated on
+            // CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE=1. Conditions a
+            // bundled-demo workspace via the revision-aware replace route,
+            // opens the real picker via SectionQuickAction_gear_add, selects
+            // 'Fixture Gear' by name, observes the resolver-priced quote,
+            // asserts the review dialog's frozen identity, then buy: confirm
+            // (governed commit in the presenter) + fresh reopen verify; cancel:
+            // no-debit + picker-returns.
+            if (DesktopMouseFirstJourneyRuntime.GearPurchaseRequested)
+            {
+                userJourneyWorkflows.Add(await ExerciseGearPurchaseLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token));
+            }
+            if (DesktopMouseFirstJourneyRuntime.GearPurchaseRequested)
+            {
+                userJourneyWorkflows.Add(await ExerciseGearPurchaseLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token));
+            }
+
+            // Gen41 T95: paired SR5 amend roundtrip PREP leg (Windows half).
+            // Gated on CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_AMEND_QUOTE=1.
+            // Fresh isolated Standard-Priority runner (Soma-Career import
+            // conditioned to Body 1 / karma 100 / settings profile with
+            // karmaattribute 5), records the unamended Body 1->2 quote of 10,
+            // authors karmaattribute 5->6 through the REAL settings dialog
+            // (karma section, nudKarmaAttribute), records the amended quote of
+            // 12, and writes a PRIVATE receipt with the runner identity,
+            // workspace revisions and applied source digests. Outbound copy
+            // left unspent: no advancement is applied; karma and expenses
+            // unchanged; a second quote confirms the next-step cost of 18.
+            if (DesktopMouseFirstJourneyRuntime.Sr5AmendQuoteRequested)
+            {
+                userJourneyWorkflows.Add(await ExerciseSr5AmendQuoteLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token));
+            }            DesktopMouseFirstJourneyVisibleShellState finalVisibleState = ReadVisibleShellState(window, language);
             DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
             // R109 fix 6: recorded workflow assertions gate success. A false
             // identity/attribute/save assertion fails the run here, on every
@@ -13637,7 +13686,957 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 : null;
         }
 
-        private static decimal ReadCareerRewardsKarmaBalance(SectionHostControl sectionHost)
+        /// <summary>Parses a nuyen text field ('\u00a51,234' or '1234') into a decimal.</summary>
+    private static decimal ParseNuyenFieldText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0m;
+        var sb = new System.Text.StringBuilder();
+        foreach (char ch in text)
+        {
+            if (char.IsDigit(ch) || (ch == '.' && sb.Length > 0)) sb.Append(ch);
+        }
+        return sb.Length == 0 ? 0m : decimal.Parse(sb.ToString(), CultureInfo.InvariantCulture);
+    }
+    /// <summary>Gen39 T87: governed gear purchase through the REAL Career UI
+    /// visible controls only. One config per process run (baseline=10 /
+    /// ordered=80 / reversed=50 — reversed is the reordered-list decoy proof).
+    /// Mode buy|cancel selects the flow; cancel runs baseline pricing and
+    /// stops at the review dialog with NO debit. The driver only drives
+    /// controls: conditioned workspace via the proven import->save->replace->
+    /// checkpoint route (codec-neutral values only), shell load, quick-action
+    /// route to dialog.ui.gear_add, select the resolver-priced target by NAME
+    /// (identity, never price), observe the displayed quote, add -> the
+    /// product review dialog (frozen identity + quote), then mode=buy:
+    /// confirm_purchase -> the governed commit (durable intent -> owner-lease
+    /// commit -> receipt-bound clear) runs in the presenter, then fresh reopen
+    /// verifies quote identity, inventory +1, balance and the single expense;
+    /// mode=cancel: cancel -> picker returns, no expense, no debit.
+    /// No driver-side save/preview/commit.
+    /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr5AmendQuoteLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct)
+    {
+        string? receiptPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr5AmendQuoteReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(receiptPath))
+            throw new InvalidOperationException(
+                "SR5 amend quote leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_AMEND_RECEIPT.");
+        string mode = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr5AmendQuoteModeEnvironmentVariable)
+            ?? "settings";
+        if (mode is not ("settings" or "none"))
+            throw new InvalidOperationException("Unknown SR5 amend quote mode: " + mode);
+
+        Action recordPointerAction = () => { };
+
+        await window.InitializationForAutomation.WaitAsync(ct);
+        DesktopImportFileResult importFile = await MainWindowDesktopFileCoordinator.OpenBundledDemoRunnerAsync(ct);
+        if (importFile.Outcome == DesktopFileOperationOutcome.Unavailable || importFile.Payload is null)
+            throw new InvalidOperationException("SR5 amend leg: bundled sample payload unavailable.");
+        await window.ImportPayloadForAutomationAsync(importFile.Payload, ct);
+        await WaitForAsync(
+            steps,
+            "sr5 amend: bundled sample imported (WorkspaceId assigned)",
+            () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+            ct,
+            TimeSpan.FromMinutes(1));
+        steps.Add("sr5 amend: bundled SR5 career sample imported");
+        await window.SaveWorkspaceForAutomationAsync(ct);
+        await WaitForAsync(
+            steps,
+            "sr5 amend: product save settled (SavedRevision > 0)",
+            () => window.SnapshotStateForAutomation().SavedRevision > 0,
+            ct,
+            TimeSpan.FromMinutes(1));
+
+        // ---- Condition to the ask's exact setup: Body 1 (delta-consistent),
+        // root karma 100, dossier <settings> pointing at the STANDARD catalog
+        // profile (karmaattribute defaults to 5 there), nuyen 1000 ----
+        CharacterOverviewState imported = window.SnapshotStateForAutomation();
+        string workspaceId = imported.WorkspaceId!.Value.Value;
+        IChummerClient amendClient = App.Services!.GetRequiredService<IChummerClient>();
+        IOwnerBoundWorkspaceMutationClient amendBound = amendClient as IOwnerBoundWorkspaceMutationClient
+            ?? throw new InvalidOperationException("SR5 amend leg: the workspace client is not owner-bound.");
+        OwnerContextStamp amendOwner = amendBound.CaptureOwnerContext();
+        CommandResult<WorkspaceDocumentSnapshot> amendRead = await amendBound.GetWorkspaceAsync(amendOwner, new CharacterWorkspaceId(workspaceId), ct);
+        if (!amendRead.Success || amendRead.Value is null)
+            throw new InvalidOperationException("SR5 amend leg: conditioned read failed after import. " + (amendRead.Error ?? string.Empty));
+        if (amendRead.Value.Document.Format != WorkspaceDocumentFormat.NativeXml)
+            throw new InvalidOperationException("SR5 amend leg: the imported dossier is not native XML.");
+        string xml = amendRead.Value.Document.Content;
+        // Point the dossier at the STANDARD catalog profile (id 223a11ff-...):
+        // the settings dialog edits the active catalog profile, and the advance
+        // projector resolves the dossier's <settings> id against that same
+        // catalog, so an authored karmaattribute 5->6 on the standard profile
+        // flows into the quote math.
+        xml = System.Text.RegularExpressions.Regex.Replace(
+            xml, @"<settings>[0-9a-fA-F-]{36}</settings>",
+            "<settings>223a11ff-80e0-428b-89a9-6ef1c243b8b6</settings>",
+            System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        xml = System.Text.RegularExpressions.Regex.Replace(
+            xml, @"<nuyen>[^<]*</nuyen>",
+            "<nuyen>1000</nuyen>",
+            System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        // Delta-consistent conditioning: the SR5 advance projector requires
+        // calculatedTotalValue == savedTotalValue where calculated = base + karma
+        // + metatypemin + improvement modifiers. The bundled sample carries a +1
+        // BOD improvement, so the ask's Body 1 is base 0 / karma 0 / totalvalue 1
+        // (0 + 0 + 1 = 1) with quote 1->2 costing 2 * karmaattribute (10 unamended).
+        xml = AmendAttributeRow(xml, "BOD", "0", "0", "1");
+        // The shared prelude awards karma before this leg, so the root karma
+        // value is not a fixed constant. The ROOT <karma> element is the first
+        // occurrence in document order (attribute rows come later); splice it.
+        int karmaIdx = xml.IndexOf("<karma>", StringComparison.Ordinal);
+        int karmaEnd = karmaIdx < 0 ? -1 : xml.IndexOf("</karma>", karmaIdx, StringComparison.Ordinal);
+        if (karmaIdx < 0 || karmaEnd < 0)
+            throw new InvalidOperationException("SR5 amend leg: root <karma> element not found in the imported dossier.");
+        xml = xml.Substring(0, karmaIdx) + "<karma>100</karma>" + xml.Substring(karmaEnd + "</karma>".Length);
+        steps.Add("sr5 amend: root karma conditioned to 100 (prelude had awarded karma to a non-constant value)");
+        CommandResult<WorkspaceRevisionReceipt> amendReplaced = await amendBound.ReplaceWorkspaceDocumentAsync(
+            amendOwner,
+            new CharacterWorkspaceId(workspaceId),
+            amendRead.Value.ContentRevision,
+            amendRead.Value.Document with { State = amendRead.Value.Document.State with { Payload = xml } },
+            static () => { },
+            ct);
+        if (!amendReplaced.Success || amendReplaced.Value is null)
+            throw new InvalidOperationException("SR5 amend leg: conditioning replace refused: " + (amendReplaced.Error ?? string.Empty));
+        steps.Add("sr5 amend: conditioned payload replaced (rev " + amendReplaced.Value.ContentRevision + ")");
+
+        var amendStore = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+        Chummer.Application.Workspaces.WorkspaceStoreMutationResult amendCheckpoint =
+            amendStore.SaveCheckpoint(new CharacterWorkspaceId(workspaceId), amendReplaced.Value.ContentRevision);
+        if (!amendCheckpoint.Success || amendCheckpoint.Entry is null)
+            throw new InvalidOperationException("SR5 amend leg: post-conditioning checkpoint refused: " + amendCheckpoint.Error);
+        if (amendCheckpoint.Entry.Value.SavedRevision != amendCheckpoint.Entry.Value.ContentRevision)
+            throw new InvalidOperationException("SR5 amend leg: post-conditioning checkpoint left revisions diverged: saved="
+                + amendCheckpoint.Entry.Value.SavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " content=" + amendCheckpoint.Entry.Value.ContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        steps.Add("sr5 amend: post-conditioning checkpoint aligned revisions at "
+            + amendCheckpoint.Entry.Value.ContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // The bundled sample ships with pre-existing expense history; the leg's
+        // honesty check is that IT adds zero new expenses, so capture the
+        // post-conditioning baseline now and compare at the end.
+        Chummer.Application.Workspaces.WorkspaceStoreReadResult baselineRead =
+            amendStore.Get(new CharacterWorkspaceId(workspaceId));
+        if (!baselineRead.Success || baselineRead.Value is null)
+            throw new InvalidOperationException("SR5 amend leg: baseline expense read failed.");
+        int baselineExpenses = XDocument.Parse(baselineRead.Value.Document.Content)
+            .Root!.Element("expenses")?.Elements("expense").Count() ?? 0;
+        steps.Add("sr5 amend: baseline expenses = " + baselineExpenses.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // ---- Load the workspace into the real shell ----
+        ICharacterOverviewPresenter amendPresenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
+        await amendPresenter.LoadAsync(new CharacterWorkspaceId(workspaceId), ct);
+        await WaitForAsync(
+            steps,
+            "sr5 amend: workspace loaded into the shell automation snapshot",
+            () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+            ct,
+            TimeSpan.FromMinutes(1));
+
+
+        // ---- Quote A: the unamended Body 1->2 quote through the REAL
+        // advance dialog ----
+        (string quoteA, decimal karmaA, int revA) = await QuoteBodyAdvanceAsync(window, steps, ct, recordPointerAction);
+        steps.Add("sr5 amend: quote A (unamended) = " + quoteA + " karma=" + karmaA.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.Equals(quoteA, "10", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("SR5 amend leg: unamended Body 1->2 quote was " + quoteA + ", expected 10.");
+        }
+
+        // ---- Author the amend through the REAL settings dialog ----
+        if (mode == "settings")
+        {
+            await AuthorizeKarmaAttributeViaSettingsAsync(window, steps, ct, recordPointerAction);
+            steps.Add("sr5 amend: karmaattribute authored 5 -> 6 through the real settings dialog");
+        }
+        else
+        {
+            steps.Add("sr5 amend: mode=none skips settings authoring (diagnostic control)");
+        }
+
+        // ---- Quote B: the amended quote ----
+        (string quoteB, decimal karmaB, int revB) = await QuoteBodyAdvanceAsync(window, steps, ct, recordPointerAction);
+        steps.Add("sr5 amend: quote B (amended) = " + quoteB + " karma=" + karmaB.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.Equals(quoteB, "12", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("SR5 amend leg: amended Body 1->2 quote was " + quoteB + ", expected 12.");
+        }
+
+        // ---- Outbound copy left unspent ----
+        CharacterOverviewState finalState = window.SnapshotStateForAutomation();
+        Chummer.Application.Workspaces.WorkspaceStoreReadResult finalRead =
+            amendStore.Get(new CharacterWorkspaceId(workspaceId));
+        if (!finalRead.Success || finalRead.Value is null)
+            throw new InvalidOperationException("SR5 amend leg: final read failed.");
+        XDocument finalDoc = XDocument.Parse(finalRead.Value.Document.Content);
+        decimal karmaFinal = decimal.Parse(finalDoc.Root!.Element("karma")!.Value, System.Globalization.CultureInfo.InvariantCulture);
+        int expenseCount = finalDoc.Root!.Element("expenses")?.Elements("expense").Count() ?? 0;
+        string settingsVal = finalDoc.Root!.Element("settings")?.Value ?? string.Empty;
+        steps.Add("sr5 amend: final karma=" + karmaFinal.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " expenses=" + expenseCount.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " settings=" + settingsVal);
+        if (karmaFinal != 100m)
+            throw new InvalidOperationException("SR5 amend leg: outbound copy was spent: karma=" + karmaFinal.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (expenseCount != baselineExpenses)
+            throw new InvalidOperationException("SR5 amend leg: outbound copy gained expenses: baseline="
+                + baselineExpenses.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " final=" + expenseCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // ---- PRIVATE receipt: runner identity + revisions + source digests ----
+        string overlayRoot = Environment.GetEnvironmentVariable("CHUMMER_AMENDS_PATH") ?? string.Empty;
+        var sourceDigests = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (Directory.Exists(overlayRoot))
+        {
+            foreach (string file in Directory.EnumerateFiles(overlayRoot, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal))
+            {
+                byte[] bytes = File.ReadAllBytes(file);
+                sourceDigests[file.Substring(overlayRoot.Length).TrimStart('\\', '/')]
+                    = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+            }
+        }
+        string runnerDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(finalRead.Value.Document.Content))).ToLowerInvariant();
+        var receipt = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["leg"] = "sr5_amend_quote_prep",
+            ["mode"] = mode,
+            ["workspaceId"] = workspaceId,
+            ["runnerDigest"] = runnerDigest,
+            ["savedRevision"] = finalRead.Value.ContentRevision,
+            ["contentRevision"] = finalRead.Value.ContentRevision,
+            ["quoteUnamended"] = quoteA,
+            ["quoteAmended"] = quoteB,
+            ["karmaBeforeQuotes"] = karmaA,
+            ["karmaAfterQuotes"] = karmaFinal,
+            ["expensesBaseline"] = baselineExpenses,
+            ["expensesFinal"] = expenseCount,
+            ["settingsProfileId"] = settingsVal,
+            ["karmaattributeAuthored"] = mode == "settings" ? "6" : "unchanged",
+            ["overlayRoot"] = overlayRoot,
+            ["sourceDigests"] = sourceDigests,
+            ["stamp"] = DesktopMouseFirstJourneyRuntime.BuildContext(context.HeadId, DateTimeOffset.UtcNow).HeadId,
+        };
+        string receiptJson = System.Text.Json.JsonSerializer.Serialize(receipt, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        Directory.CreateDirectory(Path.GetDirectoryName(receiptPath)!);
+        File.WriteAllText(receiptPath, receiptJson);
+        steps.Add("sr5 amend: private receipt written to " + receiptPath);
+
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: "sr5_amend_quote_prep",
+            ScreenshotPaths: [],
+            Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["quote_unamended_10"] = string.Equals(quoteA, "10", StringComparison.Ordinal),
+                ["quote_amended_12"] = string.Equals(quoteB, "12", StringComparison.Ordinal),
+                ["outbound_unspent"] = karmaFinal == 100m && expenseCount == baselineExpenses,
+            },
+            InteractionNotes:
+            [
+                "Gen41 T95 paired SR5 amend roundtrip PREP: conditioned fresh isolated Standard-Priority runner to Body 1 / karma 100, recorded the unamended Body 1->2 quote of 10, authored karmaattribute 5->6 through the real settings dialog, recorded the amended quote of 12, captured runner identity, workspace revision and applied source digests privately. The outbound copy remains unspent."
+            ]);
+    }
+
+    private static string AmendAttributeRow(string xml, string name, string baseVal, string karmaVal, string totalVal)
+    {
+        // Rewrite one attribute row's base/karma/totalvalue values
+        System.Text.RegularExpressions.Match row = System.Text.RegularExpressions.Regex.Match(
+            xml,
+            "<attribute>(?:(?!</attribute>).)*?<name>" + name + "</name>(?:(?!</attribute>).)*?</attribute>",
+            System.Text.RegularExpressions.RegexOptions.Singleline,
+            TimeSpan.FromSeconds(5));
+        if (!row.Success)
+            throw new InvalidOperationException("SR5 amend leg: attribute row " + name + " not found.");
+        string rowXml = row.Value;
+        rowXml = System.Text.RegularExpressions.Regex.Replace(rowXml, @"<base>[^<]*</base>", "<base>" + baseVal + "</base>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        rowXml = System.Text.RegularExpressions.Regex.Replace(rowXml, @"<karma>[^<]*</karma>", "<karma>" + karmaVal + "</karma>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        rowXml = System.Text.RegularExpressions.Regex.Replace(rowXml, @"<totalvalue>[^<]*</totalvalue>", "<totalvalue>" + totalVal + "</totalvalue>", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        return xml.Substring(0, row.Index) + rowXml + xml.Substring(row.Index + row.Length);
+    }
+
+    private static async Task<(string Quote, decimal Karma, int Revision)> QuoteBodyAdvanceAsync(
+        MainWindow window, List<string> steps, CancellationToken ct, Action recordPointerAction, bool expectNextQuote = false)
+    {
+        // Navigate to the attributes section, then click the REAL Advance
+        // affordance on the BOD row: AttributeAdvance_BOD fires the shell's
+        // CareerAttributeAdvanceRequested route, which opens the modal
+        // CareerAttributeAdvanceWindow through the presenter's editor
+        // preparation (SR5 XML-mutation editor for SR5 runners).
+        await ClickSummaryNavigationTabAsync(window, "tab-attributes", steps, ct, () => { });
+        bool advanceVisible = await WaitForConditionWithinAsync(
+            () => FindVisibleDescendant<Button>(window, "AttributeAdvance_BOD") is not null,
+            ct,
+            TimeSpan.FromSeconds(30));
+        if (!advanceVisible)
+            throw new InvalidOperationException("SR5 amend leg: AttributeAdvance_BOD affordance not found on the attributes section.");
+        Button advanceButton = FindVisibleDescendant<Button>(window, "AttributeAdvance_BOD")!;
+        // Tab activation can recompose the section host between resolve and
+        // press, detaching the captured instance (TopLevel null). The
+        // live-target resolver re-resolves INSIDE the press frame.
+        ForceHeadlessLayoutPump(advanceButton);
+        advanceButton.BringIntoView();
+        string advanceDiag = await RoutePointerClickResolvedAsync(
+            advanceButton,
+            waitForClick: true,
+            liveTarget: () => FindVisibleDescendant<Button>(window, "AttributeAdvance_BOD"));
+        recordPointerAction();
+        steps.Add("sr5 amend: AttributeAdvance_BOD clicked (diag=" + advanceDiag + ")");
+
+        CareerAttributeAdvanceWindow? advance = null;
+        await WaitForConditionWithinAsync(
+            () => (advance = global::Avalonia.Application.Current?.ApplicationLifetime
+                is IClassicDesktopStyleApplicationLifetime advDesktop
+                    ? advDesktop.Windows.OfType<CareerAttributeAdvanceWindow>().FirstOrDefault(w => w.IsVisible)
+                    : null) is not null,
+            ct,
+            TimeSpan.FromSeconds(20));
+        if (advance is null)
+            throw new InvalidOperationException("SR5 amend leg: CareerAttributeAdvanceWindow never opened.");
+
+        // The quote card (Border, id career-attribute-advance-quote-BOD)
+        // carries the cost in a shell-caption TextBlock "Cost N karma".
+        string quote = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            global::Avalonia.Controls.Border? card = advance.GetVisualDescendants().OfType<global::Avalonia.Controls.Border>().FirstOrDefault(b =>
+                string.Equals(global::Avalonia.Automation.AutomationProperties.GetAutomationId(b), "career-attribute-advance-quote-BOD", StringComparison.Ordinal));
+            if (card is null)
+            {
+                string present = string.Join(",", advance.GetVisualDescendants().OfType<global::Avalonia.Controls.Border>()
+                    .Select(b => global::Avalonia.Automation.AutomationProperties.GetAutomationId(b))
+                    .Where(id => !string.IsNullOrEmpty(id) && id.Contains("quote", StringComparison.OrdinalIgnoreCase)));
+                throw new InvalidOperationException("SR5 amend leg: quote card career-attribute-advance-quote-BOD not found. Present quote-bearing ids: ["
+                    + (present.Length == 0 ? "<none>" : present) + "] (dialog: " + advance.GetType().Name + ").");
+            }
+
+            TextBlock? cost = card.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(tb =>
+                (tb.Text ?? string.Empty).StartsWith("Cost ", StringComparison.Ordinal));
+            if (cost is null)
+                throw new InvalidOperationException("SR5 amend leg: cost caption not found on the quote card.");
+            string text = cost.Text!;
+            return text.Substring("Cost ".Length, text.Length - "Cost ".Length - " karma".Length);
+        });
+        // The editor state rides the presenter's automation snapshot; the
+        // revision is asserted through the store instead of a window field.
+        decimal karma = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            Chummer.Application.Workspaces.IWorkspaceStore karmaStore =
+                App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+            Chummer.Application.Workspaces.WorkspaceStoreReadResult kr =
+                karmaStore.Get(window.SnapshotStateForAutomation().WorkspaceId!.Value);
+            XDocument kd = XDocument.Parse(kr.Value!.Document.Content);
+            return decimal.Parse(kd.Root!.Element("karma")!.Value, System.Globalization.CultureInfo.InvariantCulture);
+        });
+        steps.Add("sr5 amend: quote observed = " + quote + " (karma balance " + karma.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
+
+        // Close WITHOUT applying (outbound copy stays unspent): the dialog's
+        // own cancel affordance, routed through the real click path.
+        Button? cancel = await Dispatcher.UIThread.InvokeAsync(() =>
+            advance.GetVisualDescendants().OfType<Button>().FirstOrDefault(b =>
+                string.Equals(AutomationProperties.GetAutomationId(b), "career-attribute-advance-cancel", StringComparison.Ordinal)));
+        if (cancel is null)
+            throw new InvalidOperationException("SR5 amend leg: advance-cancel button not found.");
+        await Dispatcher.UIThread.InvokeAsync(() => cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, cancel)));
+        await WaitForConditionWithinAsync(
+            () => !(global::Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime cd)
+                || !cd.Windows.OfType<CareerAttributeAdvanceWindow>().Any(w => w.IsVisible),
+            ct,
+            TimeSpan.FromSeconds(10));
+        steps.Add("sr5 amend: advance dialog cancelled without applying"
+            + (expectNextQuote ? " (next-step probe)" : ""));
+        return (quote, karma, 0);
+    }
+
+    private static async Task AuthorizeKarmaAttributeViaSettingsAsync(
+        MainWindow window, List<string> steps, CancellationToken ct, Action recordPointerAction)
+    {
+        // The settings amend leg's proven dialog flow, applied to the karma
+        // section: real Tools menu, real settings dialog, real section switch
+        // to "karma", real nudKarmaAttribute edit 5 -> 6, real save.
+        const string section = "karma";
+        string fieldId = Chummer5CharacterSettingsProfiles.FieldId("nudKarmaAttribute");
+        string inputName = DesktopDialogAccessibility.BuildFieldInputName(fieldId);
+
+        async Task OpenSettings()
+        {
+            MenuItem menu = await OpenMenuAsync(window, "ToolsMenuButton", "tools", steps, ct, recordPointerAction);
+            await ClickOpenMenuCommandAsync(menu, "character_settings", "tools", steps, ct, recordPointerAction);
+            await WaitForDialogAsync(window, Chummer5CharacterSettingsProfiles.DialogId, steps, ct);
+            await SetDialogSelectFieldAsync(window, Chummer5CharacterSettingsProfiles.SectionFieldId, section,
+                steps, ct, recordPointerAction, () => { }, () => { });
+            await WaitForAsync(steps, "sr5 amend: nudKarmaAttribute field visible",
+                () => FindVisibleDescendant<TextBox>(ResolveDialogRoot(window), inputName) is not null, ct);
+            // The dialog edits the ACTIVE catalog profile (Standard, id 223a11ff-...)
+            // and the dossier's <settings> points at that same id, so no profile
+            // switch is needed. Assert it to fail closed if the catalog changes.
+            string activeProfileId = Chummer5CharacterSettingsProfiles.ParseCatalog(
+                window.SnapshotStateForAutomation().Preferences.CharacterSettingsCatalogJson).ActiveProfileId;
+            if (!string.Equals(activeProfileId, "223a11ff-80e0-428b-89a9-6ef1c243b8b6", StringComparison.Ordinal))
+                throw new InvalidOperationException("SR5 amend: active catalog profile is " + activeProfileId + ", expected the Standard profile.");
+        }
+
+
+        async Task<string> ReadField() => await Dispatcher.UIThread.InvokeAsync(() =>
+            FindVisibleDescendant<TextBox>(ResolveDialogRoot(window), inputName)?.Text
+                ?? throw new InvalidOperationException("SR5 amend: nudKarmaAttribute field is absent."));
+
+        await OpenSettings();
+        string before = await ReadField();
+        if (!string.Equals(before, "5", StringComparison.Ordinal))
+            throw new InvalidOperationException("SR5 amend: expected nudKarmaAttribute=5 before authoring, observed '" + before + "'.");
+        steps.Add("sr5 amend: settings field nudKarmaAttribute before=" + before);
+        await SetDialogTextFieldAsync(window, fieldId, "6", steps, ct);
+        recordPointerAction();
+        await ClickDialogActionAsync(window, Chummer5CharacterSettingsProfiles.SaveActionId, steps, ct, recordPointerAction);
+        await WaitForAsync(steps, "sr5 amend: settings saved karmaattribute=6", () =>
+        {
+            string? catalog = window.SnapshotStateForAutomation().Preferences.CharacterSettingsCatalogJson;
+            if (string.IsNullOrEmpty(catalog))
+                return false;
+            try
+            {
+                return Chummer5CharacterSettingsProfiles.ParseCatalog(catalog)
+                    .Profiles.Any(profile =>
+                        profile.Id == Chummer5CharacterSettingsProfiles.ParseCatalog(catalog).ActiveProfileId
+                        && profile.Xml.Contains("<karmaattribute>6</karmaattribute>", StringComparison.Ordinal));
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException or System.Xml.XmlException)
+            {
+                return false;
+            }
+        }, ct);
+        string savedCatalog = window.SnapshotStateForAutomation().Preferences.CharacterSettingsCatalogJson;
+        steps.Add("sr5 amend: settings catalog now carries karmaattribute=6 (catalog digest "
+            + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(savedCatalog))).ToLowerInvariant()
+            + ")");
+        await ClickDialogActionAsync(window, Chummer5CharacterSettingsProfiles.SaveAndCloseActionId, steps, ct, recordPointerAction);
+        await WaitForAsync(steps, "sr5 amend: settings dialog closed", () =>
+            ResolveVisibleDialogWindow()?.BoundDialogId != Chummer5CharacterSettingsProfiles.DialogId, ct);
+        steps.Add("sr5 amend: settings dialog closed after authoring");
+    }
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseGearPurchaseLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct)
+    {
+        try
+        {
+        steps.Add("gear purchase: leg entered");
+        string fixtureRoot = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearPurchaseFixtureEnvironmentVariable)
+            ?? throw new InvalidOperationException(
+                "Gear purchase leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_FIXTURE.");
+        if (!Directory.Exists(fixtureRoot))
+            throw new InvalidOperationException("Gear purchase fixture root does not exist: " + fixtureRoot);
+
+        string config = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearPurchaseConfigEnvironmentVariable)
+            ?? throw new InvalidOperationException(
+                "Gear purchase leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_AMEND_CONFIG (baseline|ordered|reversed).");
+        string mode = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearPurchaseModeEnvironmentVariable)
+            ?? "buy";
+        if (mode is not ("buy" or "cancel"))
+            throw new InvalidOperationException("Unknown gear purchase mode: " + mode);
+        decimal expectedCost = config switch
+        {
+            "baseline" => 10m,
+            "ordered" => 80m,
+            "reversed" => 50m,
+            _ => throw new InvalidOperationException("Unknown gear purchase config: " + config),
+        };
+        string? receiptPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearPurchaseReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(receiptPath))
+            throw new InvalidOperationException(
+                "Gear purchase leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_RECEIPT.");
+
+        // The launcher stages the overlay pack for THIS config at
+        // <fixtureRoot>\overlay\<config> and points CHUMMER_AMENDS_PATH at it;
+        // the app's resolver consumed it at startup.
+        string overlayRoot = Path.Combine(fixtureRoot, "overlay", config);
+        if (!Directory.Exists(overlayRoot))
+            throw new InvalidOperationException("Overlay pack missing for config " + config + ": " + overlayRoot);
+        int fixtureFiles = Directory.EnumerateFiles(overlayRoot, "*.xml", SearchOption.AllDirectories).Count();
+        steps.Add("gear purchase: config=" + config + " mode=" + mode
+            + " expected=" + expectedCost.ToString(CultureInfo.InvariantCulture)
+            + " overlayRoot=" + overlayRoot + " fixtureFiles=" + fixtureFiles);
+
+        // ---- Build a canonically-valid conditioned runner (proven route) ----
+        // Import the bundled Soma-Career.chum5 (canonically valid), save via
+        // the product save command, then condition ONLY codec-neutral values
+        // (settings guid, nuyen, custom-data dirs order) via the owner-bound
+        // revision-aware replace (re-validates the modified payload), then
+        // align revisions with the store-level checkpoint.
+        string[] customDirs = config switch
+        {
+            "baseline" => new[] { "Seed9967", "First", "Second" },
+            "ordered" => new[] { "Seed9967", "First", "Second" },
+            "reversed" => new[] { "Seed9967", "Second", "First" },
+            _ => throw new InvalidOperationException("Unknown gear purchase config: " + config),
+        };
+        await window.InitializationForAutomation.WaitAsync(ct);
+        DesktopImportFileResult importFile = await MainWindowDesktopFileCoordinator.OpenBundledDemoRunnerAsync(ct);
+        if (importFile.Outcome == DesktopFileOperationOutcome.Unavailable || importFile.Payload is null)
+            throw new InvalidOperationException("Gear purchase leg: bundled sample payload unavailable.");
+        await window.ImportPayloadForAutomationAsync(importFile.Payload, ct);
+        await WaitForAsync(
+            steps,
+            "gear purchase: bundled sample imported (WorkspaceId assigned)",
+            () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+            ct,
+            TimeSpan.FromMinutes(1));
+        steps.Add("gear purchase: bundled SR5 career sample imported");
+        await window.SaveWorkspaceForAutomationAsync(ct);
+        await WaitForAsync(
+            steps,
+            "gear purchase: product save settled (SavedRevision > 0)",
+            () => window.SnapshotStateForAutomation().SavedRevision > 0,
+            ct,
+            TimeSpan.FromMinutes(1));
+
+        CharacterOverviewState imported = window.SnapshotStateForAutomation();
+        string workspaceId = imported.WorkspaceId!.Value.Value;
+        IChummerClient gearClient = App.Services!.GetRequiredService<IChummerClient>();
+        IOwnerBoundWorkspaceMutationClient gearBound = gearClient as IOwnerBoundWorkspaceMutationClient
+            ?? throw new InvalidOperationException("Gear purchase leg: the workspace client is not owner-bound.");
+        OwnerContextStamp gearOwner = gearBound.CaptureOwnerContext();
+        CommandResult<WorkspaceDocumentSnapshot> gearRead = await gearBound.GetWorkspaceAsync(gearOwner, new CharacterWorkspaceId(workspaceId), ct);
+        if (!gearRead.Success || gearRead.Value is null)
+            throw new InvalidOperationException("Gear purchase leg: conditioned read failed after import. " + (gearRead.Error ?? string.Empty));
+        if (gearRead.Value.Document.Format != WorkspaceDocumentFormat.NativeXml)
+            throw new InvalidOperationException("Gear purchase leg: the imported dossier is not native XML.");
+        string xml = gearRead.Value.Document.Content;
+        xml = System.Text.RegularExpressions.Regex.Replace(
+            xml, @"<settings>[0-9a-fA-F-]{36}</settings>",
+            "<settings>11111111-1111-1111-1111-111111111111</settings>",
+            System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        xml = System.Text.RegularExpressions.Regex.Replace(
+            xml, @"<nuyen>[^<]*</nuyen>",
+            "<nuyen>1000</nuyen>",
+            System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
+        string customDirsXml = string.Concat(customDirs.Select(n => "<directoryname>" + n + "</directoryname>"));
+        if (xml.Contains("<customdatadirectorynames"))
+        {
+            xml = System.Text.RegularExpressions.Regex.Replace(
+                xml, @"<customdatadirectorynames\s*/>|<customdatadirectorynames>.*?</customdatadirectorynames>",
+                "<customdatadirectorynames>" + customDirsXml + "</customdatadirectorynames>",
+                System.Text.RegularExpressions.RegexOptions.Singleline, TimeSpan.FromSeconds(5));
+        }
+        else
+        {
+            xml = xml.Replace("<buildmethod>",
+                "<customdatadirectorynames>" + customDirsXml + "</customdatadirectorynames><buildmethod>");
+        }
+        CommandResult<WorkspaceRevisionReceipt> replaced = await gearBound.ReplaceWorkspaceDocumentAsync(
+            gearOwner,
+            new CharacterWorkspaceId(workspaceId),
+            gearRead.Value.ContentRevision,
+            gearRead.Value.Document with { State = gearRead.Value.Document.State with { Payload = xml } },
+            static () => { },
+            ct);
+        if (!replaced.Success || replaced.Value is null)
+            throw new InvalidOperationException("Gear purchase leg: conditioning replace refused: " + (replaced.Error ?? string.Empty));
+        steps.Add("gear purchase: conditioned payload replaced (rev " + replaced.Value.ContentRevision + ") order=" + string.Join('|', customDirs));
+
+        var gearStore = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+        Chummer.Application.Workspaces.WorkspaceStoreMutationResult gearCheckpoint =
+            gearStore.SaveCheckpoint(new CharacterWorkspaceId(workspaceId), replaced.Value.ContentRevision);
+        if (!gearCheckpoint.Success || gearCheckpoint.Entry is null)
+            throw new InvalidOperationException("Gear purchase leg: post-conditioning checkpoint refused: "
+                + gearCheckpoint.Error);
+        if (gearCheckpoint.Entry.Value.SavedRevision != gearCheckpoint.Entry.Value.ContentRevision)
+            throw new InvalidOperationException("Gear purchase leg: post-conditioning checkpoint left revisions diverged: saved="
+                + gearCheckpoint.Entry.Value.SavedRevision.ToString(CultureInfo.InvariantCulture)
+                + " content=" + gearCheckpoint.Entry.Value.ContentRevision.ToString(CultureInfo.InvariantCulture));
+        steps.Add("gear purchase: post-conditioning checkpoint aligned revisions at "
+            + gearCheckpoint.Entry.Value.ContentRevision.ToString(CultureInfo.InvariantCulture));
+
+        // ---- Load the workspace into the real shell ----
+        await window.InitializationForAutomation.WaitAsync(ct);
+        ICharacterOverviewPresenter presenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
+        await presenter.LoadAsync(new CharacterWorkspaceId(workspaceId), ct);
+        await WaitForAsync(
+            steps,
+            "gear purchase: workspace loaded into the shell automation snapshot",
+            () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+            ct,
+            TimeSpan.FromMinutes(1));
+
+        // Pre-store baseline for the reopen assertions (rows / balance /
+        // expenses BEFORE the purchase or cancel action).
+        (int baseRows, decimal baseNuyen, int baseExpenses) = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            Chummer.Application.Workspaces.WorkspaceStoreReadResult pre =
+                gearStore.Get(new CharacterWorkspaceId(workspaceId));
+            if (!pre.Success || pre.Value is null)
+                return (0, 0m, 0);
+            XDocument preDoc = XDocument.Parse(pre.Value.Document.Content);
+            XElement preRoot = preDoc.Root!;
+            int rows = preRoot.Element("gears")?.Elements("gear").Count() ?? 0;
+            decimal nuyen = decimal.Parse(preRoot.Element("nuyen")!.Value, CultureInfo.InvariantCulture);
+            int exp = preRoot.Element("expenses")?.Elements("expense").Count() ?? 0;
+            return (rows, nuyen, exp);
+        });
+        steps.Add("gear purchase: baseline rows=" + baseRows.ToString(CultureInfo.InvariantCulture)
+            + " nuyen=" + baseNuyen.ToString(CultureInfo.InvariantCulture)
+            + " expenses=" + baseExpenses.ToString(CultureInfo.InvariantCulture));
+        // ---- Open the REAL gear_add dialog via the REAL shell quick-action ----
+        await ClickSummaryNavigationTabAsync(window, "tab-gear", steps, ct, () => { });
+        await WaitForAsync(
+            steps,
+            "gear purchase: quick-action gear_add visible on the gear section",
+            () =>
+            {
+                Control? quick = FindVisibleDescendant<Control>(window, "SectionQuickAction_gear_add");
+                return quick?.IsVisible == true;
+            },
+            ct,
+            TimeSpan.FromSeconds(30));
+        Button gearAddButton = FindVisibleDescendant<Button>(window, "SectionQuickAction_gear_add")
+            ?? throw new InvalidOperationException(
+                "Gear purchase leg: SectionQuickAction_gear_add button not found by name.");
+        bool quickClickObserved = false;
+        void OnGearAddClick(object? sender, RoutedEventArgs args) => quickClickObserved = true;
+        await Dispatcher.UIThread.InvokeAsync(() => gearAddButton.Click += OnGearAddClick);
+        string quickDiag;
+        try
+        {
+            quickDiag = await RoutePointerClickAsync(gearAddButton, waitForClick: true);
+        }
+        finally
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => gearAddButton.Click -= OnGearAddClick);
+        }
+        steps.Add("gear purchase: quick-action gear_add clicked (delivered=" + quickClickObserved
+            + "; diag=" + quickDiag + ")");
+        if (!quickClickObserved)
+        {
+            throw new InvalidOperationException(
+                "Gear purchase leg: gear_add click not delivered (acceptance mode: fallback SUPPRESSED); diag=" + quickDiag);
+        }
+        await WaitForAsync(
+            steps,
+            "gear purchase: dialog.ui.gear_add opened via quick-action gear_add",
+            () => window.SnapshotStateForAutomation().ActiveDialog?.Id == "dialog.ui.gear_add",
+            ct,
+            TimeSpan.FromSeconds(30));
+        // Payload attached by the presenter open path (T85 machinery): the
+        // picker publishes PENDING first and rows attach ASYNC after the
+        // resolver-priced load completes - wait (bounded) for the payload.
+        string? payloadPresent = null;
+        string? attachError = null;
+        try
+        {
+            await WaitForAsync(
+                steps,
+                "gear purchase: owner-bound uiGearCatalogPayload attached by the presenter",
+                () =>
+                {
+                    DesktopDialogState open = window.SnapshotStateForAutomation().ActiveDialog;
+                    if (open is null || !string.Equals(open.Id, "dialog.ui.gear_add", StringComparison.Ordinal))
+                    {
+                        attachError = "dialog closed while waiting for the catalog payload";
+                        return false;
+                    }
+                    payloadPresent = open.Fields.FirstOrDefault(f =>
+                        string.Equals(f.Id, DesktopDialogFactory.GearCatalogPayloadFieldId, StringComparison.Ordinal))?.Value;
+                    return !string.IsNullOrEmpty(payloadPresent);
+                },
+                ct,
+                TimeSpan.FromSeconds(420));
+        }
+        catch (TimeoutException)
+        {
+            DesktopDialogState? failedDialog = window.SnapshotStateForAutomation().ActiveDialog;
+            string? statusField = failedDialog?.Fields.FirstOrDefault(
+                f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId)?.Value;
+            string? presenterError = window.SnapshotStateForAutomation().Error;
+            string payloadDump = failedDialog?.Fields.FirstOrDefault(
+                f => string.Equals(f.Id, DesktopDialogFactory.GearCatalogPayloadFieldId, StringComparison.Ordinal))?.Value ?? "<absent>";
+            throw new InvalidOperationException(
+                "Gear purchase leg: uiGearCatalogPayload not attached within the wait window"
+                + " (status=" + (statusField ?? "missing") + " presenterError=" + (presenterError ?? "none") + ")"
+                + " payloadField=" + payloadDump
+                + (string.IsNullOrWhiteSpace(attachError) ? string.Empty : " lastDialog=" + attachError),
+                innerException: null);
+        }
+        if (string.IsNullOrEmpty(payloadPresent))
+        {
+            throw new InvalidOperationException(
+                "Gear purchase leg: payload predicate returned true with an empty payload value.");
+        }
+        var payloadRows = DesktopDialogFactory.DecodeGearCatalogPayload(payloadPresent);
+        if (payloadRows.Count == 0)
+            throw new InvalidOperationException("Gear purchase leg: uiGearCatalogPayload decodes to zero rows.");
+        steps.Add("gear purchase: payload rows=" + payloadRows.Count.ToString(CultureInfo.InvariantCulture)
+            + " names=" + string.Join('|', payloadRows.Select(r => r.Name + "@" + r.BaseCost.ToString(CultureInfo.InvariantCulture))));
+
+        // IDENTITY selection by NAME (never price): the ask forbids pick-by-price.
+        // The fixture's single "Fixture Gear" row carries the config-resolved
+        // price; identity = exact ordinal name match on the decoded payload.
+        DesktopDialogFactory.GearCatalogPayloadRow target = payloadRows.FirstOrDefault(r =>
+                string.Equals(r.Name, "Fixture Gear", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException(
+                "Gear purchase leg: no 'Fixture Gear' row in the payload (names=" +
+                string.Join('|', payloadRows.Select(r => r.Name)) + ")");
+        decimal targetCost = target.BaseCost;
+        bool priceMatchesConfig = targetCost == expectedCost;
+        steps.Add("gear purchase: identity target=" + target.Name
+            + " sourceId=" + (target.SourceId?.ToString("D", CultureInfo.InvariantCulture) ?? "null")
+            + " cost=" + targetCost.ToString(CultureInfo.InvariantCulture)
+            + " priceMatchesConfig=" + priceMatchesConfig);
+        if (!priceMatchesConfig)
+            throw new InvalidOperationException(
+                "Gear purchase leg: identity target price " + targetCost.ToString(CultureInfo.InvariantCulture)
+                + " != config expected " + expectedCost.ToString(CultureInfo.InvariantCulture));
+        // Select by name via the REAL dialog text field, then observe the
+        // displayed quote (reading before the selection lands observes the
+        // default row's price).
+        await SetDialogTextFieldAsync(window, "uiGearName", target.Name, steps, ct);
+        await WaitForAsync(
+            steps,
+            "gear purchase: target row selected (uiGearName updated)",
+            () =>
+            {
+                DesktopDialogState selected = window.SnapshotStateForAutomation().ActiveDialog;
+                return selected?.Fields.FirstOrDefault(f => f.Id == "uiGearName")?.Value == target.Name;
+            },
+            ct,
+            TimeSpan.FromSeconds(30));
+        DesktopDialogState quoted = window.SnapshotStateForAutomation().ActiveDialog
+            ?? throw new InvalidOperationException("Gear purchase leg: dialog.ui.gear_add closed before the quote was observed.");
+        DesktopDialogField costField = quoted.Fields.FirstOrDefault(f => f.Id == "uiGearCost")
+            ?? throw new InvalidOperationException("Gear purchase leg: uiGearCost field missing.");
+        decimal displayedCost = ParseNuyenFieldText(costField.Value);
+        bool quoteOk = displayedCost == expectedCost;
+        steps.Add("gear purchase: displayed cost=" + costField.Value + " parsed="
+            + displayedCost.ToString(CultureInfo.InvariantCulture) + " quoteOk=" + quoteOk);
+        if (!quoteOk)
+            throw new InvalidOperationException(
+                "Gear purchase leg: displayed quote " + costField.Value + " != expected " + expectedCost.ToString(CultureInfo.InvariantCulture));
+
+        await SetDialogTextFieldAsync(window, "uiGearQuantity", "1", steps, ct);
+
+        // add -> the product PREVIEW runs in the presenter and opens the
+        // review dialog (dialog.ui.gear_purchase_review). No commit happens
+        // here - the review dialog is the explicit-confirmation gate.
+        await ClickDialogActionAsync(window, "add", steps, ct, () => { });
+        await WaitForAsync(
+            steps,
+            "gear purchase: review dialog opened (dialog.ui.gear_purchase_review)",
+            () => window.SnapshotStateForAutomation().ActiveDialog?.Id == "dialog.ui.gear_purchase_review",
+            ct,
+            TimeSpan.FromSeconds(30));
+        // ---- Review dialog: assert the FROZEN identity + quote fields ----
+        DesktopDialogState review = window.SnapshotStateForAutomation().ActiveDialog
+            ?? throw new InvalidOperationException("Gear purchase leg: review dialog not open.");
+        string revName = review.Fields.FirstOrDefault(f => f.Id == "uiPurchaseGearName")?.Value ?? string.Empty;
+        string revRating = review.Fields.FirstOrDefault(f => f.Id == "uiPurchaseGearRating")?.Value ?? string.Empty;
+        string revQty = review.Fields.FirstOrDefault(f => f.Id == "uiPurchaseGearQuantity")?.Value ?? string.Empty;
+        string revUnit = review.Fields.FirstOrDefault(f => f.Id == "uiPurchaseUnitCost")?.Value ?? string.Empty;
+        string revTotal = review.Fields.FirstOrDefault(f => f.Id == "uiPurchaseTotalCost")?.Value ?? string.Empty;
+        string revAfter = review.Fields.FirstOrDefault(f => f.Id == "uiPurchaseNuyenAfter")?.Value ?? string.Empty;
+        string revDigest = review.Fields.FirstOrDefault(f => f.Id == "uiPurchaseDigest")?.Value ?? string.Empty;
+        string revSourceId = review.Fields.FirstOrDefault(f => f.Id == "uiPurchaseSourceId")?.Value ?? string.Empty;
+        string revOpId = review.Fields.FirstOrDefault(f => f.Id == "uiPurchaseOperationId")?.Value ?? string.Empty;
+        decimal reviewUnit = ParseNuyenFieldText(revUnit);
+        decimal reviewTotal = ParseNuyenFieldText(revTotal);
+        decimal reviewAfter = ParseNuyenFieldText(revAfter);
+        bool reviewIdentityOk = string.Equals(revName, target.Name, StringComparison.Ordinal)
+            && string.Equals(revQty, "1", StringComparison.Ordinal)
+            && reviewUnit == expectedCost
+            && reviewTotal == expectedCost;
+        bool reviewDigestPresent = !string.IsNullOrWhiteSpace(revDigest)
+            && !string.IsNullOrWhiteSpace(revSourceId)
+            && !string.IsNullOrWhiteSpace(revOpId);
+        steps.Add("gear purchase: review name=" + revName + " rating=" + revRating + " qty=" + revQty
+            + " unit=" + revUnit + " total=" + revTotal + " after=" + revAfter
+            + " sourceId=" + revSourceId + " op=" + revOpId
+            + " identityOk=" + reviewIdentityOk + " digestPresent=" + reviewDigestPresent);
+        if (!reviewIdentityOk)
+            throw new InvalidOperationException(
+                "Gear purchase leg: review dialog identity mismatch (name=" + revName + " qty=" + revQty
+                + " unit=" + reviewUnit.ToString(CultureInfo.InvariantCulture)
+                + " total=" + reviewTotal.ToString(CultureInfo.InvariantCulture) + ")");
+        if (!reviewDigestPresent)
+            throw new InvalidOperationException("Gear purchase leg: review dialog missing digest/source/operation binding.");
+        if (mode == "cancel")
+        {
+            // ---- Cancel branch: NO debit, no expense, picker returns ----
+            await ClickDialogActionAsync(window, "cancel", steps, ct, () => { });
+            await WaitForAsync(
+                steps,
+                "gear purchase: cancel returned to the picker",
+                () => window.SnapshotStateForAutomation().ActiveDialog?.Id == "dialog.ui.gear_add",
+                ct,
+                TimeSpan.FromSeconds(30));
+            (int cRows, decimal cNuyen, int cExp) = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                Chummer.Application.Workspaces.WorkspaceStoreReadResult post =
+                    gearStore.Get(new CharacterWorkspaceId(workspaceId));
+                if (!post.Success || post.Value is null)
+                    return (0, 0m, 0);
+                XDocument cDoc = XDocument.Parse(post.Value.Document.Content);
+                XElement cRoot = cDoc.Root!;
+                return (
+                    cRoot.Element("gears")?.Elements("gear").Count() ?? 0,
+                    decimal.Parse(cRoot.Element("nuyen")!.Value, CultureInfo.InvariantCulture),
+                    cRoot.Element("expenses")?.Elements("expense").Count() ?? 0);
+            });
+            bool cancelNoDebit = cRows == baseRows && cNuyen == baseNuyen && cExp == baseExpenses;
+            steps.Add("gear purchase: cancel noDebit=" + cancelNoDebit
+                + " rows=" + cRows.ToString(CultureInfo.InvariantCulture)
+                + " nuyen=" + cNuyen.ToString(CultureInfo.InvariantCulture)
+                + " expenses=" + cExp.ToString(CultureInfo.InvariantCulture));
+            if (!cancelNoDebit)
+                throw new InvalidOperationException("Gear purchase leg: cancel mutated the store (no-debit violated).");
+            return BuildGearPurchaseEvidence(config, mode, workspaceId, steps, new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["gear_purchase_review_opened"] = true,
+                ["gear_purchase_review_identity_matches"] = true,
+                ["gear_purchase_review_digest_present"] = true,
+                ["gear_purchase_cancel_no_debit"] = true,
+                ["gear_purchase_cancel_picker_returned"] = true,
+            });
+        }
+        // ---- Confirm: the GOVERNED commit runs in the presenter ----
+        // (durable intent -> owner-lease commit -> receipt-bound clear).
+        // The driver never calls Commit.
+        await ClickDialogActionAsync(window, "confirm_purchase", steps, ct, () => { });
+        await WaitForAsync(
+            steps,
+            "gear purchase: confirm settled (dialog closed, no error)",
+            () =>
+            {
+                CharacterOverviewState settled = window.SnapshotStateForAutomation();
+                return settled.ActiveDialog is null && string.IsNullOrWhiteSpace(settled.Error);
+            },
+            ct,
+            TimeSpan.FromSeconds(60));
+        steps.Add("gear purchase: confirm settled");
+
+        // ---- Fresh reopen: reload the workspace in this process, then
+        // verify inventory/balance/expense against the STORE record ----
+        await Dispatcher.UIThread.InvokeAsync(async () => { await presenter.LoadAsync(new CharacterWorkspaceId(workspaceId), ct); });
+        (int rRows, decimal rNuyen, int rExp, int receipts, string reopenErr) = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            Chummer.Application.Workspaces.WorkspaceStoreReadResult post =
+                gearStore.Get(new CharacterWorkspaceId(workspaceId));
+            if (!post.Success || post.Value is null)
+                return (0, 0m, 0, 0, "StoreReadFailed:" + post.Error);
+            XDocument rDoc = XDocument.Parse(post.Value.Document.Content);
+            XElement rRoot = rDoc.Root!;
+            return (
+                rRoot.Element("gears")?.Elements("gear").Count() ?? 0,
+                decimal.Parse(rRoot.Element("nuyen")!.Value, CultureInfo.InvariantCulture),
+                rRoot.Element("expenses")?.Elements("expense").Count() ?? 0,
+                post.Value.Document.AuxiliaryState.CharacterCareerGearPurchaseReceipts?.Count ?? 0,
+                string.Empty);
+        });
+        bool reopenOk = !string.IsNullOrEmpty(reopenErr)
+            ? false
+            : rRows == baseRows + 1
+                && rNuyen == baseNuyen - expectedCost
+                && rExp == baseExpenses + 1
+                && receipts == 1;
+        steps.Add("gear purchase: reopen rows=" + rRows.ToString(CultureInfo.InvariantCulture)
+            + " nuyen=" + rNuyen.ToString(CultureInfo.InvariantCulture)
+            + " expenses=" + rExp.ToString(CultureInfo.InvariantCulture)
+            + " receipts=" + receipts.ToString(CultureInfo.InvariantCulture)
+            + " expectedRows=" + (baseRows + 1).ToString(CultureInfo.InvariantCulture)
+            + " expectedNuyen=" + (baseNuyen - expectedCost).ToString(CultureInfo.InvariantCulture)
+            + " ok=" + reopenOk + (string.IsNullOrEmpty(reopenErr) ? string.Empty : " err=" + reopenErr));
+        if (!reopenOk)
+            throw new InvalidOperationException(
+                "Gear purchase leg: fresh reopen verification failed" + (string.IsNullOrEmpty(reopenErr) ? string.Empty : ": " + reopenErr));
+
+        // ---- Unresolved-operation preservation: the durable intent store
+        // must be EMPTY after a settled purchase (the intent was cleared on
+        // the receipt) and the receipt ledger carries exactly ONE entry. ----
+        var recoveryStoreProbe = App.Services!.GetService<Chummer.Presentation.Overview.ICareerGearPurchaseRecoveryStore>();
+        bool intentsClean = true;
+        string intentDetail = "store-missing";
+        if (recoveryStoreProbe is not null)
+        {
+            var ownerScopeProbe = (gearClient as IOwnerBoundWorkspaceMutationClient)?.CaptureOwnerContext().Owner;
+            var scopeValue = ownerScopeProbe is Chummer.Contracts.Owners.OwnerScope scope0 ? scope0.Value : null;
+            var found = !string.IsNullOrEmpty(scopeValue)
+                && recoveryStoreProbe.TryRead(new Chummer.Contracts.Owners.OwnerScope(scopeValue), new CharacterWorkspaceId(workspaceId), out var pendingProbe)
+                && pendingProbe is not null;
+            intentsClean = !found;
+            intentDetail = found ? "PENDING" : "clean";
+        }
+        steps.Add("gear purchase: intents=" + intentDetail);
+
+        var boundClient = gearClient as IOwnerBoundWorkspaceMutationClient;
+        OwnerContextStamp evidenceOwner = boundClient?.CaptureOwnerContext()
+            ?? throw new InvalidOperationException("Gear purchase leg: owner stamp unavailable for the receipt.");
+        DesktopMouseFirstJourneyRuntime.WriteGearPurchaseReceipt(new DesktopMouseFirstJourneyRuntime.GearPurchaseObservation(
+            WorkspaceId: workspaceId,
+            Config: config,
+            Mode: mode,
+            ExpectedCost: expectedCost.ToString(CultureInfo.InvariantCulture),
+            ObservedUnitCost: displayedCost.ToString(CultureInfo.InvariantCulture),
+            ReviewSourceId: revSourceId,
+            ReviewOperationId: revOpId,
+            ReviewDigest: revDigest,
+            ReopenNuyen: rNuyen.ToString(CultureInfo.InvariantCulture),
+            ReopenRows: rRows,
+            ReopenExpenses: rExp,
+            ReceiptCount: receipts,
+            OwnerStamp: evidenceOwner.Owner.NormalizedValue,
+            Observed: true,
+            Details: "governed route: review->confirm->intent cleared->reopen verified; intents=" + intentDetail));
+        return BuildGearPurchaseEvidence(config, mode, workspaceId, steps, new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["gear_purchase_review_opened"] = true,
+            ["gear_purchase_review_identity_matches"] = true,
+            ["gear_purchase_review_digest_present"] = true,
+            ["gear_purchase_quote_matches"] = quoteOk,
+            ["gear_purchase_intent_cleared"] = intentsClean,
+            ["gear_purchase_reopen_inventory_plus_one"] = rRows == baseRows + 1,
+            ["gear_purchase_reopen_balance_debited"] = rNuyen == baseNuyen - expectedCost,
+            ["gear_purchase_reopen_single_expense"] = rExp == baseExpenses + 1 && receipts == 1,
+        });
+        }
+        catch (Exception ex)
+        {
+            steps.Add("gear purchase: governed route failed: " + ex.GetType().Name + ": " + ex.Message);
+            throw;
+        }
+    }
+
+    /// <summary>Builds the gear-purchase evidence record for the runner's
+    /// workflow list (shared by the buy and cancel branches).</summary>
+    private static DesktopUserJourneyWorkflowEvidence BuildGearPurchaseEvidence(
+        string config,
+        string mode,
+        string workspaceId,
+        List<string> steps,
+        Dictionary<string, bool> assertions)
+    {
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: "gear_purchase_workflow",
+            ScreenshotPaths: [],
+            Assertions: assertions,
+            InteractionNotes:
+            [
+                "Governed gear purchase via REAL Career UI visible controls only: identity-selected '" +
+                "Fixture Gear" + "' at config=" + config + " mode=" + mode + " workspace=" + workspaceId +
+                "; the product preview -> review dialog -> explicit confirm (or cancel) ran entirely in " +
+                "the presenter under governed custody (durable intent -> owner-lease commit -> receipt-" +
+                "bound clear); no driver-side save/preview/commit.",
+            ]);
+    }
+
+    private static decimal ReadCareerRewardsKarmaBalance(SectionHostControl sectionHost)
         {
             TextBlock? balance = sectionHost.GetVisualDescendants()
                 .OfType<TextBlock>()

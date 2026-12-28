@@ -226,4 +226,47 @@ public sealed partial class CharacterOverviewPresenter
             }, state);
         return receipt;
     }
+    /// <summary>
+    /// Gen39: gear-purchase counterpart of the SR6 on-open probe. Reads the
+    /// owner/workspace-scoped pending gear intent, reconciles it through a
+    /// read-only owner-fresh Lookup, and clears it only on a digest-valid,
+    /// matching receipt. Storage unavailability is reported, never repaired.
+    /// </summary>
+    private async Task RecoverGearPurchaseOnOpenAsync(long generation, CancellationToken ct)
+    {
+        CharacterOverviewState state = State;
+        if (!IsDisplayGenerationCurrent(generation)
+            || state.WorkspaceId is not { } id || state.DisplayOwnerContext is not { } displayed
+            || !TryCaptureSr6RecoveryOwner(displayed, out var fresh)) return;
+        if (_gearPurchaseCoordinator is not { } coordinator) return;
+        CharacterCareerGearPurchaseResult reconciled;
+        try
+        {
+            reconciled = coordinator.Recover(fresh, id);
+        }
+        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            TryPublishDisplayTransition(generation, State with { Error = "Gear purchase recovery is unavailable." }, state);
+            return;
+        }
+        if (!IsDisplayGenerationCurrent(generation) || State.WorkspaceId != id
+            || !IsOriginalPersistenceOwnerCurrent(displayed)) return;
+        if (reconciled.Outcome is CharacterCareerGearPurchaseOutcome.Applied or CharacterCareerGearPurchaseOutcome.Replayed
+            && reconciled.Receipt is not null)
+        {
+            // The purchase completed while the UI was away; surface its receipt
+            // without replaying anything. A bounded reload keeps the visible
+            // balance/revision consistent with the committed dossier.
+            await CompleteGearPurchasePostCommitAsync(reconciled, id, ct).ConfigureAwait(false);
+            return;
+        }
+        // A missing receipt is an observation, never evidence of a zero debit.
+        if (reconciled.Outcome == CharacterCareerGearPurchaseOutcome.NotFound
+            && coordinator.TryPeekPendingIntent(fresh, id, out var pending) && pending is null)
+            return;
+        TryPublishDisplayTransition(generation, State with
+        {
+            Error = "An interrupted gear purchase remains unresolved. Check the original purchase before buying again."
+        }, state);
+    }
 }
