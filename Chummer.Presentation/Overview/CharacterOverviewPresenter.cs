@@ -55,6 +55,9 @@ public sealed partial class CharacterOverviewPresenter :
     private readonly ICharacterCreationBootstrapService? _characterCreationBootstrapService;
     private readonly ICharacterCreationBootstrapActivationService? _characterCreationBootstrapActivationService;
     private readonly IOwnerBoundCharacterCreationBootstrapService? _ownerBoundCharacterCreationBootstrapService;
+    // T114: requote generation counter - every input change invalidates the
+    // previous in-flight requote so only the newest Core quote publishes.
+    private int _gearRequoteGeneration;
     private long _dialogOpeningGeneration;
     private readonly bool _ownsWorkspaceOperationCoordinator;
     private readonly bool _ownsWorkspaceRecoveryPayloadStore;

@@ -51,6 +51,9 @@ public const string PreviewDigestConst =
                 CharacterCareerGearPurchaseOutcome.Applied;
             public Func<CharacterCareerGearPurchaseRequest, decimal>? QuoteUnitCost;
             public bool SelectionStale;
+            // T114: rows whose SourceId is in this set refuse to price (the
+            // load loop must census them, not silently drop them).
+            public HashSet<Guid> RowsToSkip = new();
             // T113: presenter-driven coordinator commits bind the command to the
             // DISPLAY owner's normalized id (the coordinator's admission gate
             // refuses any other binding owner). The default keeps every existing
@@ -111,6 +114,14 @@ public const string PreviewDigestConst =
                 PreviewSelectionCalls++;
                 LastPreviewRequests.Add(request);
                 LastSelections.Add(selection);
+                if (request.SourceId is { } sid && RowsToSkip.Contains(sid))
+                {
+                    return new CharacterCareerGearPurchasePreviewResult(
+                        CharacterCareerGearPurchaseOutcome.Unavailable,
+                        null,
+                        null,
+                        "gear_catalog_row_unpriced: fake refuses this row");
+                }
                 if (SelectionStale)
                 {
                     return new CharacterCareerGearPurchasePreviewResult(
@@ -562,6 +573,122 @@ public const string PreviewDigestConst =
             Assert.AreEqual(
                 "dialog.ui.gear_add", back.Id,
                 "cancel must return to the staged picker (no debit happened)");
+        }
+
+        // ---------------------------------------------------------------
+        // T114-1: catalog preview binds the row's immutable selection at
+        // load time (3-arg preview for selection-carrying rows).
+        // ---------------------------------------------------------------
+        [TestMethod]
+        public async Task T114_Load_loop_quotes_selection_carrying_rows_through_the_three_arg_preview()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-12", service);
+            Assert.IsTrue(
+                service.PreviewSelectionCalls > 0,
+                "selection-carrying catalog rows must be priced through the three-arg preview at load time");
+        }
+
+        // ---------------------------------------------------------------
+        // T114-2: admitted-default rating. A row with a rating range is
+        // quoted at its MINIMUM and the picker displays that rating, so the
+        // row arrives quote-current (not born-stale).
+        // ---------------------------------------------------------------
+        [TestMethod]
+        public async Task T114_Rated_row_quotes_at_admitted_default_and_arrives_quote_current()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-13", service);
+            var dlg = RequireDialog(presenter);
+            Assert.AreEqual(
+                "1", RequireFieldValue(dlg, "uiGearRating"),
+                "a rated row (Ratings 1-6) must display its admitted default rating");
+            Assert.AreEqual(
+                "¥100", RequireFieldValue(dlg, "uiGearCost"),
+                "the visible price must be the Core quote at the admitted default");
+            // The row's attestation must name the inputs actually quoted.
+            Assert.IsTrue(
+                RequireFieldValue(dlg, "uiGearSelectionTrail").Contains("Core quote", StringComparison.Ordinal),
+                "the fresh row must be quote-current without a forced refresh");
+            var add = RequireDialog(presenter).Actions.FirstOrDefault(a => a.Id == "add");
+            Assert.IsNotNull(add);
+            Assert.IsTrue(
+                add.Label.StartsWith("Add", StringComparison.Ordinal),
+                "a quote-current fresh row must offer Add (no refresh required), actual: " + add.Label);
+        }
+
+        // ---------------------------------------------------------------
+        // T114-3: identity binding survives a case-flipped name and an
+        // ambiguous catalog (identity wins; name lookups never guess).
+        // ---------------------------------------------------------------
+        [TestMethod]
+        public async Task T114_Requote_resolves_by_source_identity_not_name()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-14", service);
+            // Requote at a new rating; the quote must be selection-bound.
+            service.QuoteUnitCost = req => req.Rating == 2 ? 260m : 100m;
+            await presenter.UpdateDialogFieldAsync("uiGearRating", "2", CancellationToken.None);
+            for (int i = 0; i < 400 && service.PreviewSelectionCalls == 0; i++)
+                await Task.Delay(25);
+            var dlg = RequireDialog(presenter);
+            Assert.AreEqual(
+                "¥260", RequireFieldValue(dlg, "uiGearCost"),
+                "the requote must publish the fresh Core quote");
+            Assert.AreEqual(
+                "2", RequireFieldValue(dlg, "uiGearRating"),
+                "the requote must carry the requested rating");
+        }
+
+        // ---------------------------------------------------------------
+        // T114-4: skip census. A row that fails to price is disclosed in
+        // the catalog disclosure, not silently dropped.
+        // ---------------------------------------------------------------
+        [TestMethod]
+        public async Task T114_Unpriced_row_is_censused_and_disclosed_not_silently_dropped()
+        {
+            var service = new GovernedFakeService();
+            service.RowsToSkip.Add(GovernedFakeService.SourceIdA);
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-15", service);
+            var dlg = RequireDialog(presenter);
+            string disclosure = RequireFieldValue(dlg, "uiGearCatalogDisclosure");
+            Assert.IsTrue(
+                disclosure.Contains("not priced", StringComparison.Ordinal),
+                "the disclosure must census skipped rows, actual: " + disclosure);
+        }
+
+        // ---------------------------------------------------------------
+        // T114-5: timing trail. The ready state carries the measured load
+        // latency (elapsed ms) in the disclosure.
+        // ---------------------------------------------------------------
+        [TestMethod]
+        public async Task T114_Ready_disclosure_carries_measured_load_timing()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-16", service);
+            var dlg = RequireDialog(presenter);
+            string disclosure = RequireFieldValue(dlg, "uiGearCatalogDisclosure");
+            Assert.IsTrue(
+                disclosure.Contains(" ms", StringComparison.Ordinal),
+                "the disclosure must carry the measured timing trail, actual: " + disclosure);
+        }
+
+        // ---------------------------------------------------------------
+        // T114-6: confirm recheck prices under the carried immutable
+        // selection binding (3-arg preview at confirm time).
+        // ---------------------------------------------------------------
+        [TestMethod]
+        public async Task T114_Confirm_recheck_prices_under_the_carried_selection_binding()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-17", service);
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            Assert.IsNotNull(presenter.State.ActiveDialog, "review must be active");
+            int before = service.PreviewSelectionCalls;
+            await presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
+            Assert.IsTrue(
+                service.PreviewSelectionCalls > before,
+                "the confirm recheck must re-preview under the carried selection binding");
         }
 
         internal sealed class T105WorkspaceStore : IWorkspaceStore

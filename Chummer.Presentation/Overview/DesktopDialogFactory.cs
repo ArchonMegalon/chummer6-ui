@@ -5373,8 +5373,27 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         if (filtered.Length == 0)
             filtered = options;
 
-        var selected = filtered.FirstOrDefault(option => string.Equals(option.Name, requestedName, StringComparison.OrdinalIgnoreCase))
-            ?? filtered[0];
+        // T114: resolve the selected row by immutable identity. uiGearSourceId
+        // (when present) binds exactly; otherwise EXACT ordinal name with
+        // ambiguity refusal - never case-insensitive first-match.
+        string? requestedSourceIdText = DesktopDialogFieldValueParser.GetValue(dialog, "uiGearSourceId");
+        Guid parsedSourceId = Guid.TryParseExact(requestedSourceIdText, "N", out var parsedSid) ? parsedSid : Guid.Empty;
+        DesktopDialogGearCatalogRow? identityMatch = parsedSourceId != Guid.Empty
+            ? options.FirstOrDefault(option => option.SourceId == parsedSourceId)
+            : null;
+        DesktopDialogGearCatalogRow[] exactNameMatches = filtered
+            .Where(option => string.Equals(option.Name, requestedName, StringComparison.Ordinal)).ToArray();
+        // T114: identity binds ONLY when it agrees with the requested name. A
+        // selection click writes uiGearName BEFORE this rebuild while
+        // uiGearSourceId still carries the PREVIOUS row, so blind identity-
+        // first resolution would re-select the old row and freeze selection.
+        // Order: identity+name agreement, exact single-name (fresh click),
+        // identity alone (requote refresh on the same row), category default.
+        var selected = identityMatch is not null
+                && string.Equals(identityMatch.Name, requestedName, StringComparison.Ordinal)
+            ? identityMatch
+            : exactNameMatches.Length == 1 ? exactNameMatches[0]
+            : identityMatch ?? filtered[0];
         // T105: governed career rebuild. When the selected payload row carries
         // a Core quote, the visible price IS that quote for exactly the
         // displayed inputs; local math never produces a price here. Input
@@ -5382,12 +5401,28 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         // the Add actions for a refresh action until a fresh Core quote lands
         // via the presenter.
         bool governed = selected.HasCoreQuote;
+        // T114: selection-time rating sync. The load loop quotes each row at
+        // its admitted default rating (the row minimum when a range exists),
+        // so a freshly selected rated row MUST display that rating or it
+        // arrives born-stale (quote pinned to rating 1 while the picker shows
+        // 0). The sync fires only when the selection CHANGED (uiGearSourceId
+        // differed before this rebuild), so user rating edits are never
+        // clobbered by later input rebuilds; quoteCurrent evaluates against
+        // the SYNCED rating so the fresh row is quote-current on arrival.
+        string? ratingSyncValue = governed
+            && selected.SourceId is { } freshSid
+            && freshSid != parsedSourceId
+            && !string.IsNullOrEmpty(selected.QuotedRating)
+            ? selected.QuotedRating
+            : null;
         decimal cost;
         string costNote;
         bool quoteCurrent = false;
         if (governed)
         {
-            int govRating = DesktopDialogFieldValueParser.ParseInt(dialog, "uiGearRating", 0);
+            int govRating = ratingSyncValue is not null
+                ? int.Parse(ratingSyncValue, System.Globalization.CultureInfo.InvariantCulture)
+                : DesktopDialogFieldValueParser.ParseInt(dialog, "uiGearRating", 0);
             decimal govQuantity = ParseDecimalField(dialog, "uiGearQuantity", 1m);
             decimal govMarkup = ParseDecimalField(dialog, "uiGearMarkup", 0m);
             bool govBlackMarket = DesktopDialogFieldValueParser.ParseBool(dialog, "uiGearBlackMarketDiscount", false);
@@ -5426,6 +5461,14 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             ("Selected Entry", selected.Name),
             governed ? ("Pricing", costNote) : ("Follow-through", "Stack and discount stay live"));
         string filterSummary = $"Filtered Catalog | {filtered.Length} shown / {options.Length} total{Environment.NewLine}Category Path | {BuildSelectionCategoryPath("Gear", selected.Group, selected.Branch)}{Environment.NewLine}Filters | availability, source, and pricing stay live";
+        // T114: catalog-level pricing disclosure (skip census + load timing)
+        // rides with the ready rebuild so a partially priced catalog discloses
+        // what did not price instead of silently disappearing rows.
+        string? catalogDisclosure = DesktopDialogFieldValueParser.GetValue(dialog, "uiGearCatalogDisclosure");
+        if (!string.IsNullOrWhiteSpace(catalogDisclosure))
+        {
+            filterSummary += Environment.NewLine + catalogDisclosure;
+        }
         string liveRecalc = governed
             ? BuildGridValue(
                 ("Cost", costText),
@@ -5492,6 +5535,12 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
                 ("uiGearCategoryTree", categoryTree, categoryTree),
                 ("uiGearCandidateList", candidateList, candidateList),
                 ("uiGearBrowseGrid", browseGrid, browseGrid),
+                // T114: the hidden identity rides with every rebuild so the
+                // presenter requote/purchase binds to SourceId, not the name.
+                ("uiGearSourceId", selected.SourceId?.ToString("N", CultureInfo.InvariantCulture) ?? string.Empty, string.Empty),
+                // T114: persist the selection-time rating sync so the picker's
+                // displayed rating equals the quoted rating on fresh selection.
+                ("uiGearRating", ratingSyncValue ?? DesktopDialogFieldValueParser.GetValue(dialog, "uiGearRating") ?? "0", string.Empty),
                 ("uiGearName", selected.Name, selected.Name),
                 ("uiGearCost", governed ? FormatNuyen(cost) : cost.ToString("0.##", CultureInfo.InvariantCulture),
                 governed ? FormatNuyen(cost) : cost.ToString("0.##", CultureInfo.InvariantCulture)),
@@ -5534,6 +5583,8 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             // ready rebuild and would otherwise show sample residue.
             ("uiGearCandidateList", "(no catalog rows)", "(no catalog rows)"),
             ("uiGearBrowseGrid", string.Empty, string.Empty),
+            // T114: clear the hidden identity with the name on empty/streaming.
+            ("uiGearSourceId", string.Empty, string.Empty),
             ("uiGearName", string.Empty, string.Empty),
             ("uiGearCost", string.Empty, string.Empty),
             ("uiGearSelectedBranch", string.Empty, string.Empty),
@@ -5567,6 +5618,8 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             (GearCatalogStatusFieldId, progress, string.Empty),
             ("uiGearCandidateList", list, list),
             ("uiGearBrowseGrid", string.Empty, string.Empty),
+            // T114: clear the hidden identity with the name on empty/streaming.
+            ("uiGearSourceId", string.Empty, string.Empty),
             ("uiGearName", string.Empty, string.Empty),
             ("uiGearCost", string.Empty, string.Empty),
             ("uiGearSelectedBranch", string.Empty, string.Empty),
@@ -6490,6 +6543,9 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             new DesktopDialogField("uiGearSelectedBranch", "Selected Branch", "Pistols", "Pistols", IsReadOnly: true, LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
             BuildFilterToggleField("uiGearSearchInCategoryOnly", "Search In Category Only", true),
             new DesktopDialogField("uiGearBookFilter", "Data File", "All Books", "All Books", InputType: "select", Options: dataFileOptions),
+            // T114: hidden immutable identity - the picker and purchase bind to
+            // the catalog SourceId, never to a display name.
+            new DesktopDialogField("uiGearSourceId", "Gear Source Id", string.Empty, string.Empty, IsReadOnly: true, LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
             new DesktopDialogField("uiGearName", "Gear Name", "Ares Predator V", "Ares Predator V"),
             new DesktopDialogField("uiGearCandidateList", "Available Gear", candidateList, candidateList, IsReadOnly: true, IsMultiline: true, VisualKind: DesktopDialogFieldVisualKinds.List, LayoutSlot: DesktopDialogFieldLayoutSlots.Left),
             new DesktopDialogField("uiGearBrowseGrid", "Catalog Grid", BuildSelectionBrowseGrid(("Ares Predator V", "Pistols", "5R", "¥725"), ("Armor Jacket", "Armor", "12", "¥1,000"), ("Medkit Rating 6", "Medical", "8", "¥1,500")), "Name | Category | Avail | Cost", IsReadOnly: true, IsMultiline: true, VisualKind: DesktopDialogFieldVisualKinds.Grid, LayoutSlot: DesktopDialogFieldLayoutSlots.Right),
