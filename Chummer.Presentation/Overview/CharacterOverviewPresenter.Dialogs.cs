@@ -511,6 +511,8 @@ public sealed partial class CharacterOverviewPresenter
             Publish(State with { Error = "Gear purchase recovery storage is unavailable." });
             return;
         }
+        CharacterOverviewState purchaseDisplay = State;
+        long purchaseGeneration = CaptureDisplayGeneration();
         CharacterCareerGearPurchaseResult result;
         // Gen43 item 1: custody token for proven pre-dispatch cancellation.
         // Declared here so the failure branch below can consult it for both
@@ -603,13 +605,13 @@ public sealed partial class CharacterOverviewPresenter
                     // notice; the store is never mutated from this branch.
                     custodyNote = blockedBy is not null
                         ? " An earlier purchase attempt stays pending; resolve or review it before buying again."
-                        : " The purchase intent stays durable for review on reopen.";
+                        : " The purchase intent is no longer pending; reopen the runner to verify the outcome.";
                 }
             }
             Publish(State with { Error = "Gear purchase commit unavailable: " + result.Outcome + custodyNote });
             return;
         }
-        await CompleteGearPurchasePostCommitAsync(result, wsId, ct).ConfigureAwait(true);
+        await CompleteGearPurchasePostCommitAsync(result, wsId, purchaseDisplay, purchaseGeneration, ct).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -617,34 +619,52 @@ public sealed partial class CharacterOverviewPresenter
     /// precedent: bounded lifecycle reload, then PublishPostCommitState so the
     /// visible balance/revision match the committed dossier.
     /// </summary>
-    private async Task CompleteGearPurchasePostCommitAsync(CharacterCareerGearPurchaseResult result, CharacterWorkspaceId wsId, CancellationToken ct)
+    private async Task CompleteGearPurchasePostCommitAsync(
+        CharacterCareerGearPurchaseResult result, CharacterWorkspaceId wsId,
+        CharacterOverviewState originalDisplay, long generation, CancellationToken ct)
     {
-        long generation = CaptureDisplayGeneration();
-        string notice = "Purchased " + result.Receipt!.Quote.Source.Name
+        if (result.Receipt is null) return;
+        var originalOwner = originalDisplay.DisplayOwnerContext;
+        string notice = "Purchased " + result.Receipt.Quote.Source.Name
             + " for " + DesktopDialogFactory.FormatNuyenPublic(result.Receipt.Quote.TotalCost) + " nuyen.";
+
+        bool IsOriginalDisplayCurrent()
+            => State.WorkspaceId == wsId
+                && State.DisplayOwnerContext == originalOwner
+                && ReferenceEquals(State.ActiveDialog, originalDisplay.ActiveDialog)
+                && IsOriginalPersistenceOwnerCurrent(originalOwner);
+
+        if (!IsDisplayGenerationCurrent(generation) || !IsOriginalDisplayCurrent()) return;
         using var postCommitBudget = new CancellationTokenSource(PostCommitRecoveryBudget);
         WorkspaceOverviewLifecycleResult? reloaded = null;
         try
         {
-            reloaded = await _workspaceOverviewLifecycleCoordinator.LoadAsync(State, wsId, postCommitBudget.Token).ConfigureAwait(false);
+            if (originalOwner is { IsValid: true } owner)
+            {
+                if (_workspaceOverviewLifecycleCoordinator is IOwnerBoundWorkspaceOverviewLifecycleCoordinator bound)
+                    reloaded = await bound.LoadAsync(originalDisplay, owner, wsId, postCommitBudget.Token).ConfigureAwait(false);
+            }
+            else if (_client is not IOwnerBoundWorkspaceMutationClient)
+            {
+                // Legacy ownerless clients cannot cross an owner boundary.
+                reloaded = await _workspaceOverviewLifecycleCoordinator.LoadAsync(originalDisplay, wsId, postCommitBudget.Token).ConfigureAwait(false);
+            }
         }
-        catch
+        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
         {
-            // The durable commit and its receipt are retained; a bounded refresh
-            // failure is review-gated below rather than failing the purchase.
+            // A durable receipt is not rolled back by an unsuccessful refresh.
         }
         if (reloaded is null || !reloaded.CanPublish)
         {
-            Publish(State with
+            TryPublishDisplayTransition(generation, originalDisplay with
             {
-                ActiveDialog = null,
-                IsBusy = false,
-                Error = null,
-                Notice = notice + " The refreshed view needs review; keep this runner open.",
-            });
+                ActiveDialog = null, IsBusy = false, Error = null,
+                Notice = notice + " The refreshed view needs review; keep this runner open."
+            }, originalDisplay, additionalGuard: IsOriginalDisplayCurrent);
             return;
         }
-        PublishPostCommitState(reloaded.State with { Notice = notice }, generation);
+        TryPublishDisplayTransition(generation, reloaded.State with { Error = null, Notice = notice },
+            originalDisplay, additionalGuard: IsOriginalDisplayCurrent);
     }
 
     public Task UpdateDialogFieldAsync(string fieldId, string? value, CancellationToken ct)

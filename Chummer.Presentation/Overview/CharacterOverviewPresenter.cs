@@ -176,11 +176,12 @@ public sealed partial class CharacterOverviewPresenter :
 
     private bool TryPublishDisplayTransition(
         long generation, CharacterOverviewState state, CharacterOverviewState? expectedDisplay = null,
-        bool syncShellFeedback = true)
+        bool syncShellFeedback = true, Func<bool>? additionalGuard = null)
     {
         lock (_lifecycleSync)
         {
-            if (_disposed || _disposeRequested || generation != _displayPublicationGeneration)
+            if (_disposed || _disposeRequested || generation != _displayPublicationGeneration
+                || (additionalGuard is not null && !additionalGuard()))
                 return false;
             if (expectedDisplay is not null
                 && (State.WorkspaceId != expectedDisplay.WorkspaceId

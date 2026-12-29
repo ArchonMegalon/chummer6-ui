@@ -32,6 +32,12 @@ namespace Chummer.Tests.Presentation
 // that is not 64 lowercase hex) - the literal itself is opaque to tests.
 public const string PreviewDigestConst =
     "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2";
+
+            // T113: 64-hex binding digests (the coordinator admission gate
+            // refuses non-hex OR wrong-length digests via IsConfirmedCommand;
+            // IsDigest requires Length == 64 exactly). Same proven form as the
+            // matrix fixture BuildConfirmedCommand.
+            public static readonly string BindingDigestConst = new string('b', 64);
             public static readonly Guid SourceIdA = Guid.Parse("00000000-0000-0000-0000-00000000000a");
             public static readonly Guid SourceIdB = Guid.Parse("00000000-0000-0000-0000-00000000000b");
             public int QueryCalls;
@@ -45,6 +51,11 @@ public const string PreviewDigestConst =
                 CharacterCareerGearPurchaseOutcome.Applied;
             public Func<CharacterCareerGearPurchaseRequest, decimal>? QuoteUnitCost;
             public bool SelectionStale;
+            // T113: presenter-driven coordinator commits bind the command to the
+            // DISPLAY owner's normalized id (the coordinator's admission gate
+            // refuses any other binding owner). The default keeps every existing
+            // governed test byte-identical.
+            public string BindingOwnerId { get; set; } = "t105-owner";
 
             public CharacterCareerGearPurchaseCatalogResult QueryCatalog(
                 OwnerScope owner,
@@ -158,13 +169,18 @@ public const string PreviewDigestConst =
                 var command = new CharacterCareerGearPurchaseCommand(
                     request,
                     new CharacterCareerGearPurchaseBinding(
-                        "t105-owner",
+                        BindingOwnerId,
                         request.WorkspaceId,
                         1L,
-                        "src-digest",
-                        "aux-digest",
-                        "rule-digest",
-                        "run-digest"));
+                        // T113: the coordinator admission gate (IsConfirmedCommand)
+                        // refuses non-hex binding digests; the governed fake's
+                        // command binding carries 64-hex digests like the matrix
+                        // fixture. QueryCatalog's row-derivation bind keeps the
+                        // literal labels so governed row assertions stay pinned.
+                        BindingDigestConst,
+                        BindingDigestConst,
+                        BindingDigestConst,
+                        BindingDigestConst));
                 var preview = new CharacterCareerGearPurchasePreview(
                     command,
                     quote,

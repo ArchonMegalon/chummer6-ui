@@ -1334,6 +1334,124 @@ public class CharacterOverviewPresenterTests
         }
     }
 
+    [TestMethod]
+    public async Task Career_committed_gear_reload_never_overwrites_switched_owner()
+    {
+        // T113 owner-switch leg: the post-commit gear reload is bound to the
+        // ORIGINAL owner stamp. While the bounded reload is parked, the account
+        // switches to B and B loads its own display. The parked reload must
+        // never overwrite B's display, must not replay the purchase, and the
+        // digest-bound receipt must already have cleared the durable intent.
+        string ledgerDir = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(), "chummer-gear-t113-owner-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var service = new GearQuoteGovernanceTests.GovernedFakeService();
+            var coordinator = new CareerGearPurchaseCoordinator(
+                new GearOwnerScope(service),
+                new FileCareerGearPurchaseRecoveryStore(ledgerDir));
+            OwnerBoundFakeChummerClient client = new();
+            // T113: the gear picker catalog gate compares the display revision
+            // against the workspace store read, so the seed must match the
+            // T105WorkspaceStore revision (1) exactly - the shared reward seed
+            // (revision 5) makes the picker report unavailable.
+            const string seedXml = """
+                <character><name>Owner</name><alias>OWNER</alias><created>True</created><metatype>Human</metatype>
+                  <buildmethod>Priority</buildmethod><createdversion>1.0</createdversion><appversion>1.0</appversion>
+                  <karma>0</karma><nuyen>0</nuyen><contacts><contact><guid>contact</guid><name>Original</name>
+                  <metatype>Human</metatype><type>Contact</type></contact></contacts></character>
+                """;
+            client.SeedWorkspace("ws-owner-bound", "Owner", "OWNER",
+                rulesetId: RulesetDefaults.Sr5, contentRevision: 1, savedRevision: 1);
+            client.SeedDocument("ws-owner-bound",
+                CanonicalizeRecoveryTestDocument(new WorkspaceDocument(seedXml, RulesetDefaults.Sr5)));
+            using CharacterOverviewPresenter presenter = new(
+                client,
+                workspaceOverviewLoader: WorkspaceOverviewLoader.CreateCompositionBound(client),
+                gearCatalogSource: service,
+                workspaceStore: new GearQuoteGovernanceTests.T105WorkspaceStore(),
+                gearPurchaseCoordinator: coordinator);
+            CharacterWorkspaceId id = new("ws-owner-bound");
+            await presenter.LoadAsync(id, CancellationToken.None);
+            Assert.IsNull(presenter.State.Error, "the initial load must not fail: " + (presenter.State.Error ?? ""));
+            OwnerContextStamp ownerA = presenter.State.DisplayOwnerContext!.Value;
+            Assert.IsTrue(ownerA.IsValid);
+            // T113: Core binds quotes to the acting owner's normalized id; the
+            // coordinator's admission gate refuses any other binding owner.
+            service.BindingOwnerId = ownerA.Owner.NormalizedValue;
+
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await GearQuoteGovernanceTests.WaitForCatalogReadyAsync(presenter);
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            var review = presenter.State.ActiveDialog;
+            Assert.IsNotNull(review, "the review dialog must be open");
+            Assert.AreEqual("dialog.ui.gear_purchase_review", review.Id);
+
+            var reloadStarted = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseReload = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            client.AfterBoundOverview = async () =>
+            {
+                reloadStarted.TrySetResult(true);
+                await releaseReload.Task.ConfigureAwait(false);
+            };
+            client.AfterBoundWorkspaceRead = client.AfterBoundOverview;
+            Task confirm = presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
+            await reloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreEqual(1, service.CommitCalls, "the real commit must precede the parked reload");
+            // Peek semantics (matrix-proven): true + null pending = clean store,
+            // i.e. the receipt already resolved the durable intent.
+            Assert.IsTrue(
+                coordinator.TryPeekPendingIntent(ownerA, id, out var clearedByReceipt),
+                "the store must answer the peek after the receipt-bound clear");
+            Assert.IsNull(
+                clearedByReceipt,
+                "the digest-bound receipt must clear the durable intent before the reload publishes");
+
+            // The account switches to B while the reload is parked. Releasing the
+            // reload must fail closed against the changed owner: no A publication
+            // after the switch, no purchase replay. B then loads its own display.
+            client.TransitionToOwnerB();
+            client.AfterBoundWorkspaceRead = null;
+            client.AfterBoundOverview = null;
+            releaseReload.TrySetResult(true);
+            await confirm.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Task loadB = presenter.LoadAsync(id, CancellationToken.None);
+            await loadB.WaitAsync(TimeSpan.FromSeconds(10));
+            OwnerContextStamp ownerB = presenter.State.DisplayOwnerContext!.Value;
+            Assert.AreNotEqual(ownerA.Owner, ownerB.Owner, "B must be the displayed owner");
+            Assert.AreEqual(1, service.CommitCalls, "the reload must not replay the purchase");
+            Assert.IsTrue(
+                coordinator.TryPeekPendingIntent(ownerB, id, out var pendingB),
+                "the store must answer B's peek");
+            Assert.IsNull(pendingB, "B must not inherit A's durable intent");
+
+            // Back as A: the durable record stays cleared (receipt-bound).
+            client.TransitionToOwnerBack();
+            await presenter.LoadAsync(id, CancellationToken.None);
+            Assert.AreEqual(ownerA.Owner, presenter.State.DisplayOwnerContext!.Value.Owner);
+            Assert.IsTrue(coordinator.TryPeekPendingIntent(ownerA, id, out var clearedFinal),
+                "the store must answer the final peek");
+            Assert.IsNull(clearedFinal,
+                "the receipt-bound clear must persist across the owner round-trip");
+        }
+        finally
+        {
+            try { System.IO.Directory.Delete(ledgerDir, recursive: true); }
+            catch (System.IO.IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+
+    private sealed class GearOwnerScope(ICharacterCareerGearPurchaseService service)
+        : ICareerGearPurchaseOwnerScope
+    {
+        public T Run<T>(OwnerContextStamp expected, Func<ICharacterCareerGearPurchaseService, T> action) => action(service);
+    }
+
     private static CharacterOverviewPresenter CreateRewardPresenter(IChummerClient client, ICareerRewardRecoveryStore? store = null)
         => new(client, workspaceOverviewLoader: WorkspaceOverviewLoader.CreateCompositionBound(client),
             characterSourceDataResolver: new RewardSourceResolver(), careerRewardRecoveryStore: store);

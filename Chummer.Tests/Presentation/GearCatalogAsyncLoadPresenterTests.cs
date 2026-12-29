@@ -401,6 +401,49 @@ namespace Chummer.Tests.Presentation
                 "a committed purchase must clear the busy flag");
         }
 
+        [DataTestMethod]
+        [DataRow(false, false)]
+        [DataRow(false, true)]
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        public async Task Career_committed_reload_never_overwrites_new_workspace_or_dialog(bool switchWorkspace, bool failReload)
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new FakeWorkspaceStore();
+            var client = new CharacterOverviewPresenterTests.FakeChummerClient();
+            client.SeedWorkspace("ws-postcommit-a", "Original", "A", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            client.SeedWorkspace("ws-postcommit-b", "Other", "B", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            var presenter = new CharacterOverviewPresenter(client, gearCatalogSource: service, workspaceStore: store);
+            await presenter.InitializeAsync(CancellationToken.None);
+            await presenter.LoadAsync(new CharacterWorkspaceId("ws-postcommit-a"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await WaitForCatalogAsync(presenter);
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            Assert.AreEqual("dialog.ui.gear_purchase_review", presenter.State.ActiveDialog?.Id);
+
+            client.BlockNextWorkspaceRead("ws-postcommit-a");
+            Task confirm = presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
+            await client.WorkspaceReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreEqual(1, service.CommitCalls, "the actual commit must precede the blocked reload");
+            if (switchWorkspace)
+                await presenter.LoadAsync(new CharacterWorkspaceId("ws-postcommit-b"), CancellationToken.None);
+            else
+            {
+                await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+                await WaitForCatalogAsync(presenter);
+                Assert.AreEqual("dialog.ui.gear_add", presenter.State.ActiveDialog?.Id);
+            }
+            var current = presenter.State;
+            if (failReload) client.ThrowGetWorkspaceId = "ws-postcommit-a";
+            client.ReleaseWorkspaceRead.TrySetResult(true);
+            await confirm.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreEqual(current.WorkspaceId, presenter.State.WorkspaceId);
+            Assert.AreSame(current.ActiveDialog, presenter.State.ActiveDialog, "the newer dialog must remain untouched");
+            Assert.AreEqual(current.Notice, presenter.State.Notice, "the old receipt must not overwrite the newer display");
+            Assert.AreEqual(current.Error, presenter.State.Error);
+            Assert.AreEqual(1, service.CommitCalls, "reload must not replay the purchase");
+        }
+
         [TestMethod]
         public async Task Career_review_cancel_returns_to_picker_without_commit()
         {
