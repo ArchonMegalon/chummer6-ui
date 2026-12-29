@@ -329,7 +329,9 @@ ALLOWED_RECIPE_PATHS = frozenset(
         ".github/workflows/current-main-package-plane.yml",
         ".github/workflows/pull-request-ci.yml",
         ".github/workflows/unsigned-macos-native-build.yml",
+        "Chummer.Avalonia/App.WorkspaceOrigin.cs",
         "Chummer.Avalonia/App.axaml.cs",
+        "tests/test_workspace_origin_preview.py",
         "Chummer.Blazor/Program.cs",
         "Chummer.CreationWizard.CoreProjection.Tests/Chummer.CreationWizard.CoreProjection.Tests.csproj",
         "Chummer.CreationWizard.CoreProjection.Tests/CoreCreationProjectionScenario.cs",
@@ -939,15 +941,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '723182c3d4059dd1a340f8833c7a4de3a8b717ab',
-                   'commit': '075bb742252146e42a89572477374e27a36ad795',
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'a435353062fae57afc2713ebc09ee61b187c55ee',
+                   'commit': '160756e8a6623d6af62b558118a512243a227383',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': '7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8',
-                   'rawSizeBytes': 83477,
-                   'semanticCanonicalSha256': '7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8',
-                   'semanticCanonicalSizeBytes': 83477,
-                   'tree': '3be0087e6eb2d328fd7fcaeab1154b976e479275'},
+                   'rawSha256': '1c510ac126265ed02024ccf72a3ce81058bf81e48aaf549df33f3ce76bb69c02',
+                   'rawSizeBytes': 83701,
+                   'semanticCanonicalSha256': '1c510ac126265ed02024ccf72a3ce81058bf81e48aaf549df33f3ce76bb69c02',
+                   'semanticCanonicalSizeBytes': 83701,
+                   'tree': '6c6b85abbc00eb800c91730c1e35f195dab7f3c8'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 

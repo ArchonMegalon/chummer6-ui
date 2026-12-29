@@ -30,10 +30,17 @@ public sealed partial class InProcessChummerClient : IWorkspaceWizardMutationCli
             {
                 if (lease is null || lease.Stamp != owner || _workspaceService is not IWorkspaceWizardMutationCapability typed)
                     return RefusedWizardOwner();
-                var preview = typed.PreviewWizardMutation(owners, owner, lease, request, CancellationToken.None);
+                using var pair = request.Action is WorkspaceConditionCorrection && typed is IWorkspaceConditionPreviewCapability conditions
+                    ? conditions.BeginConditionPreview(owners, owner, lease, request, CancellationToken.None)
+                    : null;
+                var preview = pair is null
+                    ? typed.PreviewWizardMutation(owners, owner, lease, request, CancellationToken.None)
+                    : pair.Preview(CancellationToken.None);
                 if (preview.Outcome != WorkspaceWizardOutcome.Available || preview.Command is null) return preview;
                 onDispatch();
-                return typed.CommitWizardMutation(owners, owner, lease, preview.Command, CancellationToken.None);
+                return pair is null
+                    ? typed.CommitWizardMutation(owners, owner, lease, preview.Command, CancellationToken.None)
+                    : pair.Commit(preview.Command, CancellationToken.None);
             }
         }, result => result.Applied ? SynchronizeOriginalCommittedWorkspaceAsync(owner, request.WorkspaceId)
             : Task.CompletedTask, cancellationToken);

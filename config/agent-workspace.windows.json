@@ -7,7 +7,7 @@
     10
   ],
   "sdk_version": "10.0.103",
-  "package_lock_sha256": "04cf81e81dff4b8c25683d2f651a781a720f5cdc95fc6b80d929ec1d81aa892c",
+  "package_lock_sha256": "cd16421837effd2cdf7d1338afa33549f5d3755ccca28df7777d649a7b981af2",
   "required_paths": [
     "AGENTS.md",
     ".codex-design/product/README.md",
@@ -30,8 +30,8 @@
     "scripts/ai/pinned_windows_owner_feed.py"
   ],
   "package_properties": {
-    "ChummerContractsPackageVersion": "0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd",
-    "ChummerCoreRuntimePackageVersion": "0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd",
+    "ChummerContractsPackageVersion": "0.0.0-packageplane.candidate.v20261228.315.shce8edfac07eb9",
+    "ChummerCoreRuntimePackageVersion": "0.0.0-packageplane.candidate.v20261228.315.shce8edfac07eb9",
     "ChummerCampaignContractsPackageVersion": "0.1.0-preview",
     "ChummerRunContractsPackageVersion": "0.1.1-packageplane.20260927.1",
     "ChummerHubRegistryContractsPackageVersion": "0.1.1-packageplane.20260927.1",
@@ -51,5 +51,5 @@
     "download_manifest": "config/windows-package-downloads.json",
     "reason": "Supply the exact locked Campaign package through -InputDir (or a complete exact -PackageFeed); its current bytes are not in the older public owner bundle. Other declared public assets require -Download when absent locally. Primary builds also compile allocation UI tests; native runtime acceptance remains separate."
   },
-  "previous_runtime_version": "0.0.0-packageplane.candidate.v20261213.219.sha74eb84068e88"
+  "previous_runtime_version": "0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd"
 }

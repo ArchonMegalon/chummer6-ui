@@ -92,5 +92,15 @@
       <_Parameter1>Chummer.Tests</_Parameter1>
     </AssemblyAttribute>
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="App.WorkspaceOrigin.cs" />
+    <Compile Include="App.WorkspaceOrigin.cs"
+             Condition="'$(ChummerPairedWorkspaceOrigin)' == 'true' and '$(RuntimeIdentifier)' == 'win-x64' and '$(Configuration)' == 'Release' and '$(ChummerDesktopReleaseChannel)' == 'preview'" />
+  </ItemGroup>
+  <Target Name="ValidatePairedWorkspaceOrigin" BeforeTargets="CoreCompile"
+          Condition="'$(ChummerPairedWorkspaceOrigin)' == 'true'">
+    <Error Condition="'$(RuntimeIdentifier)' != 'win-x64' or '$(Configuration)' != 'Release' or '$(ChummerDesktopReleaseChannel)' != 'preview'"
+           Text="Workspace pairing requires the win-x64 Release preview." />
+  </Target>
   <Import Project="CoreContentBundle.targets" />
 </Project>

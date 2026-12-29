@@ -188,8 +188,12 @@ public partial class App : global::Avalonia.Application
         return services.BuildServiceProvider();
     }
 
+    // Only the paired Windows preview compiles the implementation.
+    static partial void RegisterWorkspaceOrigin(IServiceCollection services);
+
     private static void ConfigureServices(IServiceCollection services)
     {
+        RegisterWorkspaceOrigin(services);
         if (DesktopProbeEnvironmentGuard.IsProbeCommandLine(Environment.GetCommandLineArgs()))
         {
             // Probe-scoped environment isolation: a head launched under the two-process Windows
