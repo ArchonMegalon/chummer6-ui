@@ -193,26 +193,26 @@ def test_sealed_next_transition_replaces_same_size_same_timestamp_rules_dll(tmp_
 def test_current_core_public_release_pins_bind_content_and_consumer_defaults() -> None:
     # Active recipe pins are checked independently of the retained previous seal.
     # This does not claim that the pending next two-lock transaction is sealed.
-    recipe = "a8b71809310549fc9e1b0b8d6f3dbe297d2e3147"
-    runtime = "1c9cc7a2199bd4722b1a48ab090014f4ccd3d3ab"
-    version = "0.0.0-packageplane.candidate.v20261226.304.sh1c9cc7a2199bd"
+    recipe = "d7e915619158ee3b6babe48b33b023927ae13bc4"
+    runtime = "ce8edfac07eb919f6272aaaa4fd659a4d448c369"
+    version = "0.0.0-packageplane.candidate.v20261228.315.shce8edfac07eb9"
     assert package_plane.CORE_RUNTIME_RECIPE_COMMIT == recipe
     assert package_plane.CORE_RUNTIME_SOURCE_COMMIT == runtime
     assert package_plane.CORE_RUNTIME_PACKAGE_VERSION == version
     assert package_plane.EXPECTED_OWNERS["chummer-core-engine"] == (
         "https://github.com/ArchonMegalon/chummer6-core.git", recipe
     )
-    assert package_plane.CORE_RUNTIME_PUBLIC_BUNDLE_SIZE_BYTES == 19737122
+    assert package_plane.CORE_RUNTIME_PUBLIC_BUNDLE_SIZE_BYTES == 19779420
     assert package_plane.CORE_RUNTIME_PUBLIC_BUNDLE_SHA256 == (
-        "1906c1cd0dde8c4563585f0b750cc4730a159374adf32fbbb2733eff9c7113e7"
+        "cd025bad2393f96cbc05733ecac5ba2abaa2626b4b3264070a356c9632e55664"
     )
     metadata = package_plane.EXPECTED_CORE_RUNTIME_FEED_METADATA
     assert metadata["runtimeSourceCommit"] == runtime
     assert metadata["packageRecipeCommit"] == recipe
     assert metadata["packageVersion"] == version
-    assert metadata["inventorySha256"] == "4b20dca5103c0346542a78415262808e1d471ed1c97ec4490cba44e3855ced06"
-    assert metadata["lockSha256"] == "bb6e028118e4dd435f809b0892f693504af00b97c77dc3b602bd61c076fc0e6e"
-    assert metadata["receiptSha256"] == "3ce34dd393407d7aa0db6a8a606814e6e4a0f630e5cc8192e8f09176c3ea1820"
+    assert metadata["inventorySha256"] == "817e58c69e7728cdd5e11d83b89ad3e8e1999ab6242dfa87c418fb3a4bf2bc60"
+    assert metadata["lockSha256"] == "05905007041df02e6f42b9a6d045e53e66e891ac18c6fd7c0d4d3642a1ccdd9b"
+    assert metadata["receiptSha256"] == "49a081385771481ecbf610bc50afa6fbb7583d3cdb1dca4714b6050cea27b350"
     assert len(package_plane.EXPECTED_CORE_RUNTIME_PACKAGES) == 8
     for package_id, (_, file_name, digest, size) in package_plane.EXPECTED_CORE_RUNTIME_PACKAGES.items():
         assert file_name == f"{package_id}.{version}.nupkg"
@@ -316,8 +316,8 @@ def test_public_core_bundle_uses_exact_anonymous_recipe_and_digest(
     assert target.read_bytes() == b"abc"
     assert calls == [(
         "https://github.com/ArchonMegalon/chummer6-core/releases/download/"
-        "core-runtime-package-plane-a8b71809310549fc9e1b0b8d6f3dbe297d2e3147/"
-        "chummer-core-runtime-package-plane-a8b71809310549fc9e1b0b8d6f3dbe297d2e3147.zip",
+        "core-runtime-package-plane-d7e915619158ee3b6babe48b33b023927ae13bc4/"
+        "chummer-core-runtime-package-plane-d7e915619158ee3b6babe48b33b023927ae13bc4.zip",
         [("User-agent", "chummer6-ui-fresh-package-plane/2")], 30,
     )]
 
@@ -582,10 +582,10 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     assert next_lock["contractVersion"] == 10
     assert "uiOwnerFeed" not in next_lock
     assert next_lock["coreRuntimeFeed"]["packageRecipeCommit"] == (
-        "a8b71809310549fc9e1b0b8d6f3dbe297d2e3147"
+        "d7e915619158ee3b6babe48b33b023927ae13bc4"
     )
     assert next_lock["coreRuntimeFeed"]["runtimeSourceCommit"] == (
-        "1c9cc7a2199bd4722b1a48ab090014f4ccd3d3ab"
+        "ce8edfac07eb919f6272aaaa4fd659a4d448c369"
     )
     assert next_lock["canonicalOwnerFeed"]["producerCommit"] == (
         "c77395de9f733427ef952c851f4a95b063cb5573"
@@ -595,24 +595,24 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "723182c3d4059dd1a340f8833c7a4de3a8b717ab",
-            "commit": "075bb742252146e42a89572477374e27a36ad795",
+            "blob": "a435353062fae57afc2713ebc09ee61b187c55ee",
+            "commit": "160756e8a6623d6af62b558118a512243a227383",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8",
-            "rawSizeBytes": 83477,
-            "semanticCanonicalSha256": "7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8",
-            "semanticCanonicalSizeBytes": 83477,
-            "tree": "3be0087e6eb2d328fd7fcaeab1154b976e479275",
+            "rawSha256": "1c510ac126265ed02024ccf72a3ce81058bf81e48aaf549df33f3ce76bb69c02",
+            "rawSizeBytes": 83701,
+            "semanticCanonicalSha256": "1c510ac126265ed02024ccf72a3ce81058bf81e48aaf549df33f3ce76bb69c02",
+            "semanticCanonicalSizeBytes": 83701,
+            "tree": "6c6b85abbc00eb800c91730c1e35f195dab7f3c8",
         },
         "producerLock": {
             "absentAtCommit": True,
             "path": "config/ui-owner-package-plane.lock.json",
         },
     }
-    assert len(package_plane.encoded_json(next_lock)) == 83477
+    assert len(package_plane.encoded_json(next_lock)) == 83701
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "7816a28f43c472e0a3f58f62bc5161c4e06ffb61ab132c9d9de0d21f21ab84b8"
+        "1c510ac126265ed02024ccf72a3ce81058bf81e48aaf549df33f3ce76bb69c02"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -2549,7 +2549,7 @@ def test_linked_character_preview_and_owner_tests_are_exact_consumer_members() -
         "Chummer.Desktop.Runtime.Tests/GrantBoundRoamingSyncLedgerTests.cs",
     }
     assert desktop_export_and_roaming <= oracle_members
-    assert len(oracle_members) == 259
+    assert len(oracle_members) == 261
     assert "config/ui-owner-package-plane.lock.json" not in oracle_members
     assert package_plane.EXPECTED_CONSUMER_SOURCE_FILES == oracle_members | {"config/ui-owner-package-plane.lock.json"}
     for source in sources:
@@ -2888,10 +2888,10 @@ def test_canonical_and_ui_package_planes_are_exact_atomic_and_disjoint() -> None
         "c77395de9f733427ef952c851f4a95b063cb5573"
     )
     assert core["packageRecipeCommit"] == (
-        "a8b71809310549fc9e1b0b8d6f3dbe297d2e3147"
+        "d7e915619158ee3b6babe48b33b023927ae13bc4"
     )
     assert core["runtimeSourceCommit"] == (
-        "1c9cc7a2199bd4722b1a48ab090014f4ccd3d3ab"
+        "ce8edfac07eb919f6272aaaa4fd659a4d448c369"
     )
     assert "3b72367cc13e76d3d50db9eeec3224785037fb5e" not in SCRIPT.read_text(
         encoding="utf-8"
@@ -3420,6 +3420,21 @@ def test_continuation_tests_and_bridge_are_exact_consumer_members() -> None:
     assert package_plane.FOCUSED_CONTINUATION_MINIMUM_TESTS == 19
     source = SCRIPT.read_text(encoding="utf-8")
     assert '"focusedContinuationTestExecution": focused_continuation_execution' in source
+
+
+def test_paired_workspace_bootstrap_and_runtime_are_in_the_pinned_consumer() -> None:
+    inputs = {
+        "Chummer.Avalonia/App.WorkspaceOrigin.cs",
+        "Chummer.Avalonia/App.axaml.cs",
+        "Chummer.Avalonia/Chummer.Avalonia.csproj",
+        "Chummer.Desktop.Runtime/InProcessChummerClient.WizardMutation.cs",
+    }
+    assert inputs <= package_plane.EXPECTED_CONSUMER_SOURCE_FILES
+    verifier = package_plane.load_split_preseal_verifier()
+    assert inputs | {"tests/test_workspace_origin_preview.py"} <= verifier.ALLOWED_RECIPE_PATHS
+    oracle = package_plane.fixed_next_authority_oracle_lock(REPO_ROOT)
+    for path in inputs:
+        assert oracle["consumer"]["sourceFiles"][path] == package_plane.source_digest(REPO_ROOT / path)
 
 
 def test_gear_purchase_sources_and_restart_tests_are_in_the_pinned_consumer() -> None:
