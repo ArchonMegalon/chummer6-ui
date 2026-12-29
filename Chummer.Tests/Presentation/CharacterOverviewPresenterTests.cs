@@ -2763,6 +2763,49 @@ public class CharacterOverviewPresenterTests
     }
 
     [TestMethod]
+    public async Task LoadAsync_derives_session_ruleset_from_workspace_document_when_unspecified()
+    {
+        // The SR6 play admission gate reads the session's open-workspace
+        // ruleset. Fresh SR6 dossiers activated through the generic load path
+        // (creation bundle not current, or receipt-only bootstrap) never pass
+        // an explicit ruleset; the loaded document carries its own ruleset id
+        // and the session must not open with an empty ruleset.
+        var client = new FakeChummerClient();
+        client.SeedWorkspace(
+            "ws-sr6-generic", "Generic SR6", "GSR6",
+            rulesetId: RulesetDefaults.Sr6);
+        var presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-sr6-generic"), CancellationToken.None);
+
+        OpenWorkspaceState? activeWorkspace = presenter.State.Session.FindWorkspace(new CharacterWorkspaceId("ws-sr6-generic"));
+        Assert.IsNotNull(activeWorkspace);
+        Assert.AreEqual(RulesetDefaults.Sr6, activeWorkspace.RulesetId);
+    }
+
+    [TestMethod]
+    public async Task LoadAsync_derives_session_ruleset_from_document_when_roster_list_is_stale()
+    {
+        // Roster metadata can lag the durable document (creation then first
+        // save across processes). The document is the authority.
+        var client = new FakeChummerClient();
+        client.SeedWorkspace(
+            "ws-sr6-doc", "Doc SR6", "DSR6",
+            rulesetId: RulesetDefaults.Sr5);
+        client.SeedDocument(
+            "ws-sr6-doc",
+            "<character><name>Doc SR6</name><alias>DSR6</alias></character>",
+            RulesetDefaults.Sr6);
+        var presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-sr6-doc"), CancellationToken.None);
+
+        OpenWorkspaceState? activeWorkspace = presenter.State.Session.FindWorkspace(new CharacterWorkspaceId("ws-sr6-doc"));
+        Assert.IsNotNull(activeWorkspace);
+        Assert.AreEqual(RulesetDefaults.Sr6, activeWorkspace.RulesetId);
+    }
+
+    [TestMethod]
     public async Task SwitchWorkspaceAsync_restores_workspace_specific_tab_and_section_context()
     {
         var client = new FakeChummerClient();

@@ -6,8 +6,11 @@ using Chummer.Contracts.Session;
 namespace Chummer.Presentation.Overview;
 
 // A live UI admission stamp, never game authority or a persisted authentication token.
+// Gen45 item 4 (T108): RulesetId binds the context to its ruleset so the presenter
+// can reject cross-ruleset overlay snapshots (SR6 contexts must not accept SR5 frames).
 public sealed record Sr5LocalPlayContext(OwnerContextStamp Owner, string CharacterId, long Revision,
-    string RuntimeFingerprint, long SelectionGeneration, long Appearance, bool CleanSaved);
+    string RuntimeFingerprint, long SelectionGeneration, long Appearance, bool CleanSaved,
+    string RulesetId = "sr5");
 
 public sealed record Sr5LocalPlayAction(string Id, string Label, string EventType,
     IReadOnlyDictionary<string, RulesetCapabilityValue> Payload, bool Partial = false);

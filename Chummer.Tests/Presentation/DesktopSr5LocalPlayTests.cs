@@ -17,13 +17,15 @@ namespace Chummer.Tests.Presentation;
 public sealed class DesktopSr5LocalPlayTests
 {
     [TestMethod]
-    public void Admission_requires_a_clean_saved_nonrecovered_sr5_workspace()
+    public void Admission_requires_a_clean_saved_nonrecovered_shipping_ruleset_workspace()
     {
         var id = new CharacterWorkspaceId("runner");
         var saved = new OpenWorkspaceState(id, "Runner", "R", DateTimeOffset.UtcNow, "sr5", 2, 2);
         Assert.IsTrue(DesktopSr5LocalPlayService.Admit(saved).IsAdmitted);
+        // Gen45 item 4 (T108): SR6 saved runners are admitted; play mechanics are Core-dependent.
+        Assert.IsTrue(DesktopSr5LocalPlayService.Admit(saved with { RulesetId = "sr6" }).IsAdmitted);
         Assert.IsFalse(DesktopSr5LocalPlayService.Admit(null).IsAdmitted);
-        Assert.IsFalse(DesktopSr5LocalPlayService.Admit(saved with { RulesetId = "sr6" }).IsAdmitted);
+        Assert.IsFalse(DesktopSr5LocalPlayService.Admit(saved with { RulesetId = "sr4" }).IsAdmitted);
         Assert.IsFalse(DesktopSr5LocalPlayService.Admit(saved with { ContentRevision = 3 }).IsAdmitted);
         Assert.IsFalse(DesktopSr5LocalPlayService.Admit(saved with { SavedRevision = 0 }).IsAdmitted);
         Assert.IsFalse(DesktopSr5LocalPlayService.Admit(saved with { ConflictState = new WorkspaceConflictState("save", 2, 3, "changed") }).IsAdmitted);

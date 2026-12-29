@@ -106,7 +106,8 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             && now.SelectionGeneration == original.SelectionGeneration && now.Appearance == original.Appearance;
     }
     private static bool Matches(Sr5LocalPlayContext context, SessionOverlaySnapshot s)
-        => s.BaseCharacterVersion.CharacterId == context.CharacterId && s.BaseCharacterVersion.RulesetId == "sr5"
+        => s.BaseCharacterVersion.CharacterId == context.CharacterId
+            && s.BaseCharacterVersion.RulesetId == context.RulesetId
             && s.BaseCharacterVersion.VersionId == context.Revision.ToString(CultureInfo.InvariantCulture)
             && s.BaseCharacterVersion.RuntimeFingerprint == context.RuntimeFingerprint && s.Play is not null;
 

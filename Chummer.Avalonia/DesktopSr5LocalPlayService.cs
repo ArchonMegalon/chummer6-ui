@@ -44,13 +44,21 @@ internal sealed class DesktopSr5LocalPlayService
         _owners = owners ?? throw new ArgumentNullException(nameof(owners));
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(profiles);
+        // Gen45 item 4 (T108): the runtime fingerprint is ruleset-parameterized. The
+        // admission ruleset of the workspace being captured is resolved from the live
+        // overview state so SR6 runners fingerprint against the SR6 runtime profile.
         _runtimeFingerprint = (owner, characterId) =>
         {
             if (_owners.Capture() != owner) return null;
-            var active = runtime.GetActiveProfileStatus(owner.Owner, "sr5");
-            if (active is null || active.RulesetId != "sr5" || string.IsNullOrWhiteSpace(active.RuntimeFingerprint)) return null;
+            var workspace = _state().Session.FindWorkspace(new CharacterWorkspaceId(characterId))
+                ?? ( _state().ActiveWorkspace?.Id.Value == characterId ? _state().ActiveWorkspace : null);
+            var ruleset = workspace?.RulesetId;
+            if (string.IsNullOrWhiteSpace(ruleset)
+                || (ruleset != "sr5" && ruleset != "sr6")) return null;
+            var active = runtime.GetActiveProfileStatus(owner.Owner, ruleset);
+            if (active is null || active.RulesetId != ruleset || string.IsNullOrWhiteSpace(active.RuntimeFingerprint)) return null;
             var selected = profiles.Get(owner.Owner, characterId);
-            if (selected is not null && (selected.RulesetId != "sr5" || selected.RuntimeFingerprint != active.RuntimeFingerprint)) return null;
+            if (selected is not null && (selected.RulesetId != ruleset || selected.RuntimeFingerprint != active.RuntimeFingerprint)) return null;
             return _owners.Capture() == owner ? active.RuntimeFingerprint : null;
         };
         _workspaceOperations = workspaceOperations ?? throw new ArgumentNullException(nameof(workspaceOperations));
@@ -120,9 +128,14 @@ internal sealed class DesktopSr5LocalPlayService
         {
             return new DesktopSr5LocalPlayAdmission(false, "Resolve the workspace conflict before opening local play.", workspace.Id.Value);
         }
-        if (!string.Equals(workspace.RulesetId, "sr5", StringComparison.Ordinal))
+        // Gen45 item 4 (T108): local play admits both shipping rulesets. SR5 keeps its
+        // full durable-play mechanics; SR6 admission is real but its play mechanics are
+        // Core-dependent (Core 219 durable-play authority is SR5-only) and surface the
+        // typed projection failure in the window. SR5-only operations stay refused.
+        if (!string.Equals(workspace.RulesetId, "sr5", StringComparison.Ordinal)
+            && !string.Equals(workspace.RulesetId, "sr6", StringComparison.Ordinal))
         {
-            return new DesktopSr5LocalPlayAdmission(false, "Local play is SR5-only; this runner uses " + workspace.RulesetId + ".", workspace.Id.Value);
+            return new DesktopSr5LocalPlayAdmission(false, "Local play supports SR5 and SR6; this runner uses " + workspace.RulesetId + ".", workspace.Id.Value);
         }
         return new DesktopSr5LocalPlayAdmission(true, null, workspace.Id.Value);
     }
@@ -173,7 +186,8 @@ internal sealed class DesktopSr5LocalPlayService
                 RuntimeFingerprint: fingerprint,
                 SelectionGeneration: checked(++_selectionGeneration),
                 Appearance: workspace.ContentRevision,
-                CleanSaved: true);
+                CleanSaved: true,
+                RulesetId: workspace.RulesetId ?? "sr5");
             _stickyCapture = captured;
             return captured;
         }

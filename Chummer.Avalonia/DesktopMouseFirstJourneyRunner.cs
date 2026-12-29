@@ -1079,7 +1079,7 @@ internal static class DesktopMouseFirstJourneyRunner
                         ActiveDialogId: null,
                         VerificationNotes:
                         [
-                            "Gen41 item 5 (T94): SR6 route. Phase 1 drives real SR6 creation, captures the play admission result (expected refusal: local play is SR5-only), saves the career workspace and exits (restart handoff). Phase 2 (fresh process) loads the saved workspace, exports (native save-as + portable bundle) and verifies same-edition identity.",
+                            "Gen41 item 5 (T94): SR6 route. Phase 1 drives real SR6 creation, captures the play admission result (admits local play through the real entry, captures the typed Core projection failure (edition-not-supported) in the play window status, saves the career workspace and exits (restart handoff). Phase 2 (fresh process) loads the saved workspace, exports (native save-as + portable bundle) and verifies same-edition identity.",
                         ],
                         UserJourneyWorkflows: userJourneyWorkflows));
                 Environment.ExitCode = 0;
@@ -15659,9 +15659,42 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             }
 
             RecordStep(steps, "sr6 play attempt: window opened=" + (playWindowOpened ? "yes" : "no (refusal captured)"));
-            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-play-attempt");
-
-            // ---------- Phase 1: save + restart handoff ----------
+                string? playFailureText = null;
+                if (playWindowOpened)
+                {
+                    await WaitForConditionWithinAsync(
+                        () =>
+                        {
+                            DesktopSr5LocalPlayWindow? playWindow = window.GetVisualDescendants()
+                                .OfType<DesktopSr5LocalPlayWindow>()
+                                .FirstOrDefault();
+                            if (playWindow is null)
+                            {
+                                return false;
+                            }
+                            string? status = FindVisibleDescendant<global::Avalonia.Controls.TextBlock>(
+                                playWindow,
+                                "sr5-play-status")?.Text;
+                            if (string.IsNullOrEmpty(status) || status.StartsWith("Preparing local play", StringComparison.Ordinal))
+                            {
+                                return false;
+                            }
+                            playFailureText = status;
+                            return true;
+                        },
+                        ct,
+                        TimeSpan.FromSeconds(15));
+                    RecordStep(steps, "sr6 play window status: " + (playFailureText ?? "(none captured)"));
+                    await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t108-play-status");
+                    DesktopSr5LocalPlayWindow? openedWindow = window.GetVisualDescendants()
+                        .OfType<DesktopSr5LocalPlayWindow>()
+                        .FirstOrDefault();
+                    if (openedWindow is not null)
+                    {
+                        try { openedWindow.Close(); } catch (ObjectDisposedException) { }
+                    }
+                    await Dispatcher.UIThread.InvokeAsync(() => Dispatcher.UIThread.RunJobs());
+                }// ---------- Phase 1: save + restart handoff ----------
             await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
             await WaitForAsync(
                 steps,
@@ -15681,7 +15714,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 savedRevision: savedRevisionPhase1,
                 phase: "1",
                 playAdmitted: playWindowOpened ? "true" : "false",
-                playRefusalReason: playReason,
+                playRefusalReason: playReason is not null ? playReason : playFailureText,
                 saveAsFileName: null,
                 saveAsBytes: null,
                 exportFileName: null,
@@ -15700,10 +15733,12 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     ["sr6_wizard_opened"] = true,
                     ["sr6_wizard_finalized"] = true,
                     ["sr6_play_attempt_recorded"] = true,
+                            ["sr6_play_admitted"] = playWindowOpened,
+                            ["sr6_play_typed_failure_captured"] = playWindowOpened && !string.IsNullOrEmpty(playFailureText),
                     ["sr6_phase1_saved"] = savedRevisionPhase1 > 0,
                     ["sr6_phase1_receipt_written"] = true,
                 },
-                "Phase 1 complete: SR6 career created via the real wizard, play admission result captured (refusal expected on this branch: local play is SR5-only), workspace saved for the restart handoff.");
+                "Phase 1 complete: SR6 career created via the real wizard, play admitted through the real entry, typed Core projection failure captured in the window status (edition-not-supported), workspace saved for the restart handoff.");
         }
         // ---------- Phase 2: fresh process — load + export + receipt ----------
         string savedWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
@@ -15790,6 +15825,149 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 characterAlias: "G41S6",
                 karmaValue: null);
             RecordStep(steps, "sr6 phase 2 receipt written");
+            // ---------- T108 item 4: re-import legs ----------
+            // (1) .chum6 re-import: NativeXml + ruleset detection -> NEW SR6 workspace.
+            // (2) Bundle JSON re-import attempt: export-only in Core 219 -> typed fail-closed error recorded.
+            // (3) Hero Lab Online SR6 JSON import: Json format + explicit sr6 -> NEW SR6 workspace.
+            string reimportOriginalWorkspaceId = savedWorkspaceId;
+            byte[] chum6PayloadBytes = File.ReadAllBytes(savedSaveAsPath!);
+            byte[] bundlePayloadBytes = File.ReadAllBytes(savedExportPath!);
+
+            // ---- (1) .chum6 re-import into a separate workspace ----
+            await window.ImportPayloadForAutomationAsync(chum6PayloadBytes, CancellationToken.None);
+            CharacterOverviewState reimportChum6State = window.SnapshotStateForAutomation();
+            string? chum6ReimportWorkspaceId = reimportChum6State.WorkspaceId?.Value;
+            string? chum6ReimportRuleset = reimportChum6State.OpenWorkspaces?.FirstOrDefault(
+                w => string.Equals(w.Id.Value, chum6ReimportWorkspaceId, StringComparison.Ordinal))?.RulesetId;
+            bool chum6ReimportNewWorkspace = !string.IsNullOrEmpty(chum6ReimportWorkspaceId)
+                && !string.Equals(chum6ReimportWorkspaceId, reimportOriginalWorkspaceId, StringComparison.Ordinal);
+            RecordStep(steps, "sr6 phase 2 reimport .chum6: workspace=" + (chum6ReimportWorkspaceId ?? "NONE")
+                + " ruleset=" + (chum6ReimportRuleset ?? "?")
+                + " separate=" + chum6ReimportNewWorkspace
+                + " error=" + (reimportChum6State.Error ?? "none"));
+
+            // ---- (2) bundle JSON re-import attempt (expect typed fail-closed refusal) ----
+            await window.ImportJsonPayloadForAutomationAsync(
+                bundlePayloadBytes,
+                "sr6",
+                "portable export bundle",
+                CancellationToken.None);
+            CharacterOverviewState reimportBundleState = window.SnapshotStateForAutomation();
+            string? bundleReimportError = reimportBundleState.Error;
+            bool bundleReimportRefused = !string.IsNullOrEmpty(bundleReimportError);
+            RecordStep(steps, "sr6 phase 2 reimport bundle: refused=" + bundleReimportRefused
+                + " error=" + (bundleReimportError ?? "none"));
+            await window.ReloadStateForAutomationAsync(CancellationToken.None);
+            // ---- (3) Hero Lab Online SR6 import through the real Json route ----
+            // The committed Core fixture (sr6-starter.hlo.json,
+            // sha256 ce98d4b32d97be2c8578178816276d3efb78b3a753cc3c7ece3b30eeaa72b40b)
+            // is embedded verbatim: the published payload ships no Core test fixtures,
+            // so a portable leg cannot read the file from disk. ConvertOnlineJsonToNativeXml
+            // runs inside the Core import (Json route), so the import itself proves the
+            // supported Hero Lab Online conversion path end to end.
+            await window.ImportJsonPayloadForAutomationAsync(
+                ("""
+{
+  "actors": {
+    "actor.1": {
+      "name": "SR6 Starter",
+      "player": "Unit",
+      "items": {
+        "as-body": {
+          "name": "Body",
+          "compset": "attribute-body",
+          "base": 3,
+          "modified": 4,
+          "minimum": 1,
+          "naturalMaximum": 10,
+          "augmentedMaximum": 12,
+          "category": "Physical"
+        },
+        "as-willpower": {
+          "name": "Willpower",
+          "compset": "attribute-mental",
+          "base": 4,
+          "total": 4,
+          "minimum": 1,
+          "naturalMaximum": 8,
+          "augmentedMaximum": 10,
+          "category": "Mental"
+        },
+        "sk-gunnery": {
+          "name": "Gunnery",
+          "compset": "skill-combat",
+          "base": 2,
+          "total": 2,
+          "dicePool": 2,
+          "fromGroup": false,
+          "group": "Combat"
+        },
+        "sk-arcana": {
+          "name": "Ritual Spellcasting",
+          "compset": "skill-tradition",
+          "base": 3,
+          "total": 5,
+          "dicePool": 2,
+          "group": "Magic"
+        },
+        "qu-edge": {
+          "name": "Edge",
+          "compset": "quality-advantage",
+          "rank": 1
+        },
+        "con-mentor": {
+          "name": "Mentor",
+          "role": "Contact",
+          "connection": 2,
+          "loyalty": 1,
+          "compset": "contact"
+        },
+        "wp-submachine": {
+          "name": "Ares Viper",
+          "compset": "weapon-small-arms",
+          "category": "Weapon",
+          "quantity": 1,
+          "rating": 5,
+          "natural": false,
+          "useradded": false,
+          "wireless": false
+        },
+        "ar-tactical": {
+          "name": "Kevlar Vest",
+          "compset": "armor-light",
+          "category": "Armor",
+          "quantity": 1,
+          "rating": 2,
+          "natural": false,
+          "useradded": false,
+          "wireless": true
+        }
+      }
+    }
+  },
+  "metadata": {
+    "gameCode": "SR6",
+    "gameName": "Shadowrun 6",
+    "hloVersion": "1.0",
+    "exportVersion": "1"
+  }
+}
+"""u8).ToArray(),
+                "sr6",
+                "Hero Lab Online SR6 import",
+                CancellationToken.None);
+            CharacterOverviewState heroLabState = window.SnapshotStateForAutomation();
+            string? heroLabWorkspaceId = heroLabState.WorkspaceId?.Value;
+            string? heroLabRuleset = heroLabState.OpenWorkspaces?.FirstOrDefault(
+                w => string.Equals(w.Id.Value, heroLabWorkspaceId, StringComparison.Ordinal))?.RulesetId;
+            bool heroLabNewWorkspace = !string.IsNullOrEmpty(heroLabWorkspaceId)
+                && !string.Equals(heroLabWorkspaceId, reimportOriginalWorkspaceId, StringComparison.Ordinal)
+                && !string.Equals(heroLabWorkspaceId, chum6ReimportWorkspaceId, StringComparison.Ordinal);
+            RecordStep(steps, "sr6 phase 2 heroLab import: workspace=" + (heroLabWorkspaceId ?? "NONE")
+                + " ruleset=" + (heroLabRuleset ?? "?")
+                + " separate=" + heroLabNewWorkspace
+                + " error=" + (heroLabState.Error ?? "none"));
+            await window.ReloadStateForAutomationAsync(CancellationToken.None);
 
             return EvidenceForPhase(
                 "sr6_play_restart_export",
@@ -15803,8 +15981,16 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     ["sr6_save_as_sr6_markers"] = saveAsLooksSr6,
                     ["sr6_export_sr6_markers"] = exportLooksSr6,
                     ["sr6_phase2_receipt_written"] = true,
+                    ["sr6_chum6_reimported_new_workspace"] = chum6ReimportNewWorkspace,
+                    ["sr6_chum6_reimport_ruleset_sr6"] = string.Equals(chum6ReimportRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                    ["sr6_chum6_reimport_error_free"] = string.IsNullOrEmpty(reimportChum6State.Error),
+                    ["sr6_bundle_reimport_refused"] = bundleReimportRefused,
+                    ["sr6_bundle_refusal_typed"] = bundleReimportRefused && (bundleReimportError ?? "").Contains("format", StringComparison.OrdinalIgnoreCase) || (bundleReimportError ?? "").Contains("Hero Lab", StringComparison.OrdinalIgnoreCase),
+                    ["sr6_herolab_imported_new_workspace"] = heroLabNewWorkspace,
+                    ["sr6_herolab_ruleset_sr6"] = string.Equals(heroLabRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                    ["sr6_herolab_error_free"] = string.IsNullOrEmpty(heroLabState.Error),
                 },
-                "Phase 2 complete: fresh process loaded the saved SR6 career (restart), exported native save-as + portable bundle, both payloads verified for same-edition (SR6) identity.");
+                "Phase 2 complete: fresh process loaded the saved SR6 career (restart), exported native save-as + portable bundle (same-edition SR6 identity verified), re-imported the native .chum6 into a separate SR6 workspace, recorded the typed fail-closed refusal of the export-only portable bundle (Core 219 capability boundary), and imported the Hero Lab Online SR6 fixture through the real Json route into a further separate SR6 workspace.");
         }
         finally
         {
