@@ -278,10 +278,10 @@ def test_workflow_and_builder_use_exact_package_plane_owner_commits() -> None:
         {row["repository"]: row["commit"] for row in lock["owners"]}
     )
     assert expected == {
-        "https://github.com/ArchonMegalon/chummer6-core.git": "a8b71809310549fc9e1b0b8d6f3dbe297d2e3147",
+        "https://github.com/ArchonMegalon/chummer6-core.git": "d7e915619158ee3b6babe48b33b023927ae13bc4",
         "https://github.com/ArchonMegalon/chummer6-hub.git": "c77395de9f733427ef952c851f4a95b063cb5573",
         "https://github.com/ArchonMegalon/chummer6-hub-registry.git": "af9a7e19c3bf331e96411dfb8f9e7820a98cab29",
-        "https://github.com/ArchonMegalon/chummer6-ui-kit.git": "d51ecd99cf72098d4adc8db0192bff7bf9fd8e61",
+        "https://github.com/ArchonMegalon/chummer6-ui-kit.git": "4dea0735ee47dca27f278c2566f6d44aac1c24bf",
     }
     for commit in expected.values():
         assert commit in workflow
