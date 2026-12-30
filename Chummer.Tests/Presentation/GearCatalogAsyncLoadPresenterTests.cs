@@ -444,6 +444,67 @@ namespace Chummer.Tests.Presentation
             Assert.AreEqual(1, service.CommitCalls, "reload must not replay the purchase");
         }
 
+        /// <summary>
+        /// Gen53 item 2: maintained stale-dialog regression. A's post-purchase
+        /// reload is held inside the fake; the operator switches to B and opens
+        /// a dialog there; A's read then fails (or, in the delayed-success row,
+        /// completes late). B must retain its dialog, selection and notice, and
+        /// A must hold exactly one receipt (no replay, no overwrite).
+        /// </summary>
+        [DataTestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Gen53_stale_dialog_on_B_retains_dialog_selection_and_notice(bool delayedSuccess)
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new FakeWorkspaceStore();
+            var client = new CharacterOverviewPresenterTests.FakeChummerClient();
+            client.SeedWorkspace("ws-sd-a", "Original", "A", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            client.SeedWorkspace("ws-sd-b", "Other", "B", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            var presenter = new CharacterOverviewPresenter(client, gearCatalogSource: service, workspaceStore: store);
+            await presenter.InitializeAsync(CancellationToken.None);
+            await presenter.LoadAsync(new CharacterWorkspaceId("ws-sd-a"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await WaitForCatalogAsync(presenter);
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            Assert.AreEqual("dialog.ui.gear_purchase_review", presenter.State.ActiveDialog?.Id);
+
+            // Hold A's post-purchase reload inside the fake.
+            client.BlockNextWorkspaceRead("ws-sd-a");
+            Task confirm = presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
+            await client.WorkspaceReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreEqual(1, service.CommitCalls, "the commit must precede the held reload");
+
+            // Switch to B and OPEN a dialog there while A's read is parked.
+            await presenter.LoadAsync(new CharacterWorkspaceId("ws-sd-b"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await WaitForCatalogAsync(presenter);
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            var dialogB = presenter.State.ActiveDialog;
+            Assert.IsNotNull(dialogB);
+            Assert.AreEqual("dialog.ui.gear_purchase_review", dialogB.Id, "B must hold its own review dialog");
+            Assert.IsNotNull(dialogB.Fields.FirstOrDefault(f => f.Id == "uiPurchaseSourceId"),
+                "B's dialog carries its row-identity selection field");
+            string noticeB = presenter.State.Notice ?? string.Empty;
+            string selectionDigestB = dialogB.Fields.FirstOrDefault(f => f.Id == "uiPurchaseDigest")?.Value ?? string.Empty;
+
+            // Fail A's late read (delayedSuccess row: let it complete instead).
+            if (!delayedSuccess) client.ThrowGetWorkspaceId = "ws-sd-a";
+            client.ReleaseWorkspaceRead.TrySetResult(true);
+            await confirm.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // B retains dialog, selection and notice; A has exactly one receipt.
+            Assert.AreSame(dialogB, presenter.State.ActiveDialog, "B's dialog must remain untouched");
+            Assert.IsNotNull(presenter.State.ActiveDialog?.Fields.FirstOrDefault(f => f.Id == "uiPurchaseSourceId"),
+                "B's row identity survives the stale read");
+            var digestNow = presenter.State.ActiveDialog.Fields.FirstOrDefault(f => f.Id == "uiPurchaseDigest")?.Value;
+            Assert.AreEqual(selectionDigestB, digestNow, "B's selection digest is untouched");
+            Assert.AreEqual(noticeB, presenter.State.Notice, "B's notice must not be overwritten");
+            Assert.AreEqual("ws-sd-b", presenter.State.WorkspaceId?.Value, "the stale reload must not switch workspaces");
+            Assert.AreEqual(1, service.CommitCalls, "exactly one receipt - the reload must not replay");
+            Assert.IsNull(presenter.State.Error, "a stale superseded read must not surface as an error on B");
+        }
+
         [TestMethod]
         public async Task Career_review_cancel_returns_to_picker_without_commit()
         {
