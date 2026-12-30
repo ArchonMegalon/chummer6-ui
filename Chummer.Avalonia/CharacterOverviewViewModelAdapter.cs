@@ -119,6 +119,9 @@ public sealed class CharacterOverviewViewModelAdapter : IDisposable
             ct);
     }
 
+    internal Task ImportAsync(WorkspaceImportDocument document, CancellationToken ct)
+        => _presenter.ImportAsync(document, ct);
+
     public void Dispose()
     {
         _presenter.StateChanged -= HandlePresenterStateChanged;

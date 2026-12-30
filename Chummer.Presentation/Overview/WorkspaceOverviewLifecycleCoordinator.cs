@@ -1,6 +1,7 @@
 using Chummer.Application.Characters;
 using Chummer.Application.Owners;
 using Chummer.Contracts.Characters;
+using Chummer.Contracts.Rulesets;
 using Chummer.Contracts.Workspaces;
 
 namespace Chummer.Presentation.Overview;
@@ -1645,6 +1646,19 @@ public sealed partial class WorkspaceOverviewLifecycleCoordinator :
 
         WorkspaceOverviewLoadResult loadedOverview = execution.Value.Overview;
 
+        // A ruleset the caller did not pin is still knowable: the loaded
+        // workspace document carries its own ruleset id. Without this, a
+        // freshly created SR6 dossier activated through the generic load
+        // path (bundle not current, or receipt-only bootstrap) opens with
+        // an empty ruleset and the SR6 play gate refuses it.
+        string? effectiveRulesetId = rulesetId;
+        if (effectiveRulesetId is null
+            && loadedOverview.Document is { } loadedDocument
+            && RulesetDefaults.NormalizeOptional(loadedDocument.RulesetId) is { } documentRulesetId)
+        {
+            effectiveRulesetId = documentRulesetId;
+        }
+
         if (expectedOwner is { } original
             && (loadedOverview.DisplayOwnerContext != original
                 || _client is not IOwnerBoundWorkspaceProjectionClient boundClient
@@ -1658,7 +1672,7 @@ public sealed partial class WorkspaceOverviewLifecycleCoordinator :
             loadedOverview.Profile,
             sessionSeed,
             updateSession,
-            rulesetId);
+            effectiveRulesetId);
 
         WorkspaceViewState? restoredView = RestoreOwnedWorkspaceView(workspaceId, loadedOverview.DisplayOwnerContext);
         session = SetLoadedSessionRevisions(loadedOverview.DisplayOwnerContext,

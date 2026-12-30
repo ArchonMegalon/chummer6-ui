@@ -33,6 +33,70 @@ public static class DesktopMouseFirstJourneyRuntime
     public const string PriorityTalentChoiceEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PRIORITY_TALENT_CHOICE";
     public const string Sr6AdvanceEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_ADVANCE";
     public const string Sr6AdvanceReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_ADVANCE_RECEIPT";
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): when set, the SR6 advance leg writes an
+    /// offline-hold receipt (stranded-intent facts) to this path before
+    /// exiting the process, so a fresh-process recovery leg can verify the
+    /// stranded intent survives the process death and is resolved by the
+    /// open-probe Lookup replay with exactly one expense.
+    /// </summary>
+    public const string Sr6OfflineHoldReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_HOLD_RECEIPT";
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): when set, the SR6 advance leg treats the
+    /// stranded apply (dispatch threw after the Core commit landed) as the
+    /// journey: assert the unresolved-recovery error, write the hold receipt,
+    /// save the workspace, and exit the process so the intent is stranded
+    /// natively for the cold-reopen recovery leg.
+    /// </summary>
+    public const string Sr6OfflineHoldEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_HOLD";
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): when set, the fresh-process recovery leg
+    /// writes its resolved-facts receipt to this path after the open-probe
+    /// replay resolves the stranded intent.
+    /// </summary>
+    public const string Sr6OfflineRecoverReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_RECEIPT";
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): when set to 1, the fresh process runs the
+    /// SR6 offline-recover leg: it loads the workspace named by the hold
+    /// receipt, the presenter open-probe replays the stranded intent with
+    /// exactly one expense, and the recovery receipt is written.
+    /// </summary>
+    public const string Sr6OfflineRecoverEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER";
+    // Gen34 follow-up (controller review of 578ab0da): the saved-workspace
+    // environment input is named once so the runner's ordinal gate and the QA
+    // legs read the same constant.
+    public const string SavedWorkspaceEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SAVED_WORKSPACE";
+
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): ordinal-gate helper -
+    /// the env workspace id is REQUIRED for env-driven legs (missing/empty env
+    /// = fail-closed, never a silent fallback).
+    /// </summary>
+    public static string GetSavedWorkspaceIdOrThrow()
+    {
+        string? value = Environment.GetEnvironmentVariable(SavedWorkspaceEnvironmentVariable);
+        return !string.IsNullOrWhiteSpace(value)
+            ? value
+            : throw new InvalidOperationException(
+                "The journey leg requires " + SavedWorkspaceEnvironmentVariable + " to name the saved workspace.");
+    }
+    // QA isolation: SR6 offline receipt writers refuse paths outside this root
+    // and no-op entirely when it is not declared.
+    public const string QaEvidenceRootEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_QA_EVIDENCE_ROOT";
+    // Lost-response seam: the base switch alone is INERT; the runner arms the
+    // exact intended operation id after binding the pre-Apply identity.
+    public const string Sr6AdvanceLostResponseEnvironmentVariable = "CHUMMER_DESKTOP_SR6_ADVANCE_LOST_RESPONSE";
+    public const string Sr6AdvanceLostResponseOperationEnvironmentVariable = "CHUMMER_DESKTOP_SR6_ADVANCE_LOST_RESPONSE_OPERATION";
+    // Zero-load / zero-store-read / zero-dispatch mismatch QA for the SR6
+    // offline-recover ordinal gate.
+    public const string Sr6OfflineRecoverMismatchEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH";
+    public const string Sr6OfflineRecoverMismatchReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH_RECEIPT";
+    public const string Sr6OfflineRecoverMismatchScenarioEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH_SCENARIO";
+    public const string Sr6OfflineRecoverMismatchAggregateReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_MISMATCH_AGGREGATE_RECEIPT";
     public const string PdfSaveEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE";
     public const string PdfSaveReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_RECEIPT";
     public const string PdfSaveTargetEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_PDF_SAVE_TARGET";
@@ -204,6 +268,484 @@ public static class DesktopMouseFirstJourneyRuntime
         File.WriteAllText(path, json);
     }
 
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): writes the SR6 offline-hold leg's stranded-intent
+    /// facts so a fresh-process recovery leg can verify the stranded intent
+    /// survives the process death. No-op when no hold receipt path is configured
+    /// via CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_HOLD_RECEIPT.
+    /// </summary>
+    /// <summary>
+    /// Gen33 item 1 (WIN-012): writes the SR6 offline-recover leg's resolved
+    /// facts (fresh-process replay evidence). No-op when the recover receipt
+    /// path env var is not set via
+    /// CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_RECEIPT.
+    /// </summary>
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): SR6 offline receipts are
+    /// QA artifacts. A configured path is honored ONLY when it resolves inside
+    /// the declared QA evidence root; a path without the root, or outside it,
+    /// throws (fail-closed) so a misconfigured harness cannot write anywhere.
+    /// Returns the full path, or the empty string when the receipt is not
+    /// configured (production stays inert).
+    /// </summary>
+    private static string RequireConfinedReceiptPath(string pathEnvironmentVariable)
+    {
+        string? configured = Environment.GetEnvironmentVariable(pathEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return string.Empty;
+        }
+
+        string? qaRoot = Environment.GetEnvironmentVariable(QaEvidenceRootEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(qaRoot))
+        {
+            throw new InvalidOperationException(
+                "The SR6 offline receipt path " + pathEnvironmentVariable + " is configured but "
+                + QaEvidenceRootEnvironmentVariable + " is not: receipt output is confined to the QA evidence root.");
+        }
+
+        string full = Path.GetFullPath(configured);
+        string rootFull = Path.GetFullPath(qaRoot);
+        if (!rootFull.EndsWith(Path.DirectorySeparatorChar))
+        {
+            rootFull += Path.DirectorySeparatorChar;
+        }
+        if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "The SR6 offline receipt path '" + full + "' is outside the QA evidence root '" + rootFull + "'.");
+        }
+
+        return full;
+    }
+
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): the lost-response seam
+    /// is armed for EXACTLY ONE intended operation. The base switch alone stays
+    /// inert (no environment-only production fault): the runner writes the
+    /// armed operation id after binding the pre-Apply identity, and the seam
+    /// throws only when the dispatched command carries that id.
+    /// </summary>
+    public static bool Sr6LostResponseSeamArmedFor(Guid operationId)
+    {
+        if (!string.Equals(
+            Environment.GetEnvironmentVariable(Sr6AdvanceLostResponseEnvironmentVariable),
+            "1",
+            StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string? armedOperation = Environment.GetEnvironmentVariable(Sr6AdvanceLostResponseOperationEnvironmentVariable);
+        return !string.IsNullOrWhiteSpace(armedOperation)
+            && Guid.TryParse(armedOperation, out Guid armed)
+            && armed != Guid.Empty
+            && armed == operationId;
+    }
+
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): writes the zero-load /
+    /// zero-store-read / zero-dispatch proof for the SR6 offline-recover
+    /// mismatch QA mode. Confined to the QA evidence root like the other SR6
+    /// offline receipts; no-op when no receipt path is configured.
+    /// </summary>
+    public static void WriteSr6OfflineRecoverMismatchReceipt(
+        string holdWorkspaceId,
+        string environmentWorkspaceId,
+        string rejectionMessage,
+        int loadsPerformed,
+        int storeReadsPerformed,
+        int dispatchesObserved)
+    {
+        string path = RequireConfinedReceiptPath(Sr6OfflineRecoverMismatchReceiptEnvironmentVariable);
+        if (path.Length == 0)
+        {
+            return;
+        }
+
+        string scenario = Environment.GetEnvironmentVariable(
+            Sr6OfflineRecoverMismatchScenarioEnvironmentVariable) ?? string.Empty;
+        (int tryRead, int tryAdd, int tryClear) = DesktopMouseFirstJourneyRuntime
+            .SnapshotSr6RecoveryStoreCounters();
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            scenario,
+            holdWorkspaceId,
+            environmentWorkspaceId,
+            rejectionMessage,
+            loadsPerformed,
+            storeReadsPerformed = tryRead,
+            storeAddsPerformed = tryAdd,
+            storeClearsPerformed = tryClear,
+            dispatchesObserved,
+            zeroLoadAsserted = loadsPerformed == 0,
+            zeroStoreReadAsserted = tryRead == 0,
+            zeroStoreAddAsserted = tryAdd == 0,
+            zeroStoreClearAsserted = tryClear == 0,
+            zeroDispatchAsserted = dispatchesObserved == 0,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
+
+    /// <summary>
+    /// Gen34 controller review (of bad422fc): Windows has no Linux journey
+    /// trace, so the mismatch-QA aggregate assertions are serialized into
+    /// their own confined receipt. No-op when no aggregate path configured.
+    /// </summary>
+    public static void WriteSr6RecoverMismatchAggregateReceipt(
+        string workflowId,
+        System.Collections.Generic.IReadOnlyDictionary<string, bool> assertions,
+        params string[] interactionNotes)
+    {
+        string path = RequireConfinedReceiptPath(Sr6OfflineRecoverMismatchAggregateReceiptEnvironmentVariable);
+        if (path.Length == 0)
+        {
+            return;
+        }
+
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workflowId,
+            assertions,
+            interactionNotes,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
+
+    /// <summary>QA-only: counters from the counting recovery-store decorator (0,0,0 when not instrumented).</summary>
+    public static (int TryRead, int TryAdd, int TryClear) SnapshotSr6RecoveryStoreCounters()
+        => CountingSr6CareerAttributeRecoveryStore.Snapshot();
+
+    /// <summary>QA-only: arm the counting recovery-store decorator for this process.</summary>
+    public static void EnableSr6RecoveryStoreCounting() => CountingSr6CareerAttributeRecoveryStore.Enable();
+
+    /// <summary>QA-only: reset the counting recovery-store decorator counters.</summary>
+    public static void ResetSr6RecoveryStoreCounting() => CountingSr6CareerAttributeRecoveryStore.Reset();
+
+    private static int _dispatchAttempts;
+
+    /// <summary>QA-only: record one real advance dispatch attempt (seam boundary).</summary>
+    public static void ObserveSr6DispatchAttempt() => System.Threading.Interlocked.Increment(ref _dispatchAttempts);
+
+    /// <summary>QA-only: the observed dispatch-attempt count.</summary>
+    public static int DispatchAttemptsObserved => _dispatchAttempts;
+
+    /// <summary>QA-only: reset the dispatch-attempt counter.</summary>
+    public static void ResetSr6DispatchCounting() => _dispatchAttempts = 0;
+
+    private static int _loadAttempts;
+
+    /// <summary>QA-only: record one real workspace-load attempt (loader boundary).</summary>
+    public static void ObserveSr6WorkspaceLoadAttempt() => System.Threading.Interlocked.Increment(ref _loadAttempts);
+
+    /// <summary>QA-only: the observed load-attempt count.</summary>
+    public static int LoadAttemptsObserved => _loadAttempts;
+
+    /// <summary>QA-only: reset the load-attempt counter.</summary>
+    public static void ResetSr6LoadCounting() => _loadAttempts = 0;
+
+    /// <summary>QA-only: one aggregate snapshot of every real-boundary counter.</summary>
+    public static (int Loads, int Reads, int Adds, int Clears, int Dispatches) SnapshotSr6QualityAssuranceCounters()
+        => (_loadAttempts,
+            CountingSr6CareerAttributeRecoveryStore.Snapshot().TryRead,
+            CountingSr6CareerAttributeRecoveryStore.Snapshot().TryAdd,
+            CountingSr6CareerAttributeRecoveryStore.Snapshot().TryClear,
+            _dispatchAttempts);
+
+
+    /// <summary>Gen36 (T68 review of 594bc6da): the REAL scenario rejection
+    /// decision, used by both the runner's QA guard and the aggregate flag.
+    /// A scenario counts as rejected-as-expected ONLY when the runner CAUGHT
+    /// the scenario's specific rejection (caught == true) AND the observed
+    /// real-boundary counters are all zero. Anything else - a leg that
+    /// returned normally (unexpected completion), an unrelated failure, or
+    /// nonzero counters proving a boundary was crossed - is rejected-as-
+    /// expected == false and must fail the leg.</summary>
+    public static bool Sr6MismatchScenarioRejectedAsExpected(
+        bool caught,
+        (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
+        => caught && Sr6ControlStoppedBeforeAnyBoundary(observed);
+
+    /// <summary>Gen36 (T65): TRUE when every real-boundary counter is zero -
+    /// the proof a rejection happened BEFORE any load/store/dispatch.</summary>
+    public static bool Sr6ControlStoppedBeforeAnyBoundary(
+        (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
+        => observed.Loads == 0 && observed.Reads == 0 && observed.Adds == 0
+            && observed.Clears == 0 && observed.Dispatches == 0;
+
+    /// <summary>Gen37 (item 3): drive the REAL equal-control store gate
+    /// (the exact validator the counting store resolves through) with a
+    /// candidate path WITHOUT touching any real store. Returns
+    /// (refused, reason) where reason is blank/relative-path/absent/
+    /// aliased-reparse/aliased-parent/aliased-second-path/previously-used, or
+    /// (false, "admitted") when a fresh empty directory is accepted.</summary>
+    public static (bool Refused, string Reason) ProbeSr6EqualControlStoreGate(string? candidate)
+    {
+        try
+        {
+            CountingSr6CareerAttributeRecoveryStore.ValidateSr6EqualControlStoreDirectory(candidate);
+            return (false, "admitted");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("refused (", StringComparison.Ordinal))
+        {
+            const string marker = "refused (";
+            int start = ex.Message.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+            int end = ex.Message.IndexOf(')', start);
+            return (true, ex.Message[start..end]);
+        }
+    }
+
+    /// <summary>Gen37 (item 3): clear the process-pinned equal-control
+    /// admission (QA-only; refusal probes run before the real admission).</summary>
+    public static void ResetSr6EqualControlGateForQa()
+        => CountingSr6CareerAttributeRecoveryStore.ResetSr6EqualControlAdmissionForQa();
+
+    /// <summary>Gen37 (item 3): the directory the gate admitted for the
+    /// equal-ID control this process, for receipt evidence.</summary>
+    public static string? Sr6EqualControlAdmittedPathForQa
+        => CountingSr6CareerAttributeRecoveryStore.Sr6EqualControlAdmittedPath;
+
+    /// <summary>Gen37 (item 3): create a directory junction (no admin rights
+    /// required for junctions) for the aliased-path refusal probe. The
+    /// junction points at an existing empty directory, so a naive exists-
+    /// check admits it; the reparse-point gate must refuse it.</summary>
+    public static string CreateSr6EqualControlJunctionForQa(string junctionPath, string targetPath)
+    {
+        if (Directory.Exists(junctionPath))
+        {
+            Directory.Delete(junctionPath, recursive: true);
+        }
+        var psi = new System.Diagnostics.ProcessStartInfo(
+            "cmd.exe", "/c mklink /J \"" + junctionPath + "\" \"" + targetPath + "\"")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        using System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)
+            ?? throw new InvalidOperationException("sr6 equal-ID control QA: junction process could not start.");
+        _ = p.StandardOutput.ReadToEnd();
+        _ = p.StandardError.ReadToEnd();
+        if (!p.WaitForExit(10000) || p.ExitCode != 0 || !Directory.Exists(junctionPath))
+        {
+            throw new InvalidOperationException(
+                "sr6 equal-ID control QA: junction probe could not be created (exit " + p.ExitCode + ").");
+        }
+        return junctionPath;
+    }
+
+    /// <summary>Gen36 (T65): TRUE when the equal-ID control stopped at the
+    /// EMPTY store: exactly the pre-open TryRead happened (reads==1) and no
+    /// load, no add, no clear, no dispatch followed.</summary>
+    public static bool Sr6ControlStoppedAtEmptyStore(
+        (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
+        => observed.Loads == 0 && observed.Reads == 1 && observed.Adds == 0
+            && observed.Clears == 0 && observed.Dispatches == 0;
+
+    /// <summary>Gen36 (T68 review of 594bc6da): directory for the equal-ID
+    /// control's ISOLATED recovery store. When set, the equal scenario's
+    /// recovery-store reads resolve against this directory instead of the
+    /// real recovery directory, so a matching pending intent from the real
+    /// hold cannot be observed and the control provably stops at an EMPTY
+    /// store before any load or write.</summary>
+    public const string Sr6EqualControlStoreEnvironmentVariable =
+        "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_EQUAL_CONTROL_STORE";
+
+    /// <summary>Gen36 (T68): TRUE when the equal-ID control scenario is
+    /// active right now. The counting store routes equal-scenario reads to
+    /// the isolated empty directory when this holds.</summary>
+    public static bool Sr6EqualControlActive => string.Equals(
+        Environment.GetEnvironmentVariable(Sr6OfflineRecoverMismatchScenarioEnvironmentVariable),
+        "equal", StringComparison.Ordinal);
+
+    public const string Sr6OfflineRecoverControlReceiptEnvironmentVariable =
+        "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_RECOVER_CONTROL_RECEIPT";
+
+    /// <summary>Gen36 (T65): per-scenario control receipts derive their own
+    /// path from one configured base so each scenario has ONE writer to its
+    /// OWN file (distinct receipts, provable).</summary>
+    public static string Sr6ControlReceiptPathFor(string basePath, string scenario)
+    {
+        string dir = Path.GetDirectoryName(Path.GetFullPath(basePath)) ?? ".";
+        string name = Path.GetFileNameWithoutExtension(basePath);
+        string ext = Path.GetExtension(basePath);
+        if (string.IsNullOrEmpty(ext))
+        {
+            ext = ".json";
+        }
+        return Path.Combine(dir, name + "-" + scenario + ext);
+    }
+
+    /// <summary>Gen36 (T65): writes the equal-ID / missing-hold CONTROL
+    /// scenario receipt to the scenario-suffixed path derived from the
+    /// configured control receipt base path. No-op when the base path is not
+    /// configured (production stays inert).</summary>
+    public static void WriteSr6RecoverControlReceipt(
+        string scenario,
+        string rejectionMessage,
+        (int Loads, int Reads, int Adds, int Clears, int Dispatches) observed)
+    {
+        string basePath = RequireConfinedReceiptPath(Sr6OfflineRecoverControlReceiptEnvironmentVariable);
+        if (basePath.Length == 0)
+        {
+            return;
+        }
+
+        string path = Sr6ControlReceiptPathFor(basePath, scenario);
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            scenario,
+            rejectionMessage,
+            observedLoads = observed.Loads,
+            observedStoreReads = observed.Reads,
+            observedStoreAdds = observed.Adds,
+            observedStoreClears = observed.Clears,
+            observedDispatches = observed.Dispatches,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
+
+    /// <summary>Gen36 (T65): validates the ORIGINAL hold receipt before the
+    /// QA leg mutates anything — the QA leg must prove it inspected the real
+    /// hold artifact (parses; non-empty workspaceId + operationId; the
+    /// quoted cost/target fields the recover leg cross-checks are present).</summary>
+    public static (bool Valid, string Detail) ValidateSr6HoldReceiptForQa(string path)
+    {
+        try
+        {
+            string json = File.ReadAllText(path);
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            var root = document.RootElement;
+            string? ws = root.TryGetProperty("workspaceId", out var wsEl) ? wsEl.GetString() : null;
+            string? op = root.TryGetProperty("operationId", out var opEl) ? opEl.GetString() : null;
+            bool hasCost = root.TryGetProperty("quotedKarmaCost", out var costEl)
+                && costEl.ValueKind == System.Text.Json.JsonValueKind.Number;
+            int costValue = hasCost ? costEl.GetInt32() : 0;
+            bool hasTarget = root.TryGetProperty("quotedTargetNaturalRating", out var targetEl)
+                && targetEl.ValueKind == System.Text.Json.JsonValueKind.Number;
+            int targetValue = hasTarget ? targetEl.GetInt32() : 0;
+            // Gen36 (T68 review of 594bc6da): the QA hold check must inspect the
+            // TYPED quote values (positive integers), not just field presence -
+            // a hold receipt with a zero or garbage quote cannot seed a sane
+            // positive scenario and must fail validation up front.
+            bool valid = !string.IsNullOrWhiteSpace(ws)
+                && !string.IsNullOrWhiteSpace(op)
+                && hasCost && hasTarget
+                && costValue > 0
+                && targetValue > 0;
+            return (valid, "ws=" + (ws ?? "<null>") + ";op=" + (op ?? "<null>")
+                + ";cost=" + (hasCost ? costValue.ToString() : "<none>")
+                + ";target=" + (hasTarget ? targetValue.ToString() : "<none>")
+                + ";valid=" + (valid ? "1" : "0"));
+        }
+        catch (Exception ex)
+        {
+            return (false, "parse-failed: " + ex.GetType().Name);
+        }
+    }
+
+    public static void WriteSr6OfflineRecoverReceipt(
+        string workspaceId,
+        string? operationId,
+        decimal karmaBefore,
+        int quotedKarmaCost,
+        decimal karmaAfter,
+        bool recoveredFromDurableIntent,
+        Guid? pendingEntryId = null,
+        string? pendingCommandDigest = null,
+        bool ledgerExpenseVerified = false,
+        Guid? ledgerExpenseOperationId = new Guid?(),
+        int? targetNaturalRatingObserved = null,
+        bool pendingObservedBeforeOpen = false,
+        bool pendingClearedAfterOpen = false)
+    {
+        string path = RequireConfinedReceiptPath(Sr6OfflineRecoverReceiptEnvironmentVariable);
+        if (path.Length == 0)
+        {
+            return;
+        }
+
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspaceId,
+            operationId,
+            karmaBefore,
+            quotedKarmaCost,
+            karmaAfter,
+            recoveredFromDurableIntent,
+            pendingEntryId,
+            pendingCommandDigest,
+            ledgerExpenseVerified,
+            ledgerExpenseOperationId,
+            targetNaturalRatingObserved,
+            pendingObservedBeforeOpen,
+            pendingClearedAfterOpen,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
+
+    public static void WriteSr6OfflineHoldReceipt(
+        string workspaceId,
+        string operationId,
+        string ownerStamp,
+        decimal karmaBefore,
+        int? quotedKarmaCost,
+        int? quotedTargetNaturalRating)
+    {
+        string path = RequireConfinedReceiptPath(Sr6OfflineHoldReceiptEnvironmentVariable);
+        if (path.Length == 0)
+        {
+            return;
+        }
+
+        string json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            workspaceId,
+            operationId,
+            ownerStamp,
+            karmaBefore,
+            quotedKarmaCost,
+            quotedTargetNaturalRating,
+            timestamp = DateTimeOffset.UtcNow
+        }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
     /// <summary>
     /// Gen5 (WIN-009): writes the genuine-mode career award's durable facts so
     /// a fresh-process reopen leg can assert the awarded karma persisted on
@@ -587,6 +1129,29 @@ public static class DesktopMouseFirstJourneyRuntime
         "1",
         StringComparison.OrdinalIgnoreCase);
 
+    // Gen41 item 5 (T94): SR6 creation, play, restart and same-edition export route.
+    public const string Sr6PlayRestartExportEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_PLAY_RESTART_EXPORT";
+    public const string Sr6PlayRestartExportReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_PLAY_RESTART_EXPORT_RECEIPT";
+    public const string Sr6PlayRestartExportPhaseEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_PLAY_RESTART_EXPORT_PHASE";
+    public static bool Sr6PlayRestartExportRequested =>
+        string.Equals(Environment.GetEnvironmentVariable(Sr6PlayRestartExportEnvironmentVariable), "1", StringComparison.Ordinal);
+    public static bool Sr6PlayRestartExportPhase2 =>
+        string.Equals(Environment.GetEnvironmentVariable(Sr6PlayRestartExportPhaseEnvironmentVariable), "2", StringComparison.Ordinal);
+
+    public static bool Sr6PlayRestartExportPhase3 =>
+        string.Equals(Environment.GetEnvironmentVariable(Sr6PlayRestartExportPhaseEnvironmentVariable), "3", StringComparison.Ordinal);
+
+    /// <summary>
+    /// T118 gen48 item 1 phase-3 handoff: the original (pre-reimport) workspace id
+    /// recorded by phase 2, so the readback leg can prove the original was left
+    /// unchanged. Soft accessor: null when the leg is not running phase 3.
+    /// </summary>
+    public static string? TryGetSr6BundleOriginalWorkspaceId()
+    {
+        string? value = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_BUNDLE_ORIGINAL_WORKSPACE");
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
     /// <summary>
     /// WIN-008 item 1: writes the native PDF save leg's durable facts so the
     /// harness can run an INDEPENDENT extraction (render + text) on the
@@ -743,6 +1308,83 @@ public static class DesktopMouseFirstJourneyRuntime
         File.WriteAllText(path, json);
     }
 
+
+    // Gen41 item 5 (T94): confined private receipt for the SR6 play/restart/export route.
+    public static void WriteSr6PlayRestartExportReceipt(
+        string? workspaceId,
+        long savedRevision,
+        string phase,
+        string? playAdmitted,
+        string? playRefusalReason,
+        string? saveAsFileName,
+        long? saveAsBytes,
+        string? exportFileName,
+        long? exportBytes,
+        string rulesetId,
+        string? characterAlias,
+        string? karmaValue,
+        string? bundleWorkspaceId = null,
+        string? originalWorkspaceId = null,
+        string? bundleReimportError = null,
+        string? corruptedBundleError = null,
+        string? bundleSavedRevision = null,
+        string? chum6WorkspaceId = null,
+        string? heroLabWorkspaceId = null,
+        string? heroLabBalances = null,
+        string? heroLabError = null,
+        string? heroLabMatrix = null,
+        string? heroLabFractionalRefused = null,
+        string? heroLabFractionalError = null,
+        string? heroLabFractionalWorkspaceId = null,
+        bool? heroLabMalformedRefused = null)
+    {
+        string? path = Environment.GetEnvironmentVariable(Sr6PlayRestartExportReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        var receipt = new
+        {
+            workspaceId,
+            savedRevision,
+            phase,
+            playAdmitted,
+            playRefusalReason,
+            saveAsFileName,
+            saveAsBytes,
+            exportFileName,
+            exportBytes,
+            rulesetId,
+            characterAlias,
+            karmaValue,
+            bundleWorkspaceId,
+            originalWorkspaceId,
+            bundleReimportError,
+            corruptedBundleError,
+            bundleSavedRevision,
+            chum6WorkspaceId,
+            heroLabWorkspaceId,
+            heroLabBalances,
+            heroLabError,
+            heroLabMatrix,
+            heroLabFractionalRefused,
+            heroLabFractionalError,
+            heroLabFractionalWorkspaceId,
+            heroLabMalformedRefused,
+            writtenAtUtc = DateTime.UtcNow.ToString("o"),
+        };
+        string json = System.Text.Json.JsonSerializer.Serialize(
+            receipt,
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(path, json);
+    }
 
     public static void WriteSuccessReceipt(
         DesktopMouseFirstJourneyContext context,

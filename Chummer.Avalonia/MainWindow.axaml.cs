@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Chummer.Application.Characters;
 using Chummer.Avalonia.Creation;
 using Chummer.Contracts.Presentation;
+using Chummer.Contracts.Workspaces;
 using Chummer.Desktop.Runtime;
 using Chummer.Presentation.Overview;
 using Chummer.Presentation.Shell;
@@ -328,6 +329,28 @@ public partial class MainWindow : Window
 
     internal Task ImportPayloadForAutomationAsync(byte[] payload, CancellationToken ct)
         => RunUiActionAsync(() => _adapter.ImportAsync(payload, ct), "open bundled sample character");
+
+    /// <summary>
+    /// T108 item 4 (gen45): format-aware import for automation legs. Routes the
+    /// payload through the same production import coordinator as the ordinary open
+    /// flow but lets the leg pin the document format and ruleset explicitly:
+    /// Json payloads resolve through the Core Json codec plane (Hero Lab Online SR6
+    /// JSON imports; portable export bundles are export-only in Core 219 and must
+    /// fail closed with a typed error).
+    /// </summary>
+    internal Task ImportJsonPayloadForAutomationAsync(
+        byte[] payload,
+        string rulesetId,
+        string sourceLabel,
+        CancellationToken ct)
+    {
+        return RunUiActionAsync(() => _adapter.ImportAsync(
+            new WorkspaceImportDocument(
+                DesktopCharacterFileReader.Decode(payload),
+                rulesetId,
+                WorkspaceDocumentFormat.Json),
+            ct), sourceLabel);
+    }
 
     internal byte[] CaptureScreenshotBytesForAutomation()
     {

@@ -257,7 +257,7 @@ public sealed partial class CharacterOverviewPresenter
             // The purchase completed while the UI was away; surface its receipt
             // without replaying anything. A bounded reload keeps the visible
             // balance/revision consistent with the committed dossier.
-            await CompleteGearPurchasePostCommitAsync(reconciled, id, ct).ConfigureAwait(false);
+            await CompleteGearPurchasePostCommitAsync(reconciled, id, state, generation, ct).ConfigureAwait(false);
             return;
         }
         // A missing receipt is an observation, never evidence of a zero debit.

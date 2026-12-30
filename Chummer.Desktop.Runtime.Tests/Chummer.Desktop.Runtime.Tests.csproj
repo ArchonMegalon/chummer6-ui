@@ -22,6 +22,7 @@
              Condition="'$(RunDesktopReleaseMatrixTestsOnly)' != 'true' and '$(RunBlazorShellComponentTestsOnly)' != 'true'" />
     <Compile Include="DesktopOriginWizardDialogSourceTests.cs" />
     <Compile Include="AvaloniaCreationWizardSourceTests.cs" />
+    <Compile Include="Sr6EqualControlStoreGateTests.cs" />
     <Compile Include="..\Chummer.Tests\Presentation\WorkspaceOverviewLoaderTests.cs"
              Link="WorkspaceOverviewLoaderTests.cs" />
     <Compile Include="..\Chummer.Tests\DesktopPreferenceRuntimeTests.cs" Link="DesktopPreferenceRuntimeTests.cs" />

@@ -425,6 +425,184 @@ internal static class DesktopMouseFirstJourneyRunner
                 return;
             }
 
+            // Gen34 controller review (of bad422fc): the mismatch QA mode now
+            // EXERCISES THE REAL recovery leg with a valid synthetic hold A and
+            // setting B. Only the specific mismatch rejection may count toward
+            // the zero-activity proof; load / store / dispatch counters are
+            // OBSERVED at the real boundaries (counting store decorator, loader
+            // boundary, client seam boundary), never written as literals.
+            // Controls: an equal-ID run (gate passes, no pending intent) and a
+            // missing-hold run (parse failure) must NOT emit a mismatch pass.
+            if (string.Equals(
+                    Environment.GetEnvironmentVariable(
+                        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchEnvironmentVariable) ?? string.Empty,
+                    "1",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.EnableSr6RecoveryStoreCounting();
+                await ExerciseSr6MismatchQualityAssuranceLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    userJourneyWorkflows,
+                    journeyTimeout.Token,
+                    recordPointerAction);
+                // Gen34 controller review: the QA leg's aggregate assertions
+                // live in userJourneyWorkflows - serialize them like every
+                // other leg instead of exiting silently.
+                foreach (KeyValuePair<string, bool> qaAssertion in userJourneyWorkflows[^1].Assertions)
+                {
+                    if (!qaAssertion.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"SR6 mismatch-QA assertion failed: {qaAssertion.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: sr6 mismatch-QA assertion {qaAssertion.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: "Mouse Journey Runner",
+                        CharacterAlias: null,
+                        RulesetId: "sr6",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: true,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Gen34 controller review (of bad422fc): the mismatch quality-assurance leg drove the REAL SR6 offline-recover leg three times (mismatch / equal-ID / missing-hold), observed load/store/dispatch counters at the real boundaries, and only the specific mismatch rejection counted; the equal-ID and missing-hold controls produced no mismatch receipt."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                Environment.ExitCode = 0;
+                return;
+            }
+
+            // Gen33 item 1 (WIN-012) phase B: fresh process resolves the stranded
+            // SR6 advancement intent through the open-probe Lookup replay.
+            if (string.Equals(
+                    Environment.GetEnvironmentVariable(
+                        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverEnvironmentVariable) ?? string.Empty,
+                    "1",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                RecordStep(steps, "sr6 offline-recover leg: fresh process resolves the stranded intent via the open-probe replay");
+                DesktopUserJourneyWorkflowEvidence sr6RecoverEvidence = await ExerciseSr6OfflineRecoverLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token,
+                    recordPointerAction);
+                userJourneyWorkflows.Add(sr6RecoverEvidence);
+                DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                foreach (KeyValuePair<string, bool> recoverAssertion in sr6RecoverEvidence.Assertions)
+                {
+                    if (!recoverAssertion.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"SR6 offline-recover leg assertion failed: {recoverAssertion.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: sr6 offline-recover assertion {recoverAssertion.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: "Mouse Journey Runner",
+                        CharacterAlias: null,
+                        RulesetId: "sr6",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: true,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Gen33 item 1 (WIN-012): a fresh process opened the saved workspace whose advancement was stranded by a native transport loss (commit landed, response lost), the presenter's open-probe Lookup replay resolved the durable intent with exactly one expense, the recovery error cleared, and karma matched karmaBefore - quotedKarmaCost from the hold receipt."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+
             if (DesktopMouseFirstJourneyRuntime.Sr6AdvanceRequested)
             {
                 RecordStep(steps, "sr6 advance leg: wizard finalize + row-to-confirm round trip");
@@ -831,7 +1009,84 @@ internal static class DesktopMouseFirstJourneyRunner
                 return;
             }
 
-            if (DesktopMouseFirstJourneyRuntime.AmendedRunnerExportRequested)
+                        // Gen41 item 5 (T94): SR6 creation -> play -> restart -> same-edition export route.
+            if (DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportRequested)
+            {
+                RecordStep(steps, "sr6 play/restart/export leg: phase-gated dispatch");
+                DesktopUserJourneyWorkflowEvidence sr6PreEvidence = await ExerciseSr6PlayRestartExportLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token,
+                    recordPointerAction);
+                userJourneyWorkflows.Add(sr6PreEvidence);
+                DesktopMouseFirstJourneyRuntime.WriteObservedInputTrace(context, observedInputEvents);
+                foreach (KeyValuePair<string, bool> kv in sr6PreEvidence.Assertions)
+                {
+                    if (!kv.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException("sr6 play/restart/export leg assertion failed: " + kv.Key),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine("Desktop mouse-first journey failed: sr6 play/restart/export leg assertion " + kv.Key + ".");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: "Mouse Journey Runner",
+                        CharacterAlias: null,
+                        RulesetId: "sr6",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        Metatype: null,
+                        PriorityHeritage: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: true,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Gen41 item 5 (T94): SR6 route. Phase 1 drives real SR6 creation, captures the play admission result (admits local play through the real entry, captures the typed Core projection failure (edition-not-supported) in the play window status, saves the career workspace and exits (restart handoff). Phase 2 (fresh process) loads the saved workspace, exports (native save-as + portable bundle) and verifies same-edition identity.",
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
+
+if (DesktopMouseFirstJourneyRuntime.AmendedRunnerExportRequested)
             {
                 RecordStep(steps, "amended runner export leg: open saved amended workspace, save, save-as native .chum5, export portable bundle");
                 DesktopUserJourneyWorkflowEvidence amendedEvidence = await ExerciseAmendedRunnerExportLegAsync(
@@ -2735,15 +2990,6 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     screenshotPaths,
                     journeyTimeout.Token));
             }
-            if (DesktopMouseFirstJourneyRuntime.GearPurchaseRequested)
-            {
-                userJourneyWorkflows.Add(await ExerciseGearPurchaseLegAsync(
-                    window,
-                    context,
-                    steps,
-                    screenshotPaths,
-                    journeyTimeout.Token));
-            }
 
             // Gen41 T95: paired SR5 amend roundtrip PREP leg (Windows half).
             // Gated on CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_AMEND_QUOTE=1.
@@ -3654,7 +3900,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         if (!Guid.TryParse(guid, out _) || amend.Length == 0)
             throw new InvalidOperationException("Selected pinned amend package lacks identity or content.");
         static string Hash(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
-        CharacterOverviewState loaded = await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+        string envWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        CharacterOverviewState loaded = await LoadSavedWorkspaceForRewardLegAsync(window, steps, envWorkspaceId, ct);
         CharacterWorkspaceId workspaceId = loaded.WorkspaceId!.Value;
         var core = App.Services!.GetRequiredService<ICharacterCreationPrerequisiteService>();
         CharacterCreationPrerequisiteState? ObserveCore()
@@ -3722,21 +3969,425 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             ["Settings saved, closed and reopened from the persisted catalog. Core results must be authoritative, bound to this saved workspace/profile, and changed; unchanged or unavailable rules fail this leg."]);
     }
 
+    /// <summary>
+    /// Gen34 controller review (of bad422fc): the mismatch quality-assurance
+    /// leg drives the REAL <see cref="ExerciseSr6OfflineRecoverLegAsync"/>
+    /// with a valid synthetic hold and the runner's saved-workspace setting,
+    /// and reads load/store/dispatch counters OBSERVED at the real boundaries.
+    /// Gen36 (T65): every scenario FAILS on unexpected completion instead of
+    /// recording it; the equal-ID control must stop at the EMPTY store before
+    /// any load or write; the missing-hold control must stop before ANY
+    /// boundary call; the three scenario receipts stay distinct (one writer
+    /// per receipt); and every environment override is restored in a finally
+    /// block.
+    /// </summary>
+    private static async Task ExerciseSr6MismatchQualityAssuranceLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        List<DesktopUserJourneyWorkflowEvidence> userJourneyWorkflows,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        // Gen36 (T65): validate the ORIGINAL hold receipt BEFORE any
+        // scenario mutates the environment - the QA leg proves it
+        // inspected the real hold artifact up front.
+        string qaHoldPath = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable) ?? string.Empty;
+        if (qaHoldPath.Length == 0)
+        {
+            throw new InvalidOperationException(
+                "sr6 mismatch QA: no hold receipt path is configured; the QA leg cannot verify the original hold artifact.");
+        }
+        (bool qaHoldValid, string qaHoldDetail) = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ValidateSr6HoldReceiptForQa(qaHoldPath);
+        if (!qaHoldValid)
+        {
+            throw new InvalidOperationException(
+                "sr6 mismatch QA: the original hold receipt failed validation (" + qaHoldDetail + ").");
+        }
+        RecordStep(steps, "sr6 mismatch QA: original hold receipt validated before any scenario: " + qaHoldDetail);
+        string holdA = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        string settingB = holdA.Length == 36
+            ? "00000000-0000-0000-0000-000000000001"
+            : holdA + "-B";
+        string previousSetting = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable) ?? string.Empty;
+        string previousScenario = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable) ?? string.Empty;
+        string previousHoldPath = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable) ?? string.Empty;
+        string previousEqualControlStore = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6EqualControlStoreEnvironmentVariable) ?? string.Empty;
+        try
+        {
+            // Scenario 1: mismatch - valid synthetic hold A, setting B. The real
+            // leg's ordinal gate must reject BEFORE any load, any store read, or
+            // any dispatch; counters are observed, never literals. Completion of
+            // the leg without the specific rejection FAILS the leg.
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
+                settingB);
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+                "mismatch");
+            bool mismatchCaught = false;
+            string rejection = string.Empty;
+            (int Loads, int Reads, int Adds, int Clears, int Dispatches) mismatchObserved;
+            try
+            {
+                await ExerciseSr6OfflineRecoverLegAsync(
+                        window,
+                        context,
+                        steps,
+                        screenshotPaths,
+                        ct,
+                        recordPointerAction);
+                throw new InvalidOperationException(
+                    "sr6 mismatch QA: the real recover leg completed without the expected pre-load rejection (unexpected completion).");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("REJECTED before any load", StringComparison.Ordinal))
+            {
+                mismatchCaught = true;
+                rejection = ex.Message;
+            }
+            mismatchObserved = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+            if (!global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6MismatchScenarioRejectedAsExpected(
+                    mismatchCaught, mismatchObserved))
+            {
+                throw new InvalidOperationException(
+                    "sr6 mismatch QA: observed counters prove the rejection was NOT before every boundary: loads="
+                    + mismatchObserved.Loads + " storeReads=" + mismatchObserved.Reads
+                    + " storeAdds=" + mismatchObserved.Adds + " storeClears=" + mismatchObserved.Clears
+                    + " dispatches=" + mismatchObserved.Dispatches);
+            }
+            RecordStep(steps, "sr6 mismatch QA: real leg rejected hold A vs setting B with observed loads="
+                + mismatchObserved.Loads + " storeReads=" + mismatchObserved.Reads
+                + " dispatches=" + mismatchObserved.Dispatches + ": " + rejection);
+            // Gen36 (T68 review of 594bc6da): the real boundary writer inside the
+            // leg (the ordinal-gate rejection) is the ONLY mismatch-receipt
+            // writer. The QA leg READS that receipt and verifies its content
+            // instead of writing a second copy.
+            string mismatchReceiptPath = Environment.GetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchReceiptEnvironmentVariable) ?? string.Empty;
+            if (mismatchReceiptPath.Length == 0)
+            {
+                throw new InvalidOperationException(
+                    "sr6 mismatch QA: the mismatch receipt path is not configured; the leg's own boundary receipt cannot be verified.");
+            }
+            string mismatchReceiptText = System.IO.File.Exists(mismatchReceiptPath)
+                ? System.IO.File.ReadAllText(mismatchReceiptPath)
+                : throw new InvalidOperationException(
+                    "sr6 mismatch QA: the real leg did not write its mismatch receipt at the ordinal-gate boundary.");
+            if (!mismatchReceiptText.Contains("\"scenario\": \"mismatch\"", StringComparison.Ordinal)
+                || !mismatchReceiptText.Contains("\"zeroLoadAsserted\": true", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "sr6 mismatch QA: the leg's mismatch receipt does not carry the scenario or the zero-load assertion.");
+            }
+            RecordStep(steps, "sr6 mismatch QA: leg's own boundary receipt verified (scenario=mismatch, zeroLoadAsserted=true).");
+            // Leak basis: the mismatch scenario's receipt content (the leg's own
+            // boundary receipt, read once above). The controls write to DISTINCT
+            // scenario-suffixed paths, so the only way this snapshot can change
+            // is a real leak through the mismatch path itself.
+            string mismatchReceiptSnapshot = mismatchReceiptText;
+            // Scenario 2: equal-ID control - hold and setting are the SAME id.
+            // The gate passes; the leg proceeds to pre-open observation. With
+            // no durable intent the leg must fail at pre-open WITHOUT writing
+            // a mismatch receipt, and the counters must prove it stopped at
+            // the EMPTY store before any load or write. Completion of the leg
+            // (recovery succeeding without its hold) FAILS the leg.
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
+            // Gen37 (item 3): the equal-ID control is admitted ONLY against a
+            // FRESH ISOLATED EMPTY test directory, and an absent/aliased/
+            // previously-used/blank path is refused BEFORE any real read or
+            // write. The refusal probes drive the REAL gate the counting store
+            // resolves through; counters are snapshotted around the probes to
+            // prove zero real-boundary calls. The probe artifacts live under
+            // the QA directory next to the control receipts.
+            string qaDir = System.IO.Path.GetDirectoryName(
+                System.IO.Path.GetFullPath(mismatchReceiptPath)) ?? ".";
+            string probeAbsent = System.IO.Path.Combine(qaDir, "equal_probe_absent_" + Guid.NewGuid().ToString("N"));
+            string probeJunctionTarget = System.IO.Path.Combine(qaDir, "equal_probe_jtarget_" + Guid.NewGuid().ToString("N"));
+            string probeJunction = System.IO.Path.Combine(qaDir, "equal_probe_junction_" + Guid.NewGuid().ToString("N"));
+            string probeUsed = System.IO.Path.Combine(qaDir, "equal_probe_used_" + Guid.NewGuid().ToString("N"));
+            string probeParentTarget = System.IO.Path.Combine(qaDir, "equal_probe_ptarget_" + Guid.NewGuid().ToString("N"));
+            string probeParentJunction = System.IO.Path.Combine(qaDir, "equal_probe_pjunction_" + Guid.NewGuid().ToString("N"));
+            string probeParentChild = System.IO.Path.Combine(probeParentJunction, "equal_probe_child_" + Guid.NewGuid().ToString("N"));
+            string freshEqualStore = System.IO.Path.Combine(qaDir, "equal_control_store_fresh_" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(probeJunctionTarget);
+            System.IO.Directory.CreateDirectory(probeUsed);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(probeUsed, "stale-ledger.json"), "{}");
+            System.IO.Directory.CreateDirectory(probeParentTarget);
+            _ = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.CreateSr6EqualControlJunctionForQa(probeJunction, probeJunctionTarget);
+            _ = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.CreateSr6EqualControlJunctionForQa(probeParentJunction, probeParentTarget);
+            // Gen38 (item 3): a REAL EMPTY directory UNDER a junction parent -
+            // the leaf reparse check alone admits it; the ancestor walk must refuse it.
+            System.IO.Directory.CreateDirectory(probeParentChild);
+            (bool Refused, string Reason) blankProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate("");
+            (bool Refused, string Reason) absentProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeAbsent);
+            (bool Refused, string Reason) aliasProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeJunction);
+            (bool Refused, string Reason) parentProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeParentChild);
+            (bool Refused, string Reason) usedProbe = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ProbeSr6EqualControlStoreGate(probeUsed);
+            bool probesRefusedAsExpected = blankProbe.Refused && blankProbe.Reason == "blank"
+                && absentProbe.Refused && absentProbe.Reason == "absent"
+                && aliasProbe.Refused && aliasProbe.Reason == "aliased-reparse"
+                && parentProbe.Refused && parentProbe.Reason == "aliased-parent"
+                && usedProbe.Refused && usedProbe.Reason == "previously-used";
+            (int Loads, int Reads, int Adds, int Clears, int Dispatches) probesObserved =
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+            if (!probesRefusedAsExpected
+                || !global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(probesObserved))
+            {
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: the store gate did not refuse the invalid candidates before every boundary (blank="
+                    + blankProbe.Refused + "/" + blankProbe.Reason + " absent=" + absentProbe.Refused + "/" + absentProbe.Reason
+                    + " aliased=" + aliasProbe.Refused + "/" + aliasProbe.Reason + " aliased-parent=" + parentProbe.Refused + "/" + parentProbe.Reason
+                    + " used=" + usedProbe.Refused + "/" + usedProbe.Reason
+                    + " loads=" + probesObserved.Loads + " reads=" + probesObserved.Reads + " adds=" + probesObserved.Adds
+                    + " clears=" + probesObserved.Clears + " dispatches=" + probesObserved.Dispatches + ").");
+            }
+            RecordStep(steps, "sr6 equal-ID control: gate refused blank/absent/aliased/aliased-parent/previously-used probes before every boundary (loads=0 reads=0 adds=0 clears=0 dispatches=0)");
+            // Gen38 (item 3): the fresh equal-control store is DERIVED ABSENT -
+            // a pre-existing candidate is NEVER deleted (recursive or otherwise).
+            // If the derived path somehow exists, derive a new name; after the
+            // bounded loop an existing path is a hard refusal, not a delete.
+            for (int freshAttempt = 0; freshAttempt < 8 && System.IO.Directory.Exists(freshEqualStore); freshAttempt++)
+            {
+                freshEqualStore = System.IO.Path.Combine(qaDir, "equal_control_store_fresh_" + Guid.NewGuid().ToString("N"));
+            }
+            if (System.IO.Directory.Exists(freshEqualStore))
+            {
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: could not derive an absent fresh store directory; deleting a pre-existing candidate is forbidden.");
+            }
+            System.IO.Directory.CreateDirectory(freshEqualStore);
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6EqualControlGateForQa();
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6EqualControlStoreEnvironmentVariable,
+                freshEqualStore);
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+                "equal");
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
+                holdA);
+            string equalRejection;
+            (int Loads, int Reads, int Adds, int Clears, int Dispatches) equalObserved;
+            try
+            {
+                await ExerciseSr6OfflineRecoverLegAsync(
+                        window,
+                        context,
+                        steps,
+                        screenshotPaths,
+                        ct,
+                        recordPointerAction);
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: the recover leg completed without the expected pre-open failure (recovery succeeded without its hold).");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("no durable pending intent", StringComparison.Ordinal))
+            {
+                equalRejection = "pre-open refused (no durable pending intent) - gate passed, no mismatch receipt";
+            }
+            equalObserved = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+            if (!global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedAtEmptyStore(equalObserved))
+            {
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: did NOT stop at the empty store before any load or write: loads="
+                    + equalObserved.Loads + " storeReads=" + equalObserved.Reads
+                    + " storeAdds=" + equalObserved.Adds + " storeClears=" + equalObserved.Clears
+                    + " dispatches=" + equalObserved.Dispatches);
+            }
+            string? equalGateAdmittedPath = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6EqualControlAdmittedPathForQa;
+            bool equalGateAdmittedFresh = equalGateAdmittedPath is not null
+                && string.Equals(System.IO.Path.GetFullPath(equalGateAdmittedPath), System.IO.Path.GetFullPath(freshEqualStore), StringComparison.OrdinalIgnoreCase);
+            if (!equalGateAdmittedFresh)
+            {
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: the gate did not admit the fresh isolated empty directory (admitted="
+                    + (equalGateAdmittedPath ?? "none") + " expected=" + freshEqualStore + ").");
+            }
+            // Gen38 (item 3): refused pre-existing candidates must SURVIVE the
+            // probes untouched - the gate refuses, it never deletes.
+            bool equalControlPreexistingNotDeleted = System.IO.File.Exists(System.IO.Path.Combine(probeUsed, "stale-ledger.json"))
+                && System.IO.Directory.Exists(probeParentChild);
+            if (!equalControlPreexistingNotDeleted)
+            {
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: a refused pre-existing candidate was deleted or vanished (used-marker present="
+                    + System.IO.File.Exists(System.IO.Path.Combine(probeUsed, "stale-ledger.json"))
+                    + " aliased-parent-child present=" + System.IO.Directory.Exists(probeParentChild) + ").");
+            }
+            RecordStep(steps, "sr6 equal-ID control: refused candidates preserved (previously-used marker + aliased-parent child untouched; no recursive delete)");
+            RecordStep(steps, "sr6 equal-ID control: gate admitted the fresh isolated empty directory " + equalGateAdmittedPath);
+            RecordStep(steps, "sr6 equal-ID control: " + equalRejection + " (observed loads="
+                + equalObserved.Loads + " storeReads=" + equalObserved.Reads + " dispatches=" + equalObserved.Dispatches + ")");
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6RecoverControlReceipt(
+                "equal", equalRejection, equalObserved);
+            // Scenario 3: missing-hold control - the hold receipt file does not
+            // exist. The leg fails during receipt parsing, BEFORE any boundary
+            // counter advances, and must NOT emit a mismatch receipt.
+            // Completion of the leg FAILS the leg.
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6RecoveryStoreCounting();
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6DispatchCounting();
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6LoadCounting();
+            string missingHold = System.IO.Path.Combine(
+                System.IO.Path.GetDirectoryName(previousHoldPath) ?? ".",
+                "gen36-qa-missing-" + Guid.NewGuid().ToString("N") + ".json");
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+                "missing");
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable,
+                missingHold);
+            string missingRejection;
+            (int Loads, int Reads, int Adds, int Clears, int Dispatches) missingObserved;
+            try
+            {
+                await ExerciseSr6OfflineRecoverLegAsync(
+                        window,
+                        context,
+                        steps,
+                        screenshotPaths,
+                        ct,
+                        recordPointerAction);
+                throw new InvalidOperationException(
+                    "sr6 missing-hold control: the recover leg completed without the expected parse failure (unexpected completion).");
+            }
+            catch (Exception ex) when (ex is System.IO.FileNotFoundException
+                || ex is System.IO.DirectoryNotFoundException
+                || ex is System.Text.Json.JsonException
+                || (ex.InnerException is System.IO.FileNotFoundException)
+                || (ex.InnerException is System.Text.Json.JsonException))
+            {
+                missingRejection = "hold receipt parse failed before any boundary - no mismatch receipt";
+            }
+            missingObserved = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+            if (!global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(missingObserved))
+            {
+                throw new InvalidOperationException(
+                    "sr6 missing-hold control: counters prove the parse failure was NOT before every boundary: loads="
+                    + missingObserved.Loads + " storeReads=" + missingObserved.Reads
+                    + " storeAdds=" + missingObserved.Adds + " storeClears=" + missingObserved.Clears
+                    + " dispatches=" + missingObserved.Dispatches);
+            }
+            RecordStep(steps, "sr6 missing-hold control: " + missingRejection + " (observed loads="
+                + missingObserved.Loads + " storeReads=" + missingObserved.Reads + " dispatches=" + missingObserved.Dispatches + ")");
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6RecoverControlReceipt(
+                "missing", missingRejection, missingObserved);
+            // Aggregate evidence: only the specific mismatch scenario may count.
+            bool mismatchCounts = mismatchObserved.Loads == 0
+                && mismatchObserved.Reads == 0
+                && mismatchObserved.Adds == 0
+                && mismatchObserved.Clears == 0
+                && mismatchObserved.Dispatches == 0;
+            bool controlsLeaked = System.IO.File.Exists(mismatchReceiptPath)
+                ? !string.Equals(System.IO.File.ReadAllText(mismatchReceiptPath), mismatchReceiptSnapshot, StringComparison.Ordinal)
+                : mismatchReceiptSnapshot != "<absent>";
+            bool equalControlCannotPass = !controlsLeaked;
+            // The three scenario receipts must be DISTINCT files with
+            // DISTINCT content - one writer per receipt.
+            string controlReceiptBase = Environment.GetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverControlReceiptEnvironmentVariable) ?? string.Empty;
+            if (controlReceiptBase.Length == 0)
+            {
+                throw new InvalidOperationException(
+                    "sr6 mismatch QA: the per-scenario control receipt path is not configured; distinct receipts cannot be proven.");
+            }
+            string equalReceiptPath = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlReceiptPathFor(controlReceiptBase, "equal");
+            string missingReceiptPath = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlReceiptPathFor(controlReceiptBase, "missing");
+            string equalReceiptText = System.IO.File.ReadAllText(equalReceiptPath);
+            string missingReceiptText = System.IO.File.ReadAllText(missingReceiptPath);
+            bool receiptsDistinct = !string.Equals(equalReceiptText, missingReceiptText, StringComparison.Ordinal)
+                && !string.Equals(equalReceiptText, mismatchReceiptSnapshot, StringComparison.Ordinal)
+                && !string.Equals(missingReceiptText, mismatchReceiptSnapshot, StringComparison.Ordinal)
+                && equalReceiptText.Contains("\"scenario\": \"equal\"", StringComparison.Ordinal)
+                && missingReceiptText.Contains("\"scenario\": \"missing\"", StringComparison.Ordinal);
+            bool instrumentationLive = equalObserved.Reads >= 1;
+            userJourneyWorkflows.Add(new DesktopUserJourneyWorkflowEvidence(
+                Id: "sr6-offline-recover-mismatch-qa",
+                ScreenshotPaths: [],
+                Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["mismatch_rejected_before_any_load"] = true,
+                    ["zero_loads_observed_at_real_boundary"] = mismatchObserved.Loads == 0,
+                    ["zero_store_reads_observed_at_real_boundary"] = mismatchObserved.Reads == 0 && mismatchObserved.Adds == 0 && mismatchObserved.Clears == 0,
+                    ["zero_dispatches_observed_at_real_boundary"] = mismatchObserved.Dispatches == 0,
+                    ["equal_id_control_produced_no_mismatch_receipt"] = equalControlCannotPass,
+                    ["missing_hold_control_produced_no_mismatch_receipt"] = equalControlCannotPass,
+                    ["equal_control_stopped_at_empty_store_before_load_or_write"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedAtEmptyStore(equalObserved),
+                    ["missing_hold_stopped_before_any_boundary"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(missingObserved),
+                    ["unexpected_completion_fails_the_leg"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6MismatchScenarioRejectedAsExpected(mismatchCaught, mismatchObserved),
+                    ["control_receipts_distinct_one_writer_each"] = receiptsDistinct,
+                    ["counting_instrumentation_live_at_store_boundary"] = instrumentationLive,
+                    ["equal_control_gate_refused_blank_path"] = blankProbe.Refused && blankProbe.Reason == "blank",
+                    ["equal_control_gate_refused_absent_path"] = absentProbe.Refused && absentProbe.Reason == "absent",
+                    ["equal_control_gate_refused_aliased_junction"] = aliasProbe.Refused && aliasProbe.Reason == "aliased-reparse",
+                    ["equal_control_gate_refused_aliased_parent"] = parentProbe.Refused && parentProbe.Reason == "aliased-parent",
+                    ["equal_control_gate_preexisting_candidate_not_deleted"] = equalControlPreexistingNotDeleted,
+                    ["equal_control_gate_refused_previously_used"] = usedProbe.Refused && usedProbe.Reason == "previously-used",
+                    ["equal_control_gate_probes_zero_real_calls"] = global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6ControlStoppedBeforeAnyBoundary(probesObserved),
+                    ["equal_control_gate_admitted_fresh_empty_dir"] = equalGateAdmittedFresh
+                },
+                InteractionNotes:
+                [
+                    "sr6 mismatch QA (real recovery leg): hold '" + holdA + "' vs setting '" + settingB
+                        + "' rejected with observed loads=" + mismatchObserved.Loads + " storeReads=" + mismatchObserved.Reads
+                        + " storeAdds=" + mismatchObserved.Adds + " storeClears=" + mismatchObserved.Clears
+                        + " dispatches=" + mismatchObserved.Dispatches,
+                    "equal-ID control: " + equalRejection + " (loads=" + equalObserved.Loads + " reads=" + equalObserved.Reads + ")",
+                    "missing-hold control: " + missingRejection + " (loads=" + missingObserved.Loads + " reads=" + missingObserved.Reads + ")"
+                ]));
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6RecoverMismatchAggregateReceipt(
+                "sr6-offline-recover-mismatch-qa",
+                userJourneyWorkflows[^1].Assertions,
+                userJourneyWorkflows[^1].InteractionNotes.ToArray());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable,
+                previousSetting);
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchScenarioEnvironmentVariable,
+                previousScenario);
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable,
+                previousHoldPath);
+            Environment.SetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6EqualControlStoreEnvironmentVariable,
+                previousEqualControlStore);
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.ResetSr6EqualControlGateForQa();
+        }
+    }
+
     private static async Task<CharacterOverviewState> LoadSavedWorkspaceForRewardLegAsync(
         MainWindow window,
         List<string> steps,
+        string verifiedWorkspaceId,
         CancellationToken ct)
     {
-        string? savedWorkspaceId = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SAVED_WORKSPACE");
-        if (string.IsNullOrWhiteSpace(savedWorkspaceId))
+        // Gen34 follow-up (controller review of 578ab0da): the caller compares the
+        // hold workspace with CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SAVED_WORKSPACE
+        // (ordinal) BEFORE any load; this helper no longer reads that environment
+        // value. It opens exactly the verified id and re-checks ordinal equality
+        // after the open so a replaced workspace cannot undergo recovery.
+        if (string.IsNullOrWhiteSpace(verifiedWorkspaceId))
         {
             throw new InvalidOperationException(
-                "The reward recovery legs require CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SAVED_WORKSPACE.");
+                "The reward recovery legs require a verified workspace id (hold vs SAVED_WORKSPACE mismatch is rejected before any load).");
         }
 
         await window.InitializationForAutomation.WaitAsync(ct);
         ICharacterOverviewPresenter presenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
-        await presenter.LoadAsync(new CharacterWorkspaceId(savedWorkspaceId), ct);
+        // Gen34 controller review (of bad422fc): QA mismatch leg observes real
+        // workspace loads at this boundary (the only workspace-load call in the
+        // recovery-QA scope).
+        DesktopMouseFirstJourneyRuntime.ObserveSr6WorkspaceLoadAttempt();
+        await presenter.LoadAsync(new CharacterWorkspaceId(verifiedWorkspaceId), ct);
         await WaitForAsync(
             steps,
             "reward leg: loaded workspace visible in the automation snapshot",
@@ -3747,10 +4398,10 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         CharacterOverviewState restored = window.SnapshotStateForAutomation();
         CharacterWorkspaceId loadedId = restored.WorkspaceId
             ?? throw new InvalidOperationException("Reward leg did not leave a workspace loaded.");
-        if (!string.Equals(loadedId.Value, savedWorkspaceId, StringComparison.Ordinal))
+        if (!string.Equals(loadedId.Value, verifiedWorkspaceId, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
-                $"Reward leg loaded workspace '{loadedId.Value}' instead of the saved '{savedWorkspaceId}'.");
+                $"Reward leg loaded workspace '{loadedId.Value}' instead of the verified '{verifiedWorkspaceId}'.");
         }
 
         OpenWorkspaceState? workspace = restored.Session.FindWorkspace(loadedId);
@@ -3776,7 +4427,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         CancellationToken ct,
         Action recordPointerAction)
     {
-        await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+        string envWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, envWorkspaceId, ct);
         CharacterOverviewState state = window.SnapshotStateForAutomation();
         var sectionHost = window.ControlsForAutomation.SectionHost;
         decimal karmaBefore = ReadCareerRewardsKarmaBalance(sectionHost);
@@ -4058,7 +4710,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             throw new InvalidOperationException("The hold receipt does not carry a workspaceId.");
         }
 
-        await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, savedWorkspaceId, ct);
         var sectionHost = window.ControlsForAutomation.SectionHost;
         decimal karmaReopened = 0m;
         bool karmaSurvived = await WaitForConditionWithinAsync(
@@ -4233,6 +4885,430 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             InteractionNotes:
             [
                 $"Reward ack: the fresh process recovered the confirmed reward from the durable record, the offered acknowledge action closed the dialog, and the karma balance stayed at {karmaAfterAck} (no second reward write)."
+            ]);
+    }
+
+    /// <summary>
+    /// Gen33 item 1 (WIN-012) phase B: fresh process opens the saved workspace
+    /// whose advance was stranded natively in phase A (commit landed, response
+    /// lost). The presenter's open-probe recovery runs inside LoadAsync: the
+    /// durable pending intent is resolved through the authoritative Lookup
+    /// replay (exactly one expense), the recovery error is cleared, and the
+    /// karma/rank balances match the hold receipt's quote facts.
+    /// </summary>
+    /// <summary>
+    /// Gen34 follow-up (controller review of 578ab0da): parses ONLY the
+    /// workspaceId field from the hold receipt file for the mismatch QA leg.
+    /// This is a local JSON parse - not a workspace load, not a store read.
+    /// </summary>
+    private static string ReadWorkspaceIdFromHoldReceiptFile(string receiptPath)
+    {
+        if (string.IsNullOrWhiteSpace(receiptPath) || !File.Exists(receiptPath))
+        {
+            return string.Empty;
+        }
+
+        using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(receiptPath));
+        return document.RootElement.TryGetProperty("workspaceId", out System.Text.Json.JsonElement ws)
+            ? (ws.GetString() ?? string.Empty)
+            : string.Empty;
+    }
+
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr6OfflineRecoverLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        string holdReceiptPath = Environment.GetEnvironmentVariable(
+            global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable)
+            ?? throw new InvalidOperationException(
+                "The SR6 offline-recover leg requires CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_OFFLINE_HOLD_RECEIPT.");
+        using JsonDocument hold = JsonDocument.Parse(File.ReadAllText(holdReceiptPath));
+        decimal expectedKarmaBefore = hold.RootElement.GetProperty("karmaBefore").GetDecimal();
+        int expectedQuotedKarmaCost = hold.RootElement.TryGetProperty("quotedKarmaCost", out var holdCostElement)
+            && holdCostElement.ValueKind == System.Text.Json.JsonValueKind.Number
+                ? holdCostElement.GetInt32()
+                : throw new InvalidOperationException("The hold receipt does not carry a quotedKarmaCost.");
+        string? savedWorkspaceId = hold.RootElement.GetProperty("workspaceId").GetString();
+        string? holdOperationId = hold.RootElement.TryGetProperty("operationId", out var holdOpElement)
+            && holdOpElement.ValueKind == System.Text.Json.JsonValueKind.String
+                ? holdOpElement.GetString()
+                : null;
+        if (string.IsNullOrWhiteSpace(savedWorkspaceId))
+        {
+            throw new InvalidOperationException("The hold receipt does not carry a workspaceId.");
+        }
+        if (holdOperationId is null || !Guid.TryParse(holdOperationId, out Guid holdOperationGuid) || holdOperationGuid == Guid.Empty)
+        {
+            throw new InvalidOperationException(
+                "The hold receipt does not carry a nonempty operationId (missing/swapped/stale holds are rejected before any read).");
+        }
+        RecordStep(steps, "sr6 offline-recover: hold receipt read (workspace=" + savedWorkspaceId
+            + ", operation=" + holdOperationGuid
+            + ", karmaBefore=" + expectedKarmaBefore + ", quotedKarmaCost=" + expectedQuotedKarmaCost + ")");
+
+        // ---- Gen34 follow-up (controller review of 578ab0da): reject the
+        // ---- hold/env workspace mismatch BEFORE any load. The environment
+        // ---- value is compared ORDINALLY against the hold receipt's
+        // ---- workspace; the verified id is then the ONLY one the loader may
+        // ---- open. A mismatched runner stops here with zero loads, zero
+        // ---- store reads, and zero dispatches.
+        string envWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        if (!string.Equals(savedWorkspaceId, envWorkspaceId, StringComparison.Ordinal))
+        {
+            string rejection = "sr6 offline-recover: REJECTED before any load - hold receipt workspace '"
+                + savedWorkspaceId + "' != " + DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable
+                + " '" + envWorkspaceId + "'.";
+            RecordStep(steps, rejection);
+            (int gateLoads, int gateReads, int gateAdds, int gateClears, int gateDispatches) =
+                DesktopMouseFirstJourneyRuntime.SnapshotSr6QualityAssuranceCounters();
+            DesktopMouseFirstJourneyRuntime.WriteSr6OfflineRecoverMismatchReceipt(
+                holdWorkspaceId: savedWorkspaceId,
+                environmentWorkspaceId: envWorkspaceId,
+                rejectionMessage: rejection,
+                loadsPerformed: gateLoads,
+                storeReadsPerformed: gateReads,
+                dispatchesObserved: gateDispatches);
+            throw new InvalidOperationException(rejection);
+        }
+        string verifiedWorkspaceId = savedWorkspaceId;
+        RecordStep(steps, "sr6 offline-recover: ordinal gate passed (verified workspace="
+            + verifiedWorkspaceId + " == " + DesktopMouseFirstJourneyRuntime.SavedWorkspaceEnvironmentVariable + ")");
+
+        // ---- Gen34 follow-up: ONE client instance + ONE owner stamp are
+        // ---- pinned for the whole leg; every probe re-captures through THIS
+        // ---- client and fails on owner drift.
+        IChummerClient recoveryClient = App.Services?.GetRequiredService<IChummerClient>()
+            ?? throw new InvalidOperationException(
+                "sr6 offline-recover failed: the app service provider is unavailable.");
+        IOwnerBoundWorkspaceMutationClient recoveryBound = recoveryClient as IOwnerBoundWorkspaceMutationClient
+            ?? throw new InvalidOperationException(
+                "sr6 offline-recover failed: the workspace client is not owner-bound.");
+        OwnerContextStamp recoveryOwner = recoveryBound.CaptureOwnerContext();
+        void AssertRecoveryOwnerUnchanged(string atSite)
+        {
+            OwnerContextStamp current = recoveryBound.CaptureOwnerContext();
+            if (current != recoveryOwner)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover: owner stamp drifted at " + atSite + " (pinned "
+                    + recoveryOwner.AuthorityInstanceId + "@" + recoveryOwner.TransitionRevision
+                    + ", current " + current.AuthorityInstanceId + "@" + current.TransitionRevision + ").");
+            }
+        }
+
+        // T1421 observation + settlement state, derived (never hardcoded).
+        // preOpenPending is method-scoped so the ledger binding (E5) can use it.
+        bool preOpenObserved = false;
+        Guid preOpenEntryId = Guid.Empty;
+        string preOpenCommandDigest = string.Empty;
+        string preOpenAttributeId = string.Empty;
+        int preOpenTargetRating = 0;
+        bool postOpenCleared = false;
+        bool ledgerExpenseVerified = false;
+        Guid ledgerExpenseOperationId = Guid.Empty;
+        Sr6CareerAttributePendingRecovery? preOpenPending = null;
+
+        // ---- T1421 pre-open observation: read the durable pending intent BEFORE
+        // ---- LoadAsync fires the open-probe recovery. Bind it to the exact
+        // ---- workspace and the hold receipt's nonempty operation BEFORE any
+        // ---- replay: missing/swapped/stale holds are rejected here even when
+        // ---- the displayed balance would later match.
+        {
+            // Pinned client + owner (E3): no re-resolution, drift-checked.
+            ISr6CareerAttributeRecoveryStore recoveryStore =
+                App.Services.GetRequiredService<ISr6CareerAttributeRecoveryStore>();
+            var holdWorkspaceId = new CharacterWorkspaceId(savedWorkspaceId);
+            AssertRecoveryOwnerUnchanged("pre-open observation");
+            if (!recoveryStore.TryRead(recoveryOwner.Owner, holdWorkspaceId, out preOpenPending))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the recovery store is unavailable (unavailable storage rejects the hold before any read).");
+            }
+            if (preOpenPending is null)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: no durable pending intent was observed before open "
+                    + "(a missing hold is rejected even though the displayed balance would match).");
+            }
+            if (!preOpenPending.IsValid)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent is not structurally valid.");
+            }
+            if (!preOpenPending.BelongsTo(recoveryOwner.Owner, holdWorkspaceId))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent belongs to another owner or workspace "
+                    + "(a swapped hold is rejected even though the displayed balance would match).");
+            }
+            if (DesktopMouseFirstJourneyRuntime.Sr6EqualControlActive)
+            {
+                // Gen36 (T68 review of 594bc6da): the equal-ID control must stop
+                // on ANY pending observation before any load or dispatch. With
+                // the isolated store this cannot happen (empty store); if the
+                // isolation is misconfigured and a pending intent IS observed,
+                // refuse here - the control must never reach load/dispatch.
+                throw new InvalidOperationException(
+                    "sr6 equal-ID control: a pending intent was observed in the control store before any load "
+                    + "(isolation misconfigured or hold data leaked into the isolated store); stopping before any load or dispatch.");
+            }
+            if (!Guid.TryParse(preOpenPending.Command.OperationId.ToString(), out _)
+                || preOpenPending.Command.OperationId == Guid.Empty)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent carries an empty operation id.");
+            }
+            if (preOpenPending.Command.OperationId != holdOperationGuid)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent operation "
+                    + preOpenPending.Command.OperationId + " != the hold receipt operation " + holdOperationGuid
+                    + " (a stale hold is rejected even though the displayed balance would match).");
+            }
+            if (preOpenPending.Command.Quote.WorkspaceId.Value != savedWorkspaceId)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent targets workspace '"
+                    + preOpenPending.Command.Quote.WorkspaceId.Value + "' != the hold receipt workspace '"
+                    + savedWorkspaceId + "'.");
+            }
+            if (preOpenPending.Command.Quote.KarmaCost != expectedQuotedKarmaCost
+                || preOpenPending.Command.Quote.TargetNaturalRating
+                    != (hold.RootElement.TryGetProperty("quotedTargetNaturalRating", out var holdRatingElement)
+                        && holdRatingElement.ValueKind == System.Text.Json.JsonValueKind.Number
+                            ? holdRatingElement.GetInt32()
+                            : throw new InvalidOperationException(
+                                "The hold receipt does not carry a quotedTargetNaturalRating.")))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent quote facts disagree with the hold receipt.");
+            }
+            preOpenEntryId = preOpenPending.EntryId;
+            preOpenCommandDigest = preOpenPending.CommandDigest;
+            preOpenAttributeId = preOpenPending.Command.Quote.AttributeId;
+            preOpenTargetRating = preOpenPending.Command.Quote.TargetNaturalRating;
+            preOpenObserved = true;
+            RecordStep(steps, "sr6 offline-recover: durable pending intent observed BEFORE open (entry="
+                + preOpenPending.EntryId + ", operation=" + preOpenPending.Command.OperationId
+                + ", workspace=" + savedWorkspaceId + ", cost=" + expectedQuotedKarmaCost
+                + ", targetRating=" + preOpenPending.Command.Quote.TargetNaturalRating + ")");
+        }
+
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, verifiedWorkspaceId, ct);
+
+        // The open-probe recovery runs inside LoadAsync. Assert the displayed
+        // state: no unresolved-recovery error remains, and the pending intent
+        // cleared (PendingSr6Recovery must be null after the replay).
+        CharacterOverviewState recoveredState = window.SnapshotStateForAutomation();
+        string? recoveryError = recoveredState.Error;
+        if (!string.IsNullOrWhiteSpace(recoveryError))
+        {
+            throw new InvalidOperationException(
+                "sr6 offline-recover failed: the reopened workspace still carries an error after the open-probe recovery: '"
+                + recoveryError + "'.");
+        }
+        RecordStep(steps, "sr6 offline-recover: no unresolved-recovery error after LoadAsync");
+
+        // ---- T1421 settlement observation: the intent that was observed before
+        // ---- open must now be cleared in the durable store (exact entry).
+        {
+            // Pinned client + owner (E3): no re-resolution, drift-checked.
+            ISr6CareerAttributeRecoveryStore recoveryStore =
+                App.Services.GetRequiredService<ISr6CareerAttributeRecoveryStore>();
+            var holdWorkspaceId = new CharacterWorkspaceId(savedWorkspaceId);
+            AssertRecoveryOwnerUnchanged("settlement read");
+            if (!recoveryStore.TryRead(recoveryOwner.Owner, holdWorkspaceId, out var postOpenPending))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the recovery store is unavailable for the settlement read.");
+            }
+            if (postOpenPending is not null)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the durable pending intent survived the open-probe recovery (entry="
+                    + postOpenPending.EntryId + ").");
+            }
+            RecordStep(steps, "sr6 offline-recover: durable pending intent cleared after open (entry="
+                + preOpenEntryId + ")");
+            postOpenCleared = true;
+        }
+
+        var sectionHost = window.ControlsForAutomation.SectionHost;
+        decimal expectedKarmaAfter = expectedKarmaBefore - expectedQuotedKarmaCost;
+        decimal karmaRecovered = 0m;
+        bool karmaRecoveredMatch = await WaitForConditionWithinAsync(
+            () =>
+            {
+                karmaRecovered = ReadCareerRewardsKarmaBalance(sectionHost);
+                return karmaRecovered == expectedKarmaAfter;
+            },
+            ct,
+            TimeSpan.FromSeconds(10));
+        if (!karmaRecoveredMatch)
+        {
+            throw new InvalidOperationException(
+                $"sr6 offline-recover failed: recovered karma {karmaRecovered} != expected {expectedKarmaAfter} "
+                + "(karmaBefore - quotedKarmaCost from the hold receipt).");
+        }
+        RecordStep(steps, $"sr6 offline-recover: karma {expectedKarmaBefore} - {expectedQuotedKarmaCost} = {karmaRecovered} matches the replayed receipt");
+
+        // ---- T1421 rating: the replayed advance must land at the quoted target
+        // ---- natural rating via the same owner-bound read as the hold leg.
+        StarterAttributeEvidence rankEvidence = await ReadWorkspaceAttributeRankAsync(
+            window, savedWorkspaceId, preOpenAttributeId, ct);
+        if (!rankEvidence.IsValid || rankEvidence.Sum != preOpenTargetRating)
+        {
+            throw new InvalidOperationException(
+                "sr6 offline-recover failed: attribute rank evidence '"
+                + (rankEvidence.Diagnostics + " sum=" + rankEvidence.Sum)
+                + "' disagrees with the quoted target rating " + preOpenTargetRating + ".");
+        }
+        RecordStep(steps, "sr6 offline-recover: attribute " + preOpenAttributeId
+            + " rating " + rankEvidence.Sum + " == quoted target " + preOpenTargetRating);
+
+        // ---- T1421 ledger-expense: the dossier must carry exactly ONE matching
+        // ---- expense (operation == hold operation, amount == quoted cost). A
+        // ---- swapped/stale hold whose balance happens to match still fails here.
+        {
+            // Pinned client + owner (E3): no re-resolution, drift-checked.
+            var ledgerWorkspaceId = new CharacterWorkspaceId(verifiedWorkspaceId);
+            AssertRecoveryOwnerUnchanged("ledger read");
+            CommandResult<WorkspaceDocumentSnapshot> ledgerRead = await recoveryBound.GetWorkspaceAsync(
+                recoveryOwner, ledgerWorkspaceId, ct);
+            if (!ledgerRead.Success || ledgerRead.Value is not { } ledgerSnapshot)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the dossier read for the ledger-expense check failed: "
+                    + (ledgerRead.Error ?? "no snapshot."));
+            }
+            if (ledgerSnapshot.Document.AuxiliaryState?.Sr6CareerAttributeReceipts is not { } ledgerEntries
+                || ledgerEntries.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the dossier carries no Sr6CareerAttributeReceipts ledger "
+                    + "(the replayed receipt is missing — a balance that matches without a ledger entry is refused).");
+            }
+            if (ledgerEntries.Count > 1)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the dossier carries " + ledgerEntries.Count
+                    + " Sr6CareerAttributeReceipts entries; exactly one matching expense is required.");
+            }
+            Sr6CareerAttributeReceipt ledgerEntry = ledgerEntries[0];
+            if (ledgerEntry.Command.OperationId != holdOperationGuid
+                || ledgerEntry.Command.Quote.KarmaCost != expectedQuotedKarmaCost
+                || ledgerEntry.ExpenseAmount != -expectedQuotedKarmaCost)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the single ledger expense does not match the hold receipt "
+                    + "(operation " + ledgerEntry.Command.OperationId + ", cost "
+                    + ledgerEntry.Command.Quote.KarmaCost + ", amount " + ledgerEntry.ExpenseAmount + ") — "
+                    + "a swapped/stale hold is rejected even when the displayed balance matches.");
+            }
+            if (ledgerEntry.KarmaAfter != (int)karmaRecovered)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger receipt karmaAfter "
+                    + ledgerEntry.KarmaAfter + " != the displayed balance " + karmaRecovered + ".");
+            }
+
+            // Gen34 follow-up (controller review of 578ab0da): bind the ledger
+            // entry to the observed intent on the receipt's own authority:
+            // command digest + receipt digest (MatchesReceipt), the verified
+            // workspace, the quoted target, and the committed-revision chain
+            // (receipt.CommittedRevision == document SavedRevision at load).
+            long ledgerSavedRevision = ledgerSnapshot.SavedRevision;
+            if (!preOpenPending.MatchesReceipt(ledgerEntry))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger receipt does not match the pre-open intent "
+                    + "(receipt digest " + ledgerEntry.ReceiptDigest + " vs intent command digest "
+                    + preOpenPending.CommandDigest + ").");
+            }
+            if (!string.Equals(ledgerEntry.Command.Quote.WorkspaceId.Value, verifiedWorkspaceId, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger command targets workspace '"
+                    + ledgerEntry.Command.Quote.WorkspaceId.Value + "' instead of the verified '"
+                    + verifiedWorkspaceId + "'.");
+            }
+            if (ledgerEntry.Command.Quote.TargetNaturalRating != preOpenTargetRating)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger command target "
+                    + ledgerEntry.Command.Quote.TargetNaturalRating + " != quoted target "
+                    + preOpenTargetRating + ".");
+            }
+            if (ledgerEntry.CommittedRevision != ledgerSavedRevision)
+            {
+                throw new InvalidOperationException(
+                    "sr6 offline-recover failed: the ledger receipt committed revision "
+                    + ledgerEntry.CommittedRevision + " != the document saved revision at load "
+                    + ledgerSavedRevision + ".");
+            }
+            AssertRecoveryOwnerUnchanged("ledger binding");
+            ledgerExpenseVerified = true;
+            ledgerExpenseOperationId = ledgerEntry.Command.OperationId;
+            RecordStep(steps, "sr6 offline-recover: exactly one ledger expense matches the hold receipt (operation="
+                + holdOperationId + ", expenseAmount=" + ledgerEntry.ExpenseAmount + ")");
+        }
+
+        // ---- T1421 unchanged unrelated state: the workspace stays at its saved
+        // ---- revision, clean and persisted (same discipline as gen33).
+        CharacterOverviewState postRecoveryState = window.SnapshotStateForAutomation();
+        OpenWorkspaceState? postRecoveryWorkspace = postRecoveryState.Session.FindWorkspace(
+            postRecoveryState.WorkspaceId
+                ?? throw new InvalidOperationException("sr6 offline-recover: no workspace loaded."));
+        if (postRecoveryWorkspace is null || !postRecoveryWorkspace.HasSavedWorkspace || postRecoveryWorkspace.IsDirty)
+        {
+            throw new InvalidOperationException(
+                "sr6 offline-recover failed: the reopened workspace is not clean and persisted after the replay recovery.");
+        }
+        RecordStep(steps, "sr6 offline-recover: workspace clean and persisted (one expense total, replay read-only)");
+
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr6-offline-recover-verified");
+
+        // ---- T1421 derived receipt fields: every flag is computed from the
+        // ---- checks above, never hardcoded.
+        global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineRecoverReceipt(
+            workspaceId: savedWorkspaceId,
+            operationId: holdOperationId,
+            karmaBefore: expectedKarmaBefore,
+            quotedKarmaCost: expectedQuotedKarmaCost,
+            karmaAfter: karmaRecovered,
+            recoveredFromDurableIntent: preOpenObserved && postOpenCleared,
+            pendingEntryId: preOpenEntryId,
+            pendingCommandDigest: preOpenCommandDigest,
+            ledgerExpenseVerified: ledgerExpenseVerified,
+            ledgerExpenseOperationId: ledgerExpenseOperationId,
+            targetNaturalRatingObserved: preOpenTargetRating,
+            pendingObservedBeforeOpen: preOpenObserved,
+            pendingClearedAfterOpen: postOpenCleared);
+        RecordStep(steps, "sr6 offline-recover receipt written (derived fields)");
+
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: "sr6_offline_recover",
+            ScreenshotPaths: [],
+            Assertions: new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["sr6_offline_recover_intent_resolved"] = preOpenObserved && postOpenCleared,
+                ["sr6_offline_recover_karma_matches_replayed_receipt"] = karmaRecoveredMatch,
+                ["sr6_offline_recover_one_expense_total"] = ledgerExpenseVerified,
+                ["sr6_offline_recover_workspace_clean"] = postRecoveryWorkspace is not null
+                    && postRecoveryWorkspace.HasSavedWorkspace
+                    && !postRecoveryWorkspace.IsDirty
+            },
+            InteractionNotes:
+            [
+                "SR6 offline recover: the fresh process replayed the stranded advancement through the open-probe "
+                + "Lookup (commit landed in phase A, response lost in transport). The durable pending intent was "
+                + "observed BEFORE open, bound to the exact workspace and the hold receipt's nonempty operation, "
+                + "cleared after open; exactly one matching ledger expense carried the quoted cost; the attribute "
+                + "rating landed at the quoted target; karma matched the replayed receipt; the workspace stayed clean."
             ]);
     }
 
@@ -11363,6 +12439,29 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             CharacterWorkspaceId? advRetainedWorkspace = window.SnapshotStateForAutomation().WorkspaceId;
             RecordStep(steps, "sr6 advance: pre-Apply identity bound (operation "
                 + (advRetainedOperationId?.ToString() ?? "unavailable") + ")");
+            // Gen34 follow-up (controller review of 578ab0da): arm the
+            // lost-response seam for EXACTLY ONE intended operation BEFORE the
+            // one permitted press. The base switch alone stays inert; this
+            // write happens only when the offline-hold leg is requested and
+            // only after the pre-Apply identity is bound, so the seam can
+            // fault exactly this operation's dispatch and strand the intent
+            // natively for the offline recovery leg.
+            string? sr6HoldReceiptPathEarly = Environment.GetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable);
+            bool sr6OfflineHoldRequestedEarly = string.Equals(
+                Environment.GetEnvironmentVariable(
+                    global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldEnvironmentVariable) ?? string.Empty,
+                "1",
+                StringComparison.OrdinalIgnoreCase);
+            if (sr6OfflineHoldRequestedEarly
+                && !string.IsNullOrWhiteSpace(sr6HoldReceiptPathEarly)
+                && advRetainedOperationId is { } holdArmOperationId)
+            {
+                Environment.SetEnvironmentVariable(
+                    global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6AdvanceLostResponseOperationEnvironmentVariable,
+                    holdArmOperationId.ToString("D"));
+                RecordStep(steps, "sr6 advance: lost-response seam armed pre-press for operation " + holdArmOperationId);
+            }
             Button advanceApplyTarget = quoteApply;
             advanceApplyTarget.Click += OnAdvanceApplyClick;
             try
@@ -11402,6 +12501,66 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 // classify the read-only recovery outcome; uncertainty stays
                 // uncertainty and recovery stays preserved for review.
                 RecordStep(steps, "sr6 advance: notice absent after the single Apply press; STOPPING (no re-click, no routed rescue) and reconciling read-only");
+            // Gen33 item 1 (WIN-012): SR6 offline-hold branch. When the hold env
+            // var is set, the stranded apply IS the journey: assert the
+            // unresolved-recovery error is published (the presenter keeps its
+            // durable pending intent), write the hold receipt, save the workspace
+            // through the file menu (the receipt lands inside the saved dossier),
+            // and exit the process so the intent is stranded natively for the
+            // cold-reopen recovery leg. The reconcile path below must not run -
+            // an in-process recovery would clear the intent and destroy the
+            // offline-recovery shape under test.
+            string? sr6HoldReceiptPath = Environment.GetEnvironmentVariable(
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldReceiptEnvironmentVariable);
+            bool sr6OfflineHoldRequested = string.Equals(
+                Environment.GetEnvironmentVariable(
+                    global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.Sr6OfflineHoldEnvironmentVariable) ?? string.Empty,
+                "1",
+                StringComparison.OrdinalIgnoreCase);
+            if (sr6OfflineHoldRequested && !string.IsNullOrWhiteSpace(sr6HoldReceiptPath))
+            {
+                CharacterOverviewState holdSnapshot = window.SnapshotStateForAutomation();
+                string holdError = holdSnapshot.Error ?? string.Empty;
+                if (!holdError.Contains("recover", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        "sr6 offline-hold leg failed: the stranded apply did not publish the recovery-unresolved error; error='"
+                        + holdError + "'. The durable intent must be retained for the offline recovery leg.");
+                }
+                RecordStep(steps, "sr6 offline-hold: unresolved-recovery error published (intent retained): " + holdError);
+
+                if (advRetainedCommand is null || advRetainedOperationId is null
+                    || advRetainedOwner is not { IsValid: true } holdOwnerValid
+                    || advRetainedWorkspace is null)
+                {
+                    throw new InvalidOperationException(
+                        "sr6 offline-hold leg failed: the pre-Apply identity facts are incomplete (operation='"
+                        + advRetainedOperationId?.ToString() + "', workspace='" + (advRetainedWorkspace?.Value ?? "none") + "').");
+                }
+
+
+                global::Chummer.Desktop.Runtime.DesktopMouseFirstJourneyRuntime.WriteSr6OfflineHoldReceipt(
+                    workspaceId: advRetainedWorkspace.Value.Value,
+                    operationId: advRetainedOperationId.Value.ToString("D"),
+                    ownerStamp: holdOwnerValid.Owner.Value,
+                    karmaBefore: karmaBefore,
+                    quotedKarmaCost: quotedKarmaCost,
+                    quotedTargetNaturalRating: quotedTargetNaturalRating);
+                RecordStep(steps, "sr6 offline-hold: receipt written (workspace=" + advRetainedWorkspace.Value.Value + ", operation=" + advRetainedOperationId.Value + ")");
+
+                await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+                await WaitForAsync(
+                    steps,
+                    "sr6 offline-hold workspace saved (last command save_character)",
+                    () => string.Equals(
+                        window.SnapshotStateForAutomation().LastCommandId,
+                        "save_character",
+                        StringComparison.Ordinal),
+                    ct);
+                RecordStep(steps, "sr6 offline-hold: workspace saved; exiting the process with the intent stranded");
+                Environment.Exit(9);
+            }
+
                 CharacterOverviewPresenter faReconcilePresenter =
                     (CharacterOverviewPresenter)(App.Services?.GetRequiredService<ICharacterOverviewPresenter>()
                         ?? throw new InvalidOperationException(
@@ -15365,6 +16524,1215 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     /// portable export dialog download are driven to disk and verified before the
     /// receipt is written.
     /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr6PlayRestartExportLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        bool phase2 = DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportPhase2;
+        bool phase3 = DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportPhase3;
+        string phase = phase2 ? "2" : (phase3 ? "3" : "1");
+        RecordStep(steps, "sr6 play/restart/export leg: phase " + phase + " begins");
+
+        if (phase3)
+        {
+            return await ExerciseSr6BundleReadbackPhaseAsync(window, context, steps, screenshotPaths, ct);
+        }
+
+        if (!phase2)
+        {
+            // ---------- Phase 1: SR6 creation via the real wizard ----------
+            // Reuse the proven SR6 creation route (same as the advance leg):
+            // new_character dialog -> sr6/Priority -> wizard -> finalize.
+            await ClickFileMenuCommandAsync(window, "new_character", steps, ct, recordPointerAction);
+            await WaitForDialogAsync(window, "dialog.new_character", steps, ct);
+            await SetDialogTextFieldAsync(window, "newCharacterName", "Sr6 Play Route Runner", steps, ct);
+            await SetDialogTextFieldAsync(window, "newCharacterAlias", "G41S6", steps, ct);
+            await SetDialogSelectFieldAsync(
+                window,
+                "newCharacterRulesetId",
+                "sr6",
+                steps,
+                ct,
+                recordPointerAction,
+                () => { },
+                () => { });
+            await SetDialogSelectFieldAsync(
+                window,
+                "newCharacterBuildMethod",
+                "Priority",
+                steps,
+                ct,
+                recordPointerAction,
+                () => { },
+                () => { });
+            await ClickDialogActionUntilAsync(
+                window,
+                "create_character",
+                steps,
+                ct,
+                recordPointerAction,
+                "sr6 draft workspace published after create_character",
+                () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+                maxAttempts: 3,
+                settleTimeout: WorkspacePublishedWaitTimeout);
+
+            Sr6CreationWizardWindow? sr6Wizard = null;
+            bool wizardOpened = await WaitForConditionWithinAsync(
+                () => (sr6Wizard = FindVisibleSr6WizardWindow()) is not null,
+                ct,
+                TimeSpan.FromSeconds(15));
+            if (!wizardOpened || sr6Wizard is null)
+            {
+                await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-wizard-missing");
+                return EvidenceForPhase(
+                    "sr6_play_restart_export",
+                    phase,
+                    new Dictionary<string, bool>(StringComparer.Ordinal)
+                    {
+                        ["sr6_wizard_opened"] = false,
+                    },
+                    "Failed: the native Sr6CreationWizardWindow did not open after the SR6 draft was created.");
+            }
+
+            RecordStep(steps, "sr6 creation wizard opened (modeless)");
+            Sr6CreationWizardWindow? drivenWizard = await DriveSr6CreationWizardToFinalizationAsync(sr6Wizard, steps, ct, recordPointerAction);
+            bool sr6WizardFinalized = drivenWizard?.Finalized == true
+                || FindVisibleSr6WizardWindow()?.Finalized == true;
+            if (!sr6WizardFinalized)
+            {
+                await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-wizard-not-finalized");
+                return EvidenceForPhase(
+                    "sr6_play_restart_export",
+                    phase,
+                    new Dictionary<string, bool>(StringComparer.Ordinal)
+                    {
+                        ["sr6_wizard_opened"] = true,
+                        ["sr6_wizard_finalized"] = false,
+                    },
+                    "Failed: the native SR6 creation wizard did not finalize the draft.");
+            }
+
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-sr6-created");
+
+            // ---------- Phase 1: play attempt through the real entry ----------
+            // Classic mode is the runner default; RefreshSr5LocalPlayEntry
+            // evaluates the admission gate live. Read the admission result
+            // from the two automation controls (button enabled + reason).
+            string? playReason = null;
+            bool playButtonEnabled = false;
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                (playButtonEnabled, playReason) = ReadSr5LocalPlayEntryState(window);
+                if (playReason is not null || playButtonEnabled)
+                {
+                    break;
+                }
+
+                await Task.Delay(250, ct);
+            }
+
+            RecordStep(steps, "sr6 play entry: button=" + (playButtonEnabled ? "enabled" : "disabled") + " reason=" + (playReason ?? "none"));
+
+            // Click the real Play SR5 button regardless of admission: the
+            // click is a no-op when refused (window opens only on admit).
+            bool playWindowOpened = false;
+            if (playButtonEnabled)
+            {
+                Control? playButton = FindVisibleDescendant<global::Avalonia.Controls.Button>(
+                    window,
+                    "sr5-local-play-open");
+                if (playButton is not null)
+                {
+                    try
+                    {
+                        await RoutePointerClickAsync(playButton);
+                        recordPointerAction();
+                    }
+                    catch (Exception clickFailure) when (clickFailure is TimeoutException || clickFailure is InvalidOperationException)
+                    {
+                        RecordStep(steps, "sr6 play entry click routed-fallback: " + clickFailure.Message);
+                    }
+                }
+
+                playWindowOpened = await WaitForConditionWithinAsync(
+                    () => window.GetVisualDescendants()
+                        .OfType<DesktopSr5LocalPlayWindow>()
+                        .Any(),
+                    ct,
+                    TimeSpan.FromSeconds(8));
+            }
+
+            RecordStep(steps, "sr6 play attempt: window opened=" + (playWindowOpened ? "yes" : "no (refusal captured)"));
+                string? playFailureText = null;
+                if (playWindowOpened)
+                {
+                    await WaitForConditionWithinAsync(
+                        () =>
+                        {
+                            DesktopSr5LocalPlayWindow? playWindow = window.GetVisualDescendants()
+                                .OfType<DesktopSr5LocalPlayWindow>()
+                                .FirstOrDefault();
+                            if (playWindow is null)
+                            {
+                                return false;
+                            }
+                            string? status = FindVisibleDescendant<global::Avalonia.Controls.TextBlock>(
+                                playWindow,
+                                "sr5-play-status")?.Text;
+                            if (string.IsNullOrEmpty(status) || status.StartsWith("Preparing local play", StringComparison.Ordinal))
+                            {
+                                return false;
+                            }
+                            playFailureText = status;
+                            return true;
+                        },
+                        ct,
+                        TimeSpan.FromSeconds(15));
+                    RecordStep(steps, "sr6 play window status: " + (playFailureText ?? "(none captured)"));
+                    await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t108-play-status");
+                    DesktopSr5LocalPlayWindow? openedWindow = window.GetVisualDescendants()
+                        .OfType<DesktopSr5LocalPlayWindow>()
+                        .FirstOrDefault();
+                    if (openedWindow is not null)
+                    {
+                        try { openedWindow.Close(); } catch (ObjectDisposedException) { }
+                    }
+                    await Dispatcher.UIThread.InvokeAsync(() => Dispatcher.UIThread.RunJobs());
+                }// ---------- Phase 1: save + restart handoff ----------
+            await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+            await WaitForAsync(
+                steps,
+                "sr6 career save settled (ContentRevision == SavedRevision > 0)",
+                () =>
+                {
+                    CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                    return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+                },
+                ct);
+            long savedRevisionPhase1 = window.SnapshotStateForAutomation().SavedRevision;
+            string? workspaceIdPhase1 = window.SnapshotStateForAutomation().WorkspaceId?.Value;
+            RecordStep(steps, "sr6 phase 1: saved revision " + savedRevisionPhase1 + " workspace " + workspaceIdPhase1);
+
+            DesktopMouseFirstJourneyRuntime.WriteSr6PlayRestartExportReceipt(
+                workspaceId: workspaceIdPhase1,
+                savedRevision: savedRevisionPhase1,
+                phase: "1",
+                playAdmitted: playWindowOpened ? "true" : "false",
+                playRefusalReason: playReason is not null ? playReason : playFailureText,
+                saveAsFileName: null,
+                saveAsBytes: null,
+                exportFileName: null,
+                exportBytes: null,
+                rulesetId: "sr6",
+                characterAlias: "G41S6",
+                karmaValue: null);
+            RecordStep(steps, "sr6 phase 1 receipt written");
+
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-phase1-done");
+            return EvidenceForPhase(
+                "sr6_play_restart_export",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr6_wizard_opened"] = true,
+                    ["sr6_wizard_finalized"] = true,
+                    ["sr6_play_attempt_recorded"] = true,
+                            ["sr6_play_admitted"] = playWindowOpened,
+                            ["sr6_play_typed_failure_captured"] = playWindowOpened && !string.IsNullOrEmpty(playFailureText),
+                    ["sr6_phase1_saved"] = savedRevisionPhase1 > 0,
+                    ["sr6_phase1_receipt_written"] = true,
+                },
+                "Phase 1 complete: SR6 career created via the real wizard, play admitted through the real entry, typed Core projection failure captured in the window status (edition-not-supported), workspace saved for the restart handoff.");
+        }
+        // ---------- Phase 2: fresh process — load + export + receipt ----------
+        string savedWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        RecordStep(steps, "sr6 phase 2: loading saved workspace " + savedWorkspaceId);
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, savedWorkspaceId, ct);
+        RecordStep(steps, "sr6 phase 2: saved workspace loaded");
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-phase2-loaded");
+
+        await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+        await WaitForAsync(
+            steps,
+            "sr6 phase 2 save settled (ContentRevision == SavedRevision > 0)",
+            () =>
+            {
+                CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+            },
+            ct);
+        long savedRevisionPhase2 = window.SnapshotStateForAutomation().SavedRevision;
+        RecordStep(steps, "sr6 phase 2: revision " + savedRevisionPhase2);
+
+        string exportDirectory = Directory.CreateTempSubdirectory("chummer-journey-sr6-play-export").FullName;
+        string? savedSaveAsPath = null;
+        string? savedExportPath = null;
+        MainWindowDesktopFileCoordinator.SaveDownloadOverride = (_, request, _) =>
+        {
+            string targetPath = Path.Combine(exportDirectory, Path.GetFileName(request.Download.FileName));
+            File.WriteAllBytes(targetPath, Convert.FromBase64String(request.Download.ContentBase64));
+            savedSaveAsPath = targetPath;
+            return Task.FromResult(new DesktopDownloadSaveResult(
+                DesktopFileOperationOutcome.Completed,
+                $"Saved native .chum6 to {request.Download.FileName}."));
+        };
+        MainWindowDesktopFileCoordinator.SaveExportOverride = (_, request, _) =>
+        {
+            string targetPath = Path.Combine(exportDirectory, Path.GetFileName(request.Export.FileName));
+            File.WriteAllBytes(targetPath, Convert.FromBase64String(request.Export.ContentBase64));
+            savedExportPath = targetPath;
+            return Task.FromResult(new DesktopDownloadSaveResult(
+                DesktopFileOperationOutcome.Completed,
+                $"Exported workspace bundle to {request.Export.FileName}."));
+        };
+        try
+        {
+            await ClickFileMenuCommandAsync(window, "save_character_as", steps, ct, recordPointerAction);
+            await WaitForAsync(
+                steps,
+                "sr6 phase 2 native save-as payload materialized on disk",
+                () => savedSaveAsPath is not null && File.Exists(savedSaveAsPath),
+                ct);
+            await ClickFileMenuCommandAsync(window, "export_character", steps, ct, recordPointerAction);
+            await WaitForDialogAsync(window, "dialog.export_character", steps, ct);
+            await ClickDialogActionUntilAsync(
+                window,
+                "download",
+                steps,
+                ct,
+                recordPointerAction,
+                "sr6 phase 2 export bundle materialized through the download override",
+                () => savedExportPath is not null && File.Exists(savedExportPath),
+                settleTimeout: TimeSpan.FromSeconds(120));
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t94-phase2-exported");
+
+            // Same-edition identity: the exported payload must open through the
+            // SR6 edition — verify ruleset markers in both payloads.
+            string saveAsBytes = File.ReadAllText(savedSaveAsPath!);
+            string exportText = File.ReadAllText(savedExportPath!);
+            bool saveAsLooksSr6 = saveAsBytes.Contains("SR6", StringComparison.OrdinalIgnoreCase)
+                || saveAsBytes.Contains(" Sixth World", StringComparison.OrdinalIgnoreCase);
+            bool exportLooksSr6 = exportText.Contains("sr6", StringComparison.OrdinalIgnoreCase);
+            RecordStep(steps, "sr6 phase 2: saveAs SR6 markers " + (saveAsLooksSr6 ? "found" : "not found") + "; export SR6 markers " + (exportLooksSr6 ? "found" : "not found"));
+
+            // ---------- T108 item 4 + gen48 item 1: re-import legs ----------
+            // (1) .chum6 re-import: NativeXml + ruleset detection -> NEW SR6 workspace.
+            // (2) Bundle JSON re-import attempt: export-only in Core 219 -> typed fail-closed error recorded.
+            // (3) Hero Lab Online SR6 JSON import: Json format + explicit sr6 -> NEW SR6 workspace.
+            string reimportOriginalWorkspaceId = savedWorkspaceId;
+            byte[] chum6PayloadBytes = File.ReadAllBytes(savedSaveAsPath!);
+            byte[] bundlePayloadBytes = File.ReadAllBytes(savedExportPath!);
+
+            // ---- (1) .chum6 re-import into a separate workspace ----
+            await window.ImportPayloadForAutomationAsync(chum6PayloadBytes, CancellationToken.None);
+            CharacterOverviewState reimportChum6State = window.SnapshotStateForAutomation();
+            string? chum6ReimportWorkspaceId = reimportChum6State.WorkspaceId?.Value;
+            string? chum6ReimportRuleset = reimportChum6State.OpenWorkspaces?.FirstOrDefault(
+                w => string.Equals(w.Id.Value, chum6ReimportWorkspaceId, StringComparison.Ordinal))?.RulesetId;
+            bool chum6ReimportNewWorkspace = !string.IsNullOrEmpty(chum6ReimportWorkspaceId)
+                && !string.Equals(chum6ReimportWorkspaceId, reimportOriginalWorkspaceId, StringComparison.Ordinal);
+            RecordStep(steps, "sr6 phase 2 reimport .chum6: workspace=" + (chum6ReimportWorkspaceId ?? "NONE")
+                + " ruleset=" + (chum6ReimportRuleset ?? "?")
+                + " separate=" + chum6ReimportNewWorkspace
+                + " error=" + (reimportChum6State.Error ?? "none"));
+
+            // gen49 item 1 fix: the just-imported .chum6 workspace is dirty
+            // (SavedRevision == 0). The lifecycle transition guard refuses any
+            // further import while the active workspace is dirty ("Save or
+            // discard local changes ... before you import another dossier") -
+            // returned as a Notice, not an Error, which made the bundle leg a
+            // silent no-op in the gen48 run. Save the .chum6 workspace NOW so
+            // the bundle import is admitted against a clean active workspace.
+            await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+            await WaitForAsync(
+                steps,
+                "chum6 reimport save settled (ContentRevision == SavedRevision > 0)",
+                () =>
+                {
+                    CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                    return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+                },
+                ct);
+            long chum6SavedRevisionPhase2 = window.SnapshotStateForAutomation().SavedRevision;
+            RecordStep(steps, "sr6 phase 2 chum6 reimport saved revision " + chum6SavedRevisionPhase2);
+
+            // ---- (2) portable bundle re-import: envelope-driven success route ----
+            // The export receipt stamps Format=Json on the portable bundle; the
+            // correct re-import is FromUtf8Bytes(bytes, string.Empty, receipt.Format)
+            // (blank outer ruleset) so Core falls back to the envelope's own ruleset
+            // (Core 304 Import envelope fallback). The presenter's envelope pass-through
+            // keeps the blank ruleset intact (forced SR6 hints are the refusal the ask
+            // disallows). A separate corrupted-input leg keeps a typed refusal pinned.
+            await window.ImportJsonPayloadForAutomationAsync(
+                bundlePayloadBytes,
+                string.Empty,
+                "portable export bundle",
+                CancellationToken.None);
+            CharacterOverviewState reimportBundleState = window.SnapshotStateForAutomation();
+            string? bundleReimportWorkspaceId = reimportBundleState.WorkspaceId?.Value;
+            string? bundleReimportRuleset = reimportBundleState.OpenWorkspaces?.FirstOrDefault(
+                w => string.Equals(w.Id.Value, bundleReimportWorkspaceId, StringComparison.Ordinal))?.RulesetId;
+            bool bundleReimportNewWorkspace = !string.IsNullOrEmpty(bundleReimportWorkspaceId)
+                && !string.Equals(bundleReimportWorkspaceId, reimportOriginalWorkspaceId, StringComparison.Ordinal)
+                && !string.Equals(bundleReimportWorkspaceId, chum6ReimportWorkspaceId, StringComparison.Ordinal);
+            RecordStep(steps, "sr6 phase 2 reimport bundle: workspace=" + (bundleReimportWorkspaceId ?? "NONE")
+                + " ruleset=" + (bundleReimportRuleset ?? "?")
+                + " separate=" + bundleReimportNewWorkspace
+                + " error=" + (reimportBundleState.Error ?? "none"));
+
+            // Explicit save of the imported bundle workspace (the ask requires an
+            // explicit save before the fresh-process readback): the bundle workspace
+            // is the active workspace right after its import, so the ordinary save
+            // command persists it for the phase-3 restart.
+            await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+            await WaitForAsync(
+                steps,
+                "bundle reimport save settled after chum6 import (ContentRevision == SavedRevision > 0)",
+                () =>
+                {
+                    CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                    return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+                },
+                ct);
+            long bundleSavedRevisionPhase2 = window.SnapshotStateForAutomation().SavedRevision;
+            RecordStep(steps, "sr6 phase 2 bundle reimport saved revision " + bundleSavedRevisionPhase2);
+
+            // ---- (2b) corrupted-bundle refusal leg: same bytes truncated -> typed error, no new workspace ----
+            byte[] corruptedBundleBytes = bundlePayloadBytes.Length > 64
+                ? bundlePayloadBytes[..^16]
+                : bundlePayloadBytes;
+            await window.ImportJsonPayloadForAutomationAsync(
+                corruptedBundleBytes,
+                string.Empty,
+                "corrupted portable export bundle",
+                CancellationToken.None);
+            CharacterOverviewState corruptedBundleState = window.SnapshotStateForAutomation();
+            string? corruptedBundleError = corruptedBundleState.Error;
+            string? corruptedBundleWorkspaceId = corruptedBundleState.WorkspaceId?.Value;
+            bool corruptedBundleRefused = !string.IsNullOrEmpty(corruptedBundleError);
+            bool corruptedBundleNoNewWorkspace = string.IsNullOrEmpty(corruptedBundleWorkspaceId)
+                || string.Equals(corruptedBundleWorkspaceId, bundleReimportWorkspaceId, StringComparison.Ordinal);
+            RecordStep(steps, "sr6 phase 2 corrupted bundle: refused=" + corruptedBundleRefused
+                + " workspace=" + (corruptedBundleWorkspaceId ?? "NONE")
+                + " error=" + (corruptedBundleError ?? "none"));
+            await window.ReloadStateForAutomationAsync(CancellationToken.None);
+            // ---- (3) Hero Lab Online SR6 import through the real Json route ----
+            // Keep the fixture local to the installed journey.
+            await window.ImportJsonPayloadForAutomationAsync(
+                ("""
+{
+  "actors": {
+    "actor.1": {
+      "name": "SR6 Starter",
+      "player": "Unit",
+      "items": {
+        "as-body": {
+          "name": "Body",
+          "compset": "attribute-body",
+          "base": 3,
+          "modified": 4,
+          "minimum": 1,
+          "naturalMaximum": 10,
+          "augmentedMaximum": 12,
+          "category": "Physical"
+        },
+        "as-willpower": {
+          "name": "Willpower",
+          "compset": "attribute-mental",
+          "base": 4,
+          "total": 4,
+          "minimum": 1,
+          "naturalMaximum": 8,
+          "augmentedMaximum": 10,
+          "category": "Mental"
+        },
+        "sk-gunnery": {
+          "name": "Gunnery",
+          "compset": "skill-combat",
+          "base": 2,
+          "total": 2,
+          "dicePool": 2,
+          "fromGroup": false,
+          "group": "Combat"
+        },
+        "sk-arcana": {
+          "name": "Ritual Spellcasting",
+          "compset": "skill-tradition",
+          "base": 3,
+          "total": 5,
+          "dicePool": 2,
+          "group": "Magic"
+        },
+        "qu-edge": {
+          "name": "Edge",
+          "compset": "quality-advantage",
+          "rank": 1
+        },
+        "con-mentor": {
+          "name": "Mentor",
+          "role": "Contact",
+          "connection": 2,
+          "loyalty": 1,
+          "compset": "contact"
+        },
+        "wp-submachine": {
+          "name": "Ares Viper",
+          "compset": "weapon-small-arms",
+          "category": "Weapon",
+          "quantity": 1,
+          "rating": 5,
+          "natural": false,
+          "useradded": false,
+          "wireless": false
+        },
+        "ar-tactical": {
+          "name": "Kevlar Vest",
+          "compset": "armor-light",
+          "category": "Armor",
+          "quantity": 1,
+          "rating": 2,
+          "natural": false,
+          "useradded": false,
+          "wireless": true
+        }
+      },
+      "gameValues": {
+        "alias": "HLOSR6",
+        "metatype": "Human",
+        "buildMethod": "Karma",
+        "karma": 12,
+        "nuyen": 3400.50,
+        "adept": false,
+        "magician": false,
+        "technomancer": false,
+        "ai": false,
+        "initiateGrade": 0,
+        "submersionGrade": 0
+      }
+    }
+  },
+  "metadata": {
+    "gameCode": "SR6",
+    "gameName": "Shadowrun 6",
+    "hloVersion": "1.0",
+    "exportVersion": "1"
+  }
+}
+"""u8).ToArray(),
+                "sr6",
+                "Hero Lab Online SR6 import",
+                CancellationToken.None);
+            CharacterOverviewState heroLabState = window.SnapshotStateForAutomation();
+            string? heroLabWorkspaceId = heroLabState.WorkspaceId?.Value;
+            string? heroLabRuleset = heroLabState.OpenWorkspaces?.FirstOrDefault(
+                w => string.Equals(w.Id.Value, heroLabWorkspaceId, StringComparison.Ordinal))?.RulesetId;
+            bool heroLabNewWorkspace = !string.IsNullOrEmpty(heroLabWorkspaceId)
+                && !string.Equals(heroLabWorkspaceId, reimportOriginalWorkspaceId, StringComparison.Ordinal)
+                && !string.Equals(heroLabWorkspaceId, chum6ReimportWorkspaceId, StringComparison.Ordinal)
+                && !string.Equals(heroLabWorkspaceId, bundleReimportWorkspaceId, StringComparison.Ordinal);
+            decimal heroLabKarma = heroLabState.Progress?.Karma ?? 0m;
+            decimal heroLabNuyen = heroLabState.Progress?.Nuyen ?? 0m;
+            RecordStep(steps, "sr6 phase 2 heroLab import: workspace=" + (heroLabWorkspaceId ?? "NONE")
+                + " ruleset=" + (heroLabRuleset ?? "?")
+                + " separate=" + heroLabNewWorkspace
+                + " karma=" + heroLabKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " nuyen=" + heroLabNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " error=" + (heroLabState.Error ?? "none"));
+            string? heroLabStateError = heroLabState.Error;
+            string heroLabMatrixDisclosure;
+            decimal heroLabDeAtStringNuyen;
+            System.Globalization.CultureInfo journeyCulture = System.Globalization.CultureInfo.CurrentCulture;
+            System.Globalization.CultureInfo journeyUiCulture = System.Globalization.CultureInfo.CurrentUICulture;
+            try
+            {
+                (heroLabMatrixDisclosure, heroLabDeAtStringNuyen) = await ExerciseHeroLabBalanceMatrixAsync(window, steps, ct);
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = journeyCulture;
+                System.Globalization.CultureInfo.CurrentUICulture = journeyUiCulture;
+            }
+            RecordStep(steps, "sr6 phase 2 heroLab matrix: " + heroLabMatrixDisclosure);
+            async Task<(bool Refused, string? Error, string? WorkspaceId)> CheckRejectedKarmaAsync(string karma, string alias)
+            {
+                var before = window.SnapshotStateForAutomation();
+                var roster = before.OpenWorkspaces.Select(w => (w.Id, w.ContentRevision, w.SavedRevision)).ToArray();
+                var payload = System.Text.Encoding.UTF8.GetBytes($$"""
+{
+  "actors": {
+    "actor.1": {
+      "name": "SR6 Starter Invalid Karma",
+      "player": "Unit",
+      "items": {},
+      "gameValues": {
+        "alias": "{{alias}}",
+        "metatype": "Human",
+        "buildMethod": "Karma",
+        "karma": "{{karma}}",
+        "nuyen": "0",
+        "adept": false,
+        "magician": false,
+        "technomancer": false,
+        "ai": false,
+        "initiateGrade": 0,
+        "submersionGrade": 0
+      }
+    }
+  },
+  "metadata": {
+    "gameCode": "SR6",
+    "gameName": "Shadowrun 6",
+    "hloVersion": "1.0",
+    "exportVersion": "1"
+  }
+}
+""");
+                await window.ImportJsonPayloadForAutomationAsync(payload, "sr6", "Hero Lab Online SR6 invalid Karma", ct);
+                var after = window.SnapshotStateForAutomation();
+                bool unchanged = before.WorkspaceId is not null && before.WorkspaceId == after.WorkspaceId
+                    && before.ContentRevision == after.ContentRevision && before.SavedRevision == after.SavedRevision
+                    && before.Progress?.Karma == after.Progress?.Karma && before.Progress?.Nuyen == after.Progress?.Nuyen
+                    && roster.SequenceEqual(after.OpenWorkspaces.Select(w => (w.Id, w.ContentRevision, w.SavedRevision)));
+                bool refused = !string.IsNullOrWhiteSpace(after.Error) && unchanged;
+                RecordStep(steps, $"SR6 Hero Lab {alias} rejected with unchanged open workspaces: {refused}");
+                await window.ReloadStateForAutomationAsync(ct);
+                return (refused, after.Error, after.WorkspaceId?.Value);
+            }
+            var (heroLabFractionalRefused, heroLabFractionalError, heroLabFractionalWorkspaceId) =
+                await CheckRejectedKarmaAsync("12.75", "HLOSR6F");
+            var malformed = await CheckRejectedKarmaAsync("invalid", "HLOSR6M");
+
+            DesktopMouseFirstJourneyRuntime.WriteSr6PlayRestartExportReceipt(
+
+                workspaceId: savedWorkspaceId,
+                savedRevision: savedRevisionPhase2,
+                phase: "2",
+                playAdmitted: null,
+                playRefusalReason: null,
+                saveAsFileName: Path.GetFileName(savedSaveAsPath!),
+                saveAsBytes: new FileInfo(savedSaveAsPath!).Length,
+                exportFileName: Path.GetFileName(savedExportPath!),
+                exportBytes: new FileInfo(savedExportPath!).Length,
+                rulesetId: "sr6",
+                characterAlias: "G41S6",
+                karmaValue: null,
+                bundleWorkspaceId: bundleReimportWorkspaceId,
+                chum6WorkspaceId: chum6ReimportWorkspaceId,
+                originalWorkspaceId: reimportOriginalWorkspaceId,
+                bundleReimportError: reimportBundleState.Error,
+                corruptedBundleError: corruptedBundleError,
+                bundleSavedRevision: bundleSavedRevisionPhase2.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                heroLabWorkspaceId: heroLabWorkspaceId,
+                heroLabBalances: heroLabKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + "/" + heroLabNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                heroLabError: heroLabStateError,
+                heroLabMatrix: heroLabMatrixDisclosure,
+                heroLabFractionalRefused: heroLabFractionalRefused.ToString(),
+                heroLabFractionalError: heroLabFractionalError,
+                heroLabFractionalWorkspaceId: heroLabFractionalWorkspaceId,
+                heroLabMalformedRefused: malformed.Refused);
+            RecordStep(steps, "sr6 phase 2 receipt written (bundle handoff recorded)");
+
+            return EvidenceForPhase(
+                "sr6_play_restart_export",
+                "2",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr6_phase2_loaded"] = true,
+                    ["sr6_phase2_saved"] = savedRevisionPhase2 > 0,
+                    ["sr6_save_as_materialized"] = savedSaveAsPath is not null && File.Exists(savedSaveAsPath!),
+                    ["sr6_export_materialized"] = savedExportPath is not null && File.Exists(savedExportPath!),
+                    ["sr6_save_as_sr6_markers"] = saveAsLooksSr6,
+                    ["sr6_export_sr6_markers"] = exportLooksSr6,
+                    ["sr6_phase2_receipt_written"] = true,
+                    ["sr6_chum6_reimported_new_workspace"] = chum6ReimportNewWorkspace,
+                    ["sr6_chum6_reimport_ruleset_sr6"] = string.Equals(chum6ReimportRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                    ["sr6_chum6_reimport_error_free"] = string.IsNullOrEmpty(reimportChum6State.Error),
+                    ["sr6_bundle_reimported_new_workspace"] = bundleReimportNewWorkspace,
+                    ["sr6_bundle_reimport_ruleset_sr6"] = string.Equals(bundleReimportRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                    ["sr6_bundle_reimport_error_free"] = string.IsNullOrEmpty(reimportBundleState.Error),
+                    ["sr6_corrupted_bundle_refused"] = corruptedBundleRefused,
+                    ["sr6_corrupted_bundle_no_new_workspace"] = corruptedBundleNoNewWorkspace,
+                    ["sr6_herolab_imported_new_workspace"] = heroLabNewWorkspace,
+                    ["sr6_herolab_ruleset_sr6"] = string.Equals(heroLabRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                    ["sr6_herolab_error_free"] = string.IsNullOrEmpty(heroLabState.Error),
+                    ["sr6_herolab_whole_karma_balances"] = heroLabKarma == 12m && heroLabNuyen == 3400.50m,
+                    ["sr6_herolab_fractional_refused"] = heroLabFractionalRefused,
+                    ["sr6_herolab_malformed_refused"] = malformed.Refused,
+                    ["sr6_herolab_de_at_string_nuyen"] = heroLabDeAtStringNuyen == 3400.50m,
+                    ["sr6_herolab_matrix_recorded"] = !string.IsNullOrWhiteSpace(heroLabMatrixDisclosure),
+                    ["sr6_herolab_import_activated"] = string.IsNullOrEmpty(heroLabState.Error) && !string.IsNullOrEmpty(heroLabWorkspaceId),
+                },
+                "Phase 2 checks cover restart, both export formats, separate SR6 imports and rejection of invalid Karma.");
+        }
+        finally
+        {
+            MainWindowDesktopFileCoordinator.SaveDownloadOverride = null;
+            MainWindowDesktopFileCoordinator.SaveExportOverride = null;
+        }
+    }
+
+    /// <summary>
+    /// gen53 item 1: HeroLab balance matrix. Four positive legs (JSON number and
+    /// string forms x en-US and de-AT) each import through the real Json route
+    /// under a pinned culture, save through the real save command, and land
+    /// their own distinct workspace. Returns the disclosure string binding each
+    /// leg to its workspace id plus the measured de-AT string-leg nuyen (the
+    /// old-package divergence figure).
+    /// </summary>
+    private static async Task<(string Disclosure, decimal DeAtStringNuyen)> ExerciseHeroLabBalanceMatrixAsync(
+        MainWindow window,
+        List<string> steps,
+        CancellationToken ct)
+    {
+        string[] legs = { "en-us#number", "en-us#string", "de-at#number", "de-at#string" };
+        string[] aliases = { "HLOSR6N", "HLOSR6S", "HLOSR6D", "HLOSR6DS" };
+        string[] cultures = { "en-US", "en-US", "de-AT", "de-AT" };
+        bool[] stringForms = { false, true, false, true };
+        System.Collections.Generic.List<string> disclosures = new();
+        decimal deAtStringNuyen = -1m;
+        for (int i = 0; i < legs.Length; i++)
+        {
+            string karma = stringForms[i] ? "\"12\"" : "12";
+            string nuyen = stringForms[i] ? "\"3400.50\"" : "3400.50";
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes($$"""
+{
+  "actors": {
+    "actor.1": {
+      "name": "SR6 Starter {{aliases[i]}}",
+      "player": "Unit",
+      "items": {},
+      "gameValues": {
+        "alias": "{{aliases[i]}}",
+        "metatype": "Human",
+        "buildMethod": "Karma",
+        "karma": {{karma}},
+        "nuyen": {{nuyen}},
+        "adept": false,
+        "magician": false,
+        "technomancer": false,
+        "ai": false,
+        "initiateGrade": 0,
+        "submersionGrade": 0
+      }
+    }
+  },
+  "metadata": {
+    "gameCode": "SR6",
+    "gameName": "Shadowrun 6",
+    "hloVersion": "1.0",
+    "exportVersion": "1"
+  }
+}
+""");
+            System.Globalization.CultureInfo legCulture = new(cultures[i]);
+            System.Globalization.CultureInfo.CurrentCulture = legCulture;
+            System.Globalization.CultureInfo.CurrentUICulture = legCulture;
+            try
+            {
+                await window.ImportJsonPayloadForAutomationAsync(
+                    payload,
+                    "sr6",
+                    "Hero Lab Online SR6 balance matrix " + legs[i],
+                    CancellationToken.None);
+                CharacterOverviewState legState = window.SnapshotStateForAutomation();
+                string? legWorkspaceId = legState.WorkspaceId?.Value;
+                decimal legKarma = legState.Progress?.Karma ?? 0m;
+                decimal legNuyen = legState.Progress?.Nuyen ?? 0m;
+                string? legError = legState.Error;
+                if (!string.IsNullOrWhiteSpace(legError) || string.IsNullOrWhiteSpace(legWorkspaceId)
+                    || legState.OpenWorkspaces.SingleOrDefault(w => w.Id.Value == legWorkspaceId)?.RulesetId != "sr6"
+                    || legKarma != 12m || legNuyen != 3400.50m)
+                    throw new InvalidOperationException("The SR6 balance import did not produce the expected runner for " + legs[i]);
+                await ClickFileMenuCommandAsync(window, "save_character", steps, ct, () => { });
+                await WaitForAsync(
+                    steps,
+                    "heroLab matrix leg " + legs[i] + " saved (ContentRevision == SavedRevision > 0)",
+                    () =>
+                    {
+                        CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                        return snap.WorkspaceId?.Value == legWorkspaceId && string.IsNullOrEmpty(snap.Error)
+                            && snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+                    },
+                    ct);
+                long legSavedRevision = window.SnapshotStateForAutomation().SavedRevision;
+                if (string.Equals(legs[i], "de-at#string", StringComparison.Ordinal))
+                {
+                    deAtStringNuyen = legNuyen;
+                }
+                disclosures.Add(legs[i] + ":workspace=" + (legWorkspaceId ?? "NONE")
+                    + ":alias=" + aliases[i]
+                    + ":karma=" + legKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ":nuyen=" + legNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ":rev=" + legSavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ":error=" + legError);
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+                System.Globalization.CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+            }
+        }
+        return (string.Join(";", disclosures), deAtStringNuyen);
+    }
+
+
+    /// <summary>
+    /// gen53 item 1: parse the phase-2 receipt matrix disclosure string.
+    /// Format per entry: leg:workspace=ID:alias=A:karma=K:nuyen=N:rev=R:error=E,
+    /// entries joined by ';'. IDs carry no colons.
+    /// </summary>
+    private static System.Collections.Generic.List<(string Leg, string WorkspaceId, decimal Karma, decimal Nuyen, long Rev, string Error)> ParseHeroLabMatrixReceipt(string? matrix)
+    {
+        System.Collections.Generic.List<(string, string, decimal, decimal, long, string)> legs = new();
+        if (string.IsNullOrWhiteSpace(matrix))
+        {
+            return new System.Collections.Generic.List<(string, string, decimal, decimal, long, string)>();
+        }
+        foreach (string entry in matrix.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string? leg = null;
+            string? workspaceId = null;
+            string? karmaText = null;
+            string? nuyenText = null;
+            string? revText = null;
+            string errorText = string.Empty;
+            foreach (string part in entry.Split(':'))
+            {
+                if (part.StartsWith("workspace=", StringComparison.Ordinal))
+                {
+                    workspaceId = part["workspace=".Length..];
+                }
+                else if (part.StartsWith("karma=", StringComparison.Ordinal))
+                {
+                    karmaText = part["karma=".Length..];
+                }
+                else if (part.StartsWith("nuyen=", StringComparison.Ordinal))
+                {
+                    nuyenText = part["nuyen=".Length..];
+                }
+                else if (part.StartsWith("rev=", StringComparison.Ordinal))
+                {
+                    revText = part["rev=".Length..];
+                }
+                else if (part.StartsWith("error=", StringComparison.Ordinal))
+                {
+                    errorText = part["error=".Length..];
+                    if (errorText == "none") errorText = string.Empty;
+                }
+                else if (!part.Contains('=', StringComparison.Ordinal) && leg is null)
+                {
+                    leg = part;
+                }
+            }
+            legs.Add((
+                leg ?? "?",
+                workspaceId ?? string.Empty,
+                decimal.TryParse(karmaText, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out decimal parsedKarma) ? parsedKarma : -1m,
+                decimal.TryParse(nuyenText, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out decimal parsedNuyen) ? parsedNuyen : -1m,
+                long.TryParse(revText, out long parsedRev) ? parsedRev : 0L,
+                errorText));
+        }
+        return new System.Collections.Generic.List<(string, string, decimal, decimal, long, string)>(legs);
+    }
+
+
+    /// <summary>
+    /// T118 gen48 item 1 phase 3: fresh-process readback of the bundle-reimported
+
+    /// SR6 workspace (edition/ruleset preserved, saved clean) plus proof that the
+    /// original pre-reimport workspace was left unchanged. Handoff ids come from
+    /// the phase-2 receipt (bundleWorkspaceId; workspaceId is the original).
+    /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr6BundleReadbackPhaseAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct)
+    {
+        string? bundleWorkspaceId = null;
+        string? receiptOriginalWorkspaceId = null;
+        string? chum6ReceiptWorkspaceId = null;
+        string? heroLabReceiptWorkspaceId = null;
+        string? heroLabMatrixReceipt = null;
+        string? heroLabErrorReceipt = null;
+        bool heroLabFractionalRefusedReceipt = false;
+        bool heroLabMalformedRefusedReceipt = false;
+        string? receiptError = null;
+        string? phase2ReceiptPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportReceiptEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(phase2ReceiptPath) && File.Exists(phase2ReceiptPath))
+        {
+            try
+            {
+                using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(phase2ReceiptPath));
+                System.Text.Json.JsonElement root = doc.RootElement;
+                bundleWorkspaceId = root.TryGetProperty("bundleWorkspaceId", out System.Text.Json.JsonElement b)
+                    && b.ValueKind == System.Text.Json.JsonValueKind.String ? b.GetString() : null;
+                receiptOriginalWorkspaceId = root.TryGetProperty("workspaceId", out System.Text.Json.JsonElement w)
+                    && w.ValueKind == System.Text.Json.JsonValueKind.String ? w.GetString() : null;
+                chum6ReceiptWorkspaceId = root.TryGetProperty("chum6WorkspaceId", out System.Text.Json.JsonElement c)
+                    && c.ValueKind == System.Text.Json.JsonValueKind.String ? c.GetString() : null;
+                heroLabReceiptWorkspaceId = root.TryGetProperty("heroLabWorkspaceId", out System.Text.Json.JsonElement h)
+                    && h.ValueKind == System.Text.Json.JsonValueKind.String ? h.GetString() : null;
+                heroLabMatrixReceipt = root.TryGetProperty("heroLabMatrix", out System.Text.Json.JsonElement mx)
+                    && mx.ValueKind == System.Text.Json.JsonValueKind.String ? mx.GetString() : null;
+                heroLabErrorReceipt = root.TryGetProperty("heroLabError", out System.Text.Json.JsonElement he)
+                    && he.ValueKind == System.Text.Json.JsonValueKind.String ? he.GetString() : null;
+                heroLabFractionalRefusedReceipt = root.TryGetProperty("heroLabFractionalRefused", out System.Text.Json.JsonElement fr)
+                    && fr.ValueKind == System.Text.Json.JsonValueKind.String
+                    && string.Equals(fr.GetString(), "True", StringComparison.OrdinalIgnoreCase);
+                heroLabMalformedRefusedReceipt = root.TryGetProperty("heroLabMalformedRefused", out var malformed)
+                    && malformed.ValueKind == System.Text.Json.JsonValueKind.True;
+            }
+            catch (Exception receiptFailure)
+            {
+                receiptError = "receipt parse failed: " + receiptFailure.Message;
+            }
+        }
+
+        // Preferred handoff: the explicit original-workspace env; fall back to the
+        // phase-2 receipt's workspaceId (the original pre-reimport workspace).
+        string? originalWorkspaceId = DesktopMouseFirstJourneyRuntime.TryGetSr6BundleOriginalWorkspaceId()
+            ?? receiptOriginalWorkspaceId;
+
+        if (string.IsNullOrWhiteSpace(bundleWorkspaceId))
+        {
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t118-phase3-receipt-missing");
+            return EvidenceForPhase(
+                "sr6_play_restart_export",
+                "3",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr6_phase3_receipt_available"] = false,
+                },
+                "Failed: phase 3 requires the phase-2 receipt bundle handoff (bundleWorkspaceId).");
+        }
+
+        // ---------- Fresh-process readback of the bundle workspace ----------
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, bundleWorkspaceId, ct);
+        CharacterOverviewState bundleState = window.SnapshotStateForAutomation();
+        CharacterWorkspaceId bundleLoadedId = bundleState.WorkspaceId
+            ?? throw new InvalidOperationException("Phase-3 readback did not leave the bundle workspace loaded.");
+        OpenWorkspaceState? bundleWorkspace = bundleState.Session.FindWorkspace(bundleLoadedId);
+        string? bundleRuleset = bundleWorkspace?.RulesetId;
+        long bundleContentRevision = bundleWorkspace?.ContentRevision ?? 0;
+        long bundleSavedRevision = bundleWorkspace?.SavedRevision ?? 0;
+        decimal bundleKarma = bundleState.Progress?.Karma ?? 0m;
+        decimal bundleNuyen = bundleState.Progress?.Nuyen ?? 0m;
+        string? bundleError = bundleState.Error;
+        RecordStep(steps, "sr6 phase 3 bundle readback: workspace=" + bundleWorkspaceId
+            + " ruleset=" + (bundleRuleset ?? "?")
+            + " revisions=" + bundleContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "/" + bundleSavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " karma=" + bundleKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " nuyen=" + bundleNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " error=" + (bundleError ?? "none"));
+
+        // ---------- gen49 item 1: fresh-process readback of the chum6 reimport ----------
+        // The chum6 import minted its own distinct workspace in phase 2; the
+        // ask requires distinct identities for BOTH successful imports.
+        string? chum6WorkspaceId = chum6ReceiptWorkspaceId;
+        string? chum6Ruleset = null;
+        long chum6ContentRevision = 0;
+        long chum6SavedRevision = 0;
+        string? chum6LoadError = null;
+        bool chum6Loaded = false;
+        bool chum6Distinct = !string.IsNullOrWhiteSpace(chum6WorkspaceId)
+            && !string.Equals(chum6WorkspaceId, bundleWorkspaceId, StringComparison.Ordinal)
+            && !string.Equals(chum6WorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal);
+        if (!string.IsNullOrWhiteSpace(chum6WorkspaceId))
+        {
+            try
+            {
+                await LoadSavedWorkspaceForRewardLegAsync(window, steps, chum6WorkspaceId, ct);
+                CharacterOverviewState chum6State = window.SnapshotStateForAutomation();
+                CharacterWorkspaceId chum6LoadedId = chum6State.WorkspaceId
+                    ?? throw new InvalidOperationException("Phase-3 readback did not leave the chum6 workspace loaded.");
+                OpenWorkspaceState? chum6Workspace = chum6State.Session.FindWorkspace(chum6LoadedId);
+                chum6Loaded = string.Equals(chum6State.WorkspaceId?.Value, chum6WorkspaceId, StringComparison.Ordinal);
+                chum6Ruleset = chum6Workspace?.RulesetId;
+                chum6ContentRevision = chum6Workspace?.ContentRevision ?? 0;
+                chum6SavedRevision = chum6Workspace?.SavedRevision ?? 0;
+                chum6LoadError = chum6State.Error;
+            }
+            catch (Exception chum6Failure)
+            {
+                chum6LoadError = chum6Failure.Message;
+            }
+        }
+        RecordStep(steps, "sr6 phase 3 chum6 readback: workspace=" + (chum6WorkspaceId ?? "NONE")
+            + " loaded=" + chum6Loaded
+            + " ruleset=" + (chum6Ruleset ?? "?")
+            + " distinct=" + chum6Distinct
+            + " revisions=" + chum6ContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "/" + chum6SavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " error=" + (chum6LoadError ?? "none"));
+
+        // ---------- gen49 item 2: fresh-process readback of the Hero Lab import ----------
+        // The HLO import minted its own distinct SR6 workspace in phase 2 and the
+        // corrected whole balances (12 karma / 3400.50 nuyen) plus the four-leg
+        // matrix. On a package whose HLO activation is refused the readback is
+        // BLOCKED (recorded, never silently reopened via the stale id).
+        // matrix must survive the import -> save -> fresh-process reopen chain.
+        string? heroLabWorkspaceId = heroLabReceiptWorkspaceId;
+        string? heroLabRuleset = null;
+        long heroLabContentRevision = 0;
+        long heroLabSavedRevision = 0;
+        string? heroLabLoadError = null;
+        bool heroLabLoaded = false;
+        decimal heroLabKarma = 0m;
+        decimal heroLabNuyen = 0m;
+        bool heroLabDistinct = !string.IsNullOrWhiteSpace(heroLabWorkspaceId)
+            && !string.Equals(heroLabWorkspaceId, bundleWorkspaceId, StringComparison.Ordinal)
+            && !string.Equals(heroLabWorkspaceId, chum6WorkspaceId, StringComparison.Ordinal)
+            && !string.Equals(heroLabWorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal);
+        if (!string.IsNullOrWhiteSpace(heroLabErrorReceipt))
+        {
+            // Sealed-package blocker: the original HLO import never activated,
+            // so the receipt workspace id is the stale previous workspace.
+            // Never reopen it as HLO evidence; record the blocker and let the
+            // positive assertions fail honestly (no relaxation).
+            heroLabLoadError = heroLabErrorReceipt;
+            RecordStep(steps, "sr6 phase 3 heroLab readback BLOCKED on this package (import error: " + heroLabErrorReceipt + ")");
+        }
+        else if (!string.IsNullOrWhiteSpace(heroLabWorkspaceId))
+        {
+            try
+            {
+                await LoadSavedWorkspaceForRewardLegAsync(window, steps, heroLabWorkspaceId, ct);
+                CharacterOverviewState heroLabState = window.SnapshotStateForAutomation();
+                CharacterWorkspaceId heroLabLoadedId = heroLabState.WorkspaceId
+                    ?? throw new InvalidOperationException("Phase-3 readback did not leave the heroLab workspace loaded.");
+                OpenWorkspaceState? heroLabWorkspace = heroLabState.Session.FindWorkspace(heroLabLoadedId);
+                heroLabLoaded = string.Equals(heroLabState.WorkspaceId?.Value, heroLabWorkspaceId, StringComparison.Ordinal);
+                heroLabRuleset = heroLabWorkspace?.RulesetId;
+                heroLabContentRevision = heroLabWorkspace?.ContentRevision ?? 0;
+                heroLabSavedRevision = heroLabWorkspace?.SavedRevision ?? 0;
+                heroLabLoadError = heroLabState.Error;
+                heroLabKarma = heroLabState.Progress?.Karma ?? 0m;
+                heroLabNuyen = heroLabState.Progress?.Nuyen ?? 0m;
+            }
+            catch (Exception heroLabFailure)
+            {
+                heroLabLoadError = heroLabFailure.Message;
+            }
+        }
+        RecordStep(steps, "sr6 phase 3 heroLab readback: workspace=" + (heroLabWorkspaceId ?? "NONE")
+            + " loaded=" + heroLabLoaded
+            + " ruleset=" + (heroLabRuleset ?? "?")
+            + " distinct=" + heroLabDistinct
+            + " karma=" + heroLabKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " nuyen=" + heroLabNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " revisions=" + heroLabContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "/" + heroLabSavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " error=" + (heroLabLoadError ?? "none"));
+
+        // ---------- Original workspace must be unchanged (still saved, clean) ----------
+        string? originalRuleset = null;
+        long originalContentRevision = 0;
+        long originalSavedRevision = 0;
+        string? originalLoadError = null;
+        bool originalLoaded = false;
+        if (!string.IsNullOrWhiteSpace(originalWorkspaceId))
+        {
+            try
+            {
+                await LoadSavedWorkspaceForRewardLegAsync(window, steps, originalWorkspaceId, ct);
+                CharacterOverviewState originalState = window.SnapshotStateForAutomation();
+                CharacterWorkspaceId originalLoadedId = originalState.WorkspaceId
+                    ?? throw new InvalidOperationException("Phase-3 readback did not leave the original workspace loaded.");
+                OpenWorkspaceState? originalWorkspace = originalState.Session.FindWorkspace(originalLoadedId);
+                originalLoaded = string.Equals(originalState.WorkspaceId?.Value, originalWorkspaceId, StringComparison.Ordinal);
+                originalRuleset = originalWorkspace?.RulesetId;
+                originalContentRevision = originalWorkspace?.ContentRevision ?? 0;
+                originalSavedRevision = originalWorkspace?.SavedRevision ?? 0;
+                originalLoadError = originalState.Error;
+            }
+            catch (Exception originalFailure)
+            {
+                originalLoadError = originalFailure.Message;
+            }
+        }
+        RecordStep(steps, "sr6 phase 3 original readback: workspace=" + (originalWorkspaceId ?? "NONE")
+            + " loaded=" + originalLoaded
+            + " ruleset=" + (originalRuleset ?? "?")
+            + " revisions=" + originalContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "/" + originalSavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " error=" + (originalLoadError ?? "none"));
+
+        // ---------- gen53 item 1: fresh-process reopen of the four matrix legs ----------
+        // The phase-2 receipt binds each leg (number/string x en-US/de-AT) to its
+        // workspace id and measured balances. Phase 3 reopens all four through the
+        // real load route and asserts: distinct ids, sr6 ruleset, clean revision,
+        // 12 Karma and 3400.50 Nuyen in each locale, matching the saved revision.
+        System.Collections.Generic.List<(string Leg, string WorkspaceId, decimal Karma, decimal Nuyen, long Rev, string Error)> matrixLegs = ParseHeroLabMatrixReceipt(heroLabMatrixReceipt);
+        bool matrixLegsReopened = matrixLegs.Select(item => item.Leg).SequenceEqual(
+            new[] { "en-us#number", "en-us#string", "de-at#number", "de-at#string" }, StringComparer.Ordinal);
+        bool matrixRulesetSr6 = matrixLegs.Count > 0;
+        bool matrixSavedClean = matrixLegs.Count > 0;
+        bool matrixKarmaWhole = matrixLegs.Count > 0;
+        bool matrixNuyenInvariantLegs = true;
+        bool matrixReopenConsistent = matrixLegs.Count > 0;
+        System.Collections.Generic.List<string> matrixWorkspaceIds = new();
+        foreach ((string legName, string legWorkspaceId, decimal legKarmaRecorded, decimal legNuyenRecorded, long legRevRecorded, string legErrorRecorded) in matrixLegs)
+        {
+            if (string.IsNullOrWhiteSpace(legWorkspaceId))
+            {
+                matrixLegsReopened = false;
+                RecordStep(steps, "sr6 phase 3 matrix leg " + legName + ": MISSING workspace id in receipt");
+                continue;
+            }
+            if (!string.IsNullOrWhiteSpace(legErrorRecorded))
+            {
+                // Sealed-package blocker: the leg never activated, so there is no
+                // HLO workspace to reopen. Record the blocker and fail the positive
+                // reopen assertions honestly (the workspace id in the receipt is the
+                // stale previous workspace, never reopened here).
+                matrixLegsReopened = false;
+                matrixReopenConsistent = false;
+                RecordStep(steps, "sr6 phase 3 matrix leg " + legName + " BLOCKED on this package (import error: " + legErrorRecorded + ")");
+                continue;
+            }
+            try
+            {
+                await LoadSavedWorkspaceForRewardLegAsync(window, steps, legWorkspaceId, ct);
+                CharacterOverviewState matrixState = window.SnapshotStateForAutomation();
+                CharacterWorkspaceId? matrixLoadedId = matrixState.WorkspaceId;
+                OpenWorkspaceState? matrixWorkspace = matrixLoadedId is { } matrixIdValue ? matrixState.Session.FindWorkspace(matrixIdValue) : null;
+                bool matrixLoaded = string.Equals(matrixLoadedId?.Value, legWorkspaceId, StringComparison.Ordinal);
+                string? matrixRuleset = matrixWorkspace?.RulesetId;
+                long matrixContent = matrixWorkspace?.ContentRevision ?? 0;
+                long matrixSaved = matrixWorkspace?.SavedRevision ?? 0;
+                decimal matrixKarma = matrixState.Progress?.Karma ?? 0m;
+                decimal matrixNuyen = matrixState.Progress?.Nuyen ?? 0m;
+                matrixWorkspaceIds.Add(legWorkspaceId);
+                matrixLegsReopened &= matrixLoaded;
+                matrixRulesetSr6 &= string.Equals(matrixRuleset, "sr6", StringComparison.OrdinalIgnoreCase);
+                matrixSavedClean &= matrixSaved > 0 && matrixContent == matrixSaved && matrixSaved == legRevRecorded;
+                matrixKarmaWhole &= matrixKarma == 12m;
+                matrixReopenConsistent &= matrixKarma == legKarmaRecorded && matrixNuyen == legNuyenRecorded;
+                matrixNuyenInvariantLegs &= matrixNuyen == 3400.50m;
+                RecordStep(steps, "sr6 phase 3 matrix reopen " + legName + ": loaded=" + matrixLoaded
+                    + " ruleset=" + (matrixRuleset ?? "?")
+                    + " karma=" + matrixKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + " nuyen=" + matrixNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + " revisions=" + matrixContent.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        + "/" + matrixSaved.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + " revRecorded=" + legRevRecorded.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            catch (Exception matrixFailure)
+            {
+                matrixLegsReopened = false;
+                matrixReopenConsistent = false;
+                RecordStep(steps, "sr6 phase 3 matrix leg " + legName + " FAILED: " + matrixFailure.Message);
+            }
+        }
+        // Distinctness across every identity minted by the leg.
+        System.Collections.Generic.List<string> matrixIdentitySet = new()
+        {
+            bundleWorkspaceId ?? string.Empty,
+            chum6WorkspaceId ?? string.Empty,
+            receiptOriginalWorkspaceId ?? string.Empty,
+            heroLabWorkspaceId ?? string.Empty,
+        };
+        matrixIdentitySet.AddRange(matrixWorkspaceIds);
+        bool matrixIdsDistinct = matrixIdentitySet.TrueForAll(id => !string.IsNullOrWhiteSpace(id))
+            && matrixIdentitySet.Distinct(StringComparer.Ordinal).Count() == matrixIdentitySet.Count;
+        RecordStep(steps, "sr6 phase 3 matrix ids distinct=" + matrixIdsDistinct
+            + " fractionalRefusedReceipt=" + heroLabFractionalRefusedReceipt.ToString()
+            + " malformedRefusedReceipt=" + heroLabMalformedRefusedReceipt.ToString());
+
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t118-phase3-readback");
+
+
+        bool bundleRulesetSr6 = string.Equals(bundleRuleset, "sr6", StringComparison.OrdinalIgnoreCase);
+        bool bundleSavedClean = bundleSavedRevision > 0 && bundleContentRevision == bundleSavedRevision;
+        bool originalClean = originalLoaded
+            && originalSavedRevision > 0
+            && originalContentRevision == originalSavedRevision;
+
+        return EvidenceForPhase(
+            "sr6_play_restart_export",
+            "3",
+            new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["sr6_phase3_receipt_available"] = true,
+                ["sr6_phase3_receipt_error_free"] = string.IsNullOrEmpty(receiptError),
+                ["sr6_phase3_bundle_loaded"] = string.Equals(bundleState.WorkspaceId?.Value, bundleWorkspaceId, StringComparison.Ordinal),
+                ["sr6_phase3_bundle_ruleset_sr6"] = bundleRulesetSr6,
+                ["sr6_phase3_bundle_saved_clean"] = bundleSavedClean,
+                ["sr6_phase3_bundle_error_free"] = string.IsNullOrEmpty(bundleError),
+                ["sr6_phase3_original_loaded"] = originalLoaded,
+                ["sr6_phase3_original_clean"] = originalClean,
+                ["sr6_phase3_chum6_loaded"] = chum6Loaded,
+                ["sr6_phase3_chum6_ruleset_sr6"] = string.Equals(chum6Ruleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                ["sr6_phase3_chum6_saved_clean"] = chum6SavedRevision > 0 && chum6ContentRevision == chum6SavedRevision,
+                ["sr6_phase3_chum6_distinct"] = chum6Distinct,
+                ["sr6_phase3_chum6_error_free"] = string.IsNullOrEmpty(chum6LoadError),
+                ["sr6_phase3_imports_mutually_distinct"] = chum6Distinct && !string.Equals(
+                    bundleWorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal),
+                ["sr6_phase3_herolab_loaded"] = heroLabLoaded,
+                ["sr6_phase3_herolab_ruleset_sr6"] = string.Equals(heroLabRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                ["sr6_phase3_herolab_saved_clean"] = heroLabSavedRevision > 0 && heroLabContentRevision == heroLabSavedRevision,
+                ["sr6_phase3_herolab_distinct"] = heroLabDistinct,
+                ["sr6_phase3_herolab_error_free"] = string.IsNullOrEmpty(heroLabLoadError),
+                ["sr6_phase3_herolab_whole_karma_balances"] = heroLabKarma == 12m && heroLabNuyen == 3400.50m,
+                ["sr6_phase3_all_four_ids_distinct"] = heroLabDistinct && chum6Distinct && !string.Equals(
+                    bundleWorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal)
+                    && !string.Equals(bundleWorkspaceId, chum6WorkspaceId, StringComparison.Ordinal)
+                    && !string.Equals(chum6WorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal),
+                ["sr6_phase3_herolab_matrix_receipt_present"] = !string.IsNullOrWhiteSpace(heroLabMatrixReceipt),
+                ["sr6_phase3_herolab_matrix_legs_reopened"] = matrixLegsReopened,
+                ["sr6_phase3_herolab_matrix_ruleset_sr6"] = matrixRulesetSr6,
+                ["sr6_phase3_herolab_matrix_saved_clean"] = matrixSavedClean,
+                ["sr6_phase3_herolab_matrix_karma_whole"] = matrixKarmaWhole,
+                ["sr6_phase3_herolab_matrix_nuyen_invariant_legs"] = matrixNuyenInvariantLegs,
+                ["sr6_phase3_herolab_matrix_reopen_consistent"] = matrixReopenConsistent,
+                ["sr6_phase3_herolab_fractional_refused"] = heroLabFractionalRefusedReceipt,
+                ["sr6_phase3_herolab_malformed_refused"] = heroLabMalformedRefusedReceipt,
+                ["sr6_phase3_herolab_matrix_ids_distinct"] = matrixIdsDistinct,
+            },
+            "Phase 3 compares the reopened SR6 workspaces with the identities, balances and revisions saved in phase 2.");
+    }
+
+    private static DesktopUserJourneyWorkflowEvidence EvidenceForPhase(
+        string id,
+        string phase,
+        Dictionary<string, bool> assertions,
+        string note)
+    {
+        return new DesktopUserJourneyWorkflowEvidence(
+            Id: id + "_phase" + phase,
+            ScreenshotPaths: [],
+            Assertions: assertions,
+            InteractionNotes: [note]);
+    }
+
+    private static (bool ButtonEnabled, string? Reason) ReadSr5LocalPlayEntryState(
+        MainWindow window)
+    {
+        Control? button = window.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.Button>()
+            .FirstOrDefault(button => button.Name == "Sr5LocalPlayButton" || button.Name == "sr5-local-play-open");
+        Control? reason = window.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .FirstOrDefault(textBlock => textBlock.Name == "Sr5LocalPlayReason" || textBlock.Name == "sr5-local-play-reason");
+        string? reasonText = null;
+        if (reason is TextBlock reasonTextBlock && !string.IsNullOrWhiteSpace(reasonTextBlock.Text))
+        {
+            reasonText = reasonTextBlock.Text;
+        }
+
+        return (button is { IsEnabled: true }, reasonText);
+    }
+
+
     private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseAmendedRunnerExportLegAsync(
         MainWindow window,
         DesktopMouseFirstJourneyContext context,
@@ -15396,7 +17764,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         };
         try
         {
-            await LoadSavedWorkspaceForRewardLegAsync(window, steps, ct);
+            await LoadSavedWorkspaceForRewardLegAsync(window, steps, DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow(), ct);
             RecordStep(steps, "amended runner export: saved amended workspace loaded");
 
             // Save through the product save command so the export operates on the

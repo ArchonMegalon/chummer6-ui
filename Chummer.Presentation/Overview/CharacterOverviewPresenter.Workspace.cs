@@ -3,6 +3,7 @@ using Chummer.Application.Owners;
 using Chummer.Contracts.Rulesets;
 using Chummer.Contracts.Workspaces;
 using Chummer.Presentation.Shell;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Chummer.Presentation.Overview;
@@ -52,6 +53,15 @@ public sealed partial class CharacterOverviewPresenter
 
     private async Task<WorkspaceImportDocument> ResolveImportDocumentAsync(WorkspaceImportDocument document, CancellationToken ct)
     {
+        // A portable bundle carries its own edition. Let Core validate the
+        // envelope before using any hints from the active workspace.
+        if (document.Format == WorkspaceDocumentFormat.Json
+            && RulesetDefaults.NormalizeOptional(document.RulesetId) is null
+            && await Task.Run(() => IsPortableBundleEnvelope(document.Content), ct))
+        {
+            return document;
+        }
+
         IReadOnlyList<OpenWorkspaceState> openWorkspaces = State.OpenWorkspaces ?? [];
         IReadOnlyList<AppCommandDefinition> commands = State.Commands ?? [];
         IReadOnlyList<NavigationTabDefinition> navigationTabs = State.NavigationTabs ?? [];
@@ -91,6 +101,21 @@ public sealed partial class CharacterOverviewPresenter
             throw new InvalidOperationException("Workspace ruleset is required.");
 
         return new WorkspaceImportDocument(document.Content, bootstrapRulesetId, document.Format);
+    }
+
+    private static bool IsPortableBundleEnvelope(string content)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(content);
+            return json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("NativeWorkspace", out _);
+        }
+        catch (JsonException)
+        {
+            // The import codec reports malformed payloads.
+            return false;
+        }
     }
 
     private static string? TryDetectImportRulesetId(WorkspaceImportDocument document)

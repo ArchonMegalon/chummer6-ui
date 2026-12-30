@@ -61,11 +61,20 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
     private static bool PendingBelongsTo(Sr5LocalPlayContext context, Sr5LocalPlayPending pending)
         => pending.OwnerId == context.Owner.Owner.NormalizedValue && pending.CharacterId == context.CharacterId;
 
+    // The durable journal is keyed by owner and runner. A different edition
+    // under that identity must leave the original intact and unexposed.
+    private bool RejectOtherEdition(Sr5LocalPlayContext context, Sr5LocalPlayPending? pending)
+    {
+        if (pending is null || pending.Request().BaseCharacterVersion.RulesetId == context.RulesetId) return false;
+        PublishScreen(context, new(null, null, "A pending request belongs to a different edition. Reopen the original runner to recover it."));
+        return true;
+    }
+
     private bool PendingIsCurrent(Sr5LocalPlayContext context, Sr5LocalPlayPending? pending)
     {
         if (!Current(context) || !context.CleanSaved || pending is null || !PendingBelongsTo(context, pending)) return false;
         var version = pending.Request().BaseCharacterVersion;
-        return version.VersionId == context.Revision.ToString(CultureInfo.InvariantCulture)
+        return version.RulesetId == context.RulesetId && version.VersionId == context.Revision.ToString(CultureInfo.InvariantCulture)
             && version.RuntimeFingerprint == context.RuntimeFingerprint;
     }
 
@@ -109,11 +118,12 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
     private bool SameView(Sr5LocalPlayContext original)
     {
         var now = CaptureForView();
-        return now is not null && now.Owner == original.Owner && now.CharacterId == original.CharacterId
+        return now is not null && now.Owner == original.Owner && now.CharacterId == original.CharacterId && now.RulesetId == original.RulesetId
             && now.SelectionGeneration == original.SelectionGeneration && now.Appearance == original.Appearance;
     }
     private static bool Matches(Sr5LocalPlayContext context, SessionOverlaySnapshot s)
-        => s.BaseCharacterVersion.CharacterId == context.CharacterId && s.BaseCharacterVersion.RulesetId == "sr5"
+        => s.BaseCharacterVersion.CharacterId == context.CharacterId
+            && s.BaseCharacterVersion.RulesetId == context.RulesetId
             && s.BaseCharacterVersion.VersionId == context.Revision.ToString(CultureInfo.InvariantCulture)
             && s.BaseCharacterVersion.RuntimeFingerprint == context.RuntimeFingerprint && s.Play is not null;
 
@@ -139,7 +149,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             }
             ReportStage(Sr5LocalPlayLoadStage.PendingRequests);
             var pending = await Task.Run(() => journal.ReadPending(context.Owner.Owner.NormalizedValue, context.CharacterId), ct).ConfigureAwait(false);
-            if (!Current(context)) return;
+            if (!Current(context) || RejectOtherEdition(context, pending)) return;
             PublishScreen(context, new(null, pending, pending is null ? "Loading current local play…" : "A saved original request needs recovery. No action was sent."));
             ReportStage(Sr5LocalPlayLoadStage.RuntimeRefresh);
             await refreshRuntime().ConfigureAwait(false);
@@ -163,6 +173,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
         Sr5LocalPlayPending? pending, CancellationToken ct, Action<Sr5LocalPlayLoadStage>? stageChanged = null,
         Func<Task>? offerEarlyEdgeReview = null)
     {
+        if (RejectOtherEdition(context, pending)) return null;
         stageChanged?.Invoke(Sr5LocalPlayLoadStage.Projection);
         // Publish the nonbinding choice before Core acquires its owner lease.
         // UI acknowledgement does not replace any projection or admission read.
@@ -190,7 +201,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             // below must independently match the newly observed runtime; no
             // old frame, review, pending request or mutation crosses this edge.
             if (pending is null && capture() is { CleanSaved: true } fresh && context.CleanSaved
-                && fresh.Owner == context.Owner && fresh.CharacterId == context.CharacterId
+                && fresh.RulesetId == context.RulesetId && fresh.Owner == context.Owner && fresh.CharacterId == context.CharacterId
                 && fresh.SelectionGeneration == context.SelectionGeneration && fresh.Appearance == context.Appearance
                 && fresh.Revision == context.Revision && fresh.RuntimeFingerprint != context.RuntimeFingerprint
                 && !string.IsNullOrWhiteSpace(fresh.RuntimeFingerprint))
@@ -226,7 +237,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             // request that appeared in the meantime before presenting confirmation.
             var pending = await Task.Run(() => journal.ReadPending(context.Owner.Owner.NormalizedValue,
                 context.CharacterId), ct).ConfigureAwait(false);
-            if (!IsCurrent(frame)) return;
+            if (!IsCurrent(frame) || RejectOtherEdition(context, pending)) return;
             if (pending is not null)
                 PublishScreen(context, new(null, pending, "A saved original request needs recovery. No action was sent."));
             else review = frame;
@@ -410,7 +421,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             var context = capture();
             if (context is null || !client.SupportsDurableLocalPlay) return;
             var pending = await Task.Run(() => journal.ReadPending(context.Owner.Owner.NormalizedValue, context.CharacterId), ct).ConfigureAwait(false);
-            if (!SameView(context) || pending is null) return;
+            if (!SameView(context) || pending is null || RejectOtherEdition(context, pending)) return;
             await RecoverOriginalAsync(context, pending).ConfigureAwait(false);
             if (pending.HasReviewedAmmunition5706() && _verifiedReceiptApplied && Current(context) && _screen.Pending is null)
                 reloadContext = context;
@@ -434,6 +445,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             if (!Current(context)) return;
             var request = pending.Request();
             if (pending.OwnerId != context.Owner.Owner.NormalizedValue || pending.CharacterId != context.CharacterId
+                || request.BaseCharacterVersion.RulesetId != context.RulesetId
                 || !context.CleanSaved || request.BaseCharacterVersion.VersionId != context.Revision.ToString(CultureInfo.InvariantCulture)
                 || request.BaseCharacterVersion.RuntimeFingerprint != context.RuntimeFingerprint)
             {

@@ -1,10 +1,12 @@
-#nullable enable annotations
+﻿#nullable enable annotations
 
 using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using System.Globalization;
+using System.Xml.Linq;
 using System.Reflection;
 using System.IO;
 using System.Text;
@@ -1334,6 +1336,124 @@ public class CharacterOverviewPresenterTests
         }
     }
 
+    [TestMethod]
+    public async Task Career_committed_gear_reload_never_overwrites_switched_owner()
+    {
+        // T113 owner-switch leg: the post-commit gear reload is bound to the
+        // ORIGINAL owner stamp. While the bounded reload is parked, the account
+        // switches to B and B loads its own display. The parked reload must
+        // never overwrite B's display, must not replay the purchase, and the
+        // digest-bound receipt must already have cleared the durable intent.
+        string ledgerDir = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(), "chummer-gear-t113-owner-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var service = new GearQuoteGovernanceTests.GovernedFakeService();
+            var coordinator = new CareerGearPurchaseCoordinator(
+                new GearOwnerScope(service),
+                new FileCareerGearPurchaseRecoveryStore(ledgerDir));
+            OwnerBoundFakeChummerClient client = new();
+            // T113: the gear picker catalog gate compares the display revision
+            // against the workspace store read, so the seed must match the
+            // T105WorkspaceStore revision (1) exactly - the shared reward seed
+            // (revision 5) makes the picker report unavailable.
+            const string seedXml = """
+                <character><name>Owner</name><alias>OWNER</alias><created>True</created><metatype>Human</metatype>
+                  <buildmethod>Priority</buildmethod><createdversion>1.0</createdversion><appversion>1.0</appversion>
+                  <karma>0</karma><nuyen>0</nuyen><contacts><contact><guid>contact</guid><name>Original</name>
+                  <metatype>Human</metatype><type>Contact</type></contact></contacts></character>
+                """;
+            client.SeedWorkspace("ws-owner-bound", "Owner", "OWNER",
+                rulesetId: RulesetDefaults.Sr5, contentRevision: 1, savedRevision: 1);
+            client.SeedDocument("ws-owner-bound",
+                CanonicalizeRecoveryTestDocument(new WorkspaceDocument(seedXml, RulesetDefaults.Sr5)));
+            using CharacterOverviewPresenter presenter = new(
+                client,
+                workspaceOverviewLoader: WorkspaceOverviewLoader.CreateCompositionBound(client),
+                gearCatalogSource: service,
+                workspaceStore: new GearQuoteGovernanceTests.T105WorkspaceStore(),
+                gearPurchaseCoordinator: coordinator);
+            CharacterWorkspaceId id = new("ws-owner-bound");
+            await presenter.LoadAsync(id, CancellationToken.None);
+            Assert.IsNull(presenter.State.Error, "the initial load must not fail: " + (presenter.State.Error ?? ""));
+            OwnerContextStamp ownerA = presenter.State.DisplayOwnerContext!.Value;
+            Assert.IsTrue(ownerA.IsValid);
+            // T113: Core binds quotes to the acting owner's normalized id; the
+            // coordinator's admission gate refuses any other binding owner.
+            service.BindingOwnerId = ownerA.Owner.NormalizedValue;
+
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await GearQuoteGovernanceTests.WaitForCatalogReadyAsync(presenter);
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            var review = presenter.State.ActiveDialog;
+            Assert.IsNotNull(review, "the review dialog must be open");
+            Assert.AreEqual("dialog.ui.gear_purchase_review", review.Id);
+
+            var reloadStarted = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseReload = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            client.AfterBoundOverview = async () =>
+            {
+                reloadStarted.TrySetResult(true);
+                await releaseReload.Task.ConfigureAwait(false);
+            };
+            client.AfterBoundWorkspaceRead = client.AfterBoundOverview;
+            Task confirm = presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
+            await reloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreEqual(1, service.CommitCalls, "the real commit must precede the parked reload");
+            // Peek semantics (matrix-proven): true + null pending = clean store,
+            // i.e. the receipt already resolved the durable intent.
+            Assert.IsTrue(
+                coordinator.TryPeekPendingIntent(ownerA, id, out var clearedByReceipt),
+                "the store must answer the peek after the receipt-bound clear");
+            Assert.IsNull(
+                clearedByReceipt,
+                "the digest-bound receipt must clear the durable intent before the reload publishes");
+
+            // The account switches to B while the reload is parked. Releasing the
+            // reload must fail closed against the changed owner: no A publication
+            // after the switch, no purchase replay. B then loads its own display.
+            client.TransitionToOwnerB();
+            client.AfterBoundWorkspaceRead = null;
+            client.AfterBoundOverview = null;
+            releaseReload.TrySetResult(true);
+            await confirm.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Task loadB = presenter.LoadAsync(id, CancellationToken.None);
+            await loadB.WaitAsync(TimeSpan.FromSeconds(10));
+            OwnerContextStamp ownerB = presenter.State.DisplayOwnerContext!.Value;
+            Assert.AreNotEqual(ownerA.Owner, ownerB.Owner, "B must be the displayed owner");
+            Assert.AreEqual(1, service.CommitCalls, "the reload must not replay the purchase");
+            Assert.IsTrue(
+                coordinator.TryPeekPendingIntent(ownerB, id, out var pendingB),
+                "the store must answer B's peek");
+            Assert.IsNull(pendingB, "B must not inherit A's durable intent");
+
+            // Back as A: the durable record stays cleared (receipt-bound).
+            client.TransitionToOwnerBack();
+            await presenter.LoadAsync(id, CancellationToken.None);
+            Assert.AreEqual(ownerA.Owner, presenter.State.DisplayOwnerContext!.Value.Owner);
+            Assert.IsTrue(coordinator.TryPeekPendingIntent(ownerA, id, out var clearedFinal),
+                "the store must answer the final peek");
+            Assert.IsNull(clearedFinal,
+                "the receipt-bound clear must persist across the owner round-trip");
+        }
+        finally
+        {
+            try { System.IO.Directory.Delete(ledgerDir, recursive: true); }
+            catch (System.IO.IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+
+    private sealed class GearOwnerScope(ICharacterCareerGearPurchaseService service)
+        : ICareerGearPurchaseOwnerScope
+    {
+        public T Run<T>(OwnerContextStamp expected, Func<ICharacterCareerGearPurchaseService, T> action) => action(service);
+    }
+
     private static CharacterOverviewPresenter CreateRewardPresenter(IChummerClient client, ICareerRewardRecoveryStore? store = null)
         => new(client, workspaceOverviewLoader: WorkspaceOverviewLoader.CreateCompositionBound(client),
             characterSourceDataResolver: new RewardSourceResolver(), careerRewardRecoveryStore: store);
@@ -1429,6 +1549,42 @@ public class CharacterOverviewPresenterTests
         StringAssert.Contains(payload, "unresolved skill (1a2b3c4d)");
         Assert.IsFalse(payload.Contains("Gymnastics"), "No catalog authority: no catalog name may appear.");
     }
+    [TestMethod]
+    public async Task Print_enrichment_rewrites_guid_row_headings_in_base_html_through_source_context()
+    {
+        // Gen47 ask item 5: Core's base HTML prints the suid as the row heading for
+        // unnamed skills (the real PDF carried 73 GUID-shaped headings). The
+        // enrichment must rewrite those GUID-shaped <th scope="row"> headings
+        // through the SAME edition+source context as the value cards.
+        PrintSectionFakeClient client = new();
+        client.SeedDocument("ws-1", "<character><name>Troy</name></character>");
+        client.PrintHtmlSeed = """
+            <!DOCTYPE html><html><head><title>Troy</title></head><body><h1>Troy</h1>
+            <section><h2>Skills</h2><table class="items">
+            <thead><tr><th scope="col">Name</th><th scope="col">Details</th><th scope="col">Notes</th></tr></thead>
+            <tbody>
+            <tr><th scope="row" class="text">1a2b3c4d-0000-0000-0000-000000000001</th><td>Rating 4</td><td></td></tr>
+            <tr><th scope="row" class="text">9f8e7d6c-0000-0000-0000-000000000002</th><td>Rating 2</td><td></td></tr>
+            </tbody></table></section></body></html>
+            """;
+        var presenter = new CharacterOverviewPresenter(
+            client,
+            characterSourceDataResolver: new CatalogSkillNameResolver());
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        await presenter.ExecuteCommandAsync("print_character", CancellationToken.None);
+
+        Assert.IsNull(presenter.State.Error);
+        Assert.IsNotNull(presenter.State.PendingPrint);
+        string payload = Encoding.UTF8.GetString(Convert.FromBase64String(presenter.State.PendingPrint!.ContentBase64));
+        StringAssert.Contains(payload, "<th scope=\"row\" class=\"text\">Gymnastics</th>");
+        StringAssert.Contains(payload, "<th scope=\"row\" class=\"text\">custom-label</th>");
+        Assert.IsFalse(payload.Contains("1a2b3c4d-0000-0000-0000-000000000001</th>", StringComparison.Ordinal),
+            "first GUID row heading must be rewritten to the catalog label");
+        Assert.IsFalse(payload.Contains("9f8e7d6c-0000-0000-0000-000000000002</th>", StringComparison.Ordinal),
+            "second GUID row heading must be rewritten to the custom label");
+    }
+
 
     private sealed class RewardSourceResolver : ICharacterSourceDataResolver
     {
@@ -2695,6 +2851,26 @@ public class CharacterOverviewPresenterTests
     }
 
     [TestMethod]
+    public async Task ImportAsync_only_a_root_portable_payload_defers_edition_selection_to_Core()
+    {
+        string late = "{\"Summary\":\"" + new string('a', 5000) + "\",\"NativeWorkspace\":{}}";
+        foreach (var (payload, expected) in new[]
+        {
+            (late, string.Empty),
+            ("""{ "profile": { "NativeWorkspace": {} } }""", RulesetDefaults.Sr5),
+            ("""{ "name": "NativeWorkspace" }""", RulesetDefaults.Sr5)
+        })
+        {
+            var client = new FakeChummerClient();
+            var presenter = CreateTrustedPresenter(client);
+            await presenter.ImportAsync(new WorkspaceImportDocument(payload, string.Empty, WorkspaceDocumentFormat.Json),
+                CancellationToken.None);
+            Assert.AreEqual(expected, client.LastImportedDocument?.RulesetId);
+            Assert.AreEqual(payload, client.LastImportedDocument?.Content);
+        }
+    }
+
+    [TestMethod]
     public async Task ImportAsync_resolves_ruleset_from_bootstrap_when_document_seed_is_blank()
     {
         var client = new FakeChummerClient();
@@ -2760,6 +2936,49 @@ public class CharacterOverviewPresenterTests
         CollectionAssert.AreEquivalent(
             expectedWorkspaceIds,
             presenter.State.OpenWorkspaces.Select(workspace => workspace.Id.Value).ToArray());
+    }
+
+    [TestMethod]
+    public async Task LoadAsync_derives_session_ruleset_from_workspace_document_when_unspecified()
+    {
+        // The SR6 play admission gate reads the session's open-workspace
+        // ruleset. Fresh SR6 dossiers activated through the generic load path
+        // (creation bundle not current, or receipt-only bootstrap) never pass
+        // an explicit ruleset; the loaded document carries its own ruleset id
+        // and the session must not open with an empty ruleset.
+        var client = new FakeChummerClient();
+        client.SeedWorkspace(
+            "ws-sr6-generic", "Generic SR6", "GSR6",
+            rulesetId: RulesetDefaults.Sr6);
+        var presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-sr6-generic"), CancellationToken.None);
+
+        OpenWorkspaceState? activeWorkspace = presenter.State.Session.FindWorkspace(new CharacterWorkspaceId("ws-sr6-generic"));
+        Assert.IsNotNull(activeWorkspace);
+        Assert.AreEqual(RulesetDefaults.Sr6, activeWorkspace.RulesetId);
+    }
+
+    [TestMethod]
+    public async Task LoadAsync_derives_session_ruleset_from_document_when_roster_list_is_stale()
+    {
+        // Roster metadata can lag the durable document (creation then first
+        // save across processes). The document is the authority.
+        var client = new FakeChummerClient();
+        client.SeedWorkspace(
+            "ws-sr6-doc", "Doc SR6", "DSR6",
+            rulesetId: RulesetDefaults.Sr5);
+        client.SeedDocument(
+            "ws-sr6-doc",
+            "<character><name>Doc SR6</name><alias>DSR6</alias></character>",
+            RulesetDefaults.Sr6);
+        var presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-sr6-doc"), CancellationToken.None);
+
+        OpenWorkspaceState? activeWorkspace = presenter.State.Session.FindWorkspace(new CharacterWorkspaceId("ws-sr6-doc"));
+        Assert.IsNotNull(activeWorkspace);
+        Assert.AreEqual(RulesetDefaults.Sr6, activeWorkspace.RulesetId);
     }
 
     [TestMethod]
@@ -5176,6 +5395,127 @@ public class CharacterOverviewPresenterTests
         Assert.AreEqual(1L, presenter.State.PendingDownloadVersion);
         Assert.AreEqual("ws-1.chum5", presenter.State.PendingDownload?.FileName);
     }
+    [TestMethod]
+    public async Task Save_as_failure_reports_error_and_preserves_original_state()
+    {
+        var client = new FakeChummerClient();
+        using CharacterOverviewPresenter presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        string originalDocument = client.GetDocument("ws-1").Content;
+        WorkspaceListItem originalItem = client.GetWorkspaceItem("ws-1");
+        bool originalIsDirty = presenter.State.IsDirty;
+
+        client.FailDownload = true;
+        await presenter.ExecuteCommandAsync("save_character_as", CancellationToken.None);
+
+        Assert.AreEqual("save_character_as", presenter.State.LastCommandId);
+        Assert.AreEqual(1, client.DownloadCalls);
+        StringAssert.Contains(presenter.State.Error ?? string.Empty, "Save-as was refused");
+        Assert.IsNull(presenter.State.PendingDownload);
+        Assert.IsNull(presenter.State.PendingExport);
+        Assert.IsNull(presenter.State.PendingPrint);
+        Assert.IsFalse(presenter.State.IsBusy);
+        Assert.IsFalse((presenter.State.Notice ?? string.Empty).Contains("Download prepared"));
+        Assert.AreEqual(originalItem.ContentRevision, presenter.State.ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, presenter.State.SavedRevision);
+        Assert.AreEqual(originalItem.HasSavedWorkspace, presenter.State.HasSavedWorkspace);
+        Assert.AreEqual(originalIsDirty, presenter.State.IsDirty);
+        Assert.AreEqual(originalItem.ContentRevision, client.GetWorkspaceItem("ws-1").ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, client.GetWorkspaceItem("ws-1").SavedRevision);
+        Assert.AreEqual(originalDocument, client.GetDocument("ws-1").Content);
+    }
+
+    [TestMethod]
+    public async Task Save_as_cancellation_reports_error_and_preserves_original_state()
+    {
+        var client = new FakeChummerClient();
+        using CharacterOverviewPresenter presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        string originalDocument = client.GetDocument("ws-1").Content;
+        WorkspaceListItem originalItem = client.GetWorkspaceItem("ws-1");
+        bool originalIsDirty = presenter.State.IsDirty;
+
+        client.CancelDownload = true;
+        await presenter.ExecuteCommandAsync("save_character_as", CancellationToken.None);
+
+        Assert.AreEqual("save_character_as", presenter.State.LastCommandId);
+        Assert.AreEqual(1, client.DownloadCalls);
+        StringAssert.Contains(presenter.State.Error ?? string.Empty, "cancel");
+        Assert.IsNull(presenter.State.PendingDownload);
+        Assert.IsNull(presenter.State.PendingExport);
+        Assert.IsNull(presenter.State.PendingPrint);
+        Assert.IsFalse(presenter.State.IsBusy);
+        Assert.IsFalse((presenter.State.Notice ?? string.Empty).Contains("Download prepared"));
+        Assert.AreEqual(originalItem.ContentRevision, presenter.State.ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, presenter.State.SavedRevision);
+        Assert.AreEqual(originalItem.HasSavedWorkspace, presenter.State.HasSavedWorkspace);
+        Assert.AreEqual(originalIsDirty, presenter.State.IsDirty);
+        Assert.AreEqual(originalItem.ContentRevision, client.GetWorkspaceItem("ws-1").ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, client.GetWorkspaceItem("ws-1").SavedRevision);
+        Assert.AreEqual(originalDocument, client.GetDocument("ws-1").Content);
+    }
+
+    [TestMethod]
+    public async Task Export_failure_reports_error_and_preserves_original_state()
+    {
+        var client = new FakeChummerClient();
+        using CharacterOverviewPresenter presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        string originalDocument = client.GetDocument("ws-1").Content;
+        WorkspaceListItem originalItem = client.GetWorkspaceItem("ws-1");
+        bool originalIsDirty = presenter.State.IsDirty;
+
+        client.FailExport = true;
+        await presenter.ExportAsync(CancellationToken.None);
+
+        Assert.AreEqual(1, client.ExportCalls);
+        StringAssert.Contains(presenter.State.Error ?? string.Empty, "Export was refused");
+        Assert.IsNull(presenter.State.PendingDownload);
+        Assert.IsNull(presenter.State.PendingExport);
+        Assert.IsNull(presenter.State.PendingPrint);
+        Assert.IsFalse(presenter.State.IsBusy);
+        Assert.IsFalse((presenter.State.Notice ?? string.Empty).Contains("Portable export ready"));
+        Assert.AreEqual(originalItem.ContentRevision, presenter.State.ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, presenter.State.SavedRevision);
+        Assert.AreEqual(originalItem.HasSavedWorkspace, presenter.State.HasSavedWorkspace);
+        Assert.AreEqual(originalIsDirty, presenter.State.IsDirty);
+        Assert.AreEqual(originalItem.ContentRevision, client.GetWorkspaceItem("ws-1").ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, client.GetWorkspaceItem("ws-1").SavedRevision);
+        Assert.AreEqual(originalDocument, client.GetDocument("ws-1").Content);
+    }
+
+    [TestMethod]
+    public async Task Export_cancellation_reports_error_and_preserves_original_state()
+    {
+        var client = new FakeChummerClient();
+        using CharacterOverviewPresenter presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        string originalDocument = client.GetDocument("ws-1").Content;
+        WorkspaceListItem originalItem = client.GetWorkspaceItem("ws-1");
+        bool originalIsDirty = presenter.State.IsDirty;
+
+        client.CancelExport = true;
+        await presenter.ExportAsync(CancellationToken.None);
+
+        Assert.AreEqual(1, client.ExportCalls);
+        StringAssert.Contains(presenter.State.Error ?? string.Empty, "cancel");
+        Assert.IsNull(presenter.State.PendingDownload);
+        Assert.IsNull(presenter.State.PendingExport);
+        Assert.IsNull(presenter.State.PendingPrint);
+        Assert.IsFalse(presenter.State.IsBusy);
+        Assert.IsFalse((presenter.State.Notice ?? string.Empty).Contains("Portable export ready"));
+        Assert.AreEqual(originalItem.ContentRevision, presenter.State.ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, presenter.State.SavedRevision);
+        Assert.AreEqual(originalItem.HasSavedWorkspace, presenter.State.HasSavedWorkspace);
+        Assert.AreEqual(originalIsDirty, presenter.State.IsDirty);
+        Assert.AreEqual(originalItem.ContentRevision, client.GetWorkspaceItem("ws-1").ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, client.GetWorkspaceItem("ws-1").SavedRevision);
+        Assert.AreEqual(originalDocument, client.GetDocument("ws-1").Content);
+    }
 
     [TestMethod]
     public async Task SaveAsync_clears_pending_download_after_save_as()
@@ -7443,6 +7783,8 @@ public class CharacterOverviewPresenterTests
     internal class FakeChummerClient : IChummerClient
     {
 
+        /// <summary>T118: optional print-HTML override; null keeps the default shape.</summary>
+        public string? PrintHtmlSeed;
         private string _name = "Troy Simmons";
         private string _alias = "BLUE";
 
@@ -7468,6 +7810,10 @@ public class CharacterOverviewPresenterTests
         public string? ThrowProfileWorkspaceId { get; set; }
         public bool ForceSaveConflict { get; set; }
         public bool BlockRevisionedSave { get; set; }
+        public bool FailDownload { get; set; }
+        public bool CancelDownload { get; set; }
+        public bool FailExport { get; set; }
+        public bool CancelExport { get; set; }
         public bool BlockRevisionedMetadata { get; set; }
         public bool BlockRevisionedReplace { get; set; }
         public bool BlockRevisionedReplaceBeforeRead { get; set; }
@@ -8396,6 +8742,11 @@ public class CharacterOverviewPresenterTests
         public Task<CommandResult<WorkspaceDownloadReceipt>> DownloadAsync(CharacterWorkspaceId id, CancellationToken ct)
         {
             DownloadCalls++;
+            if (FailDownload) return Task.FromResult(new CommandResult<WorkspaceDownloadReceipt>(
+                Success: false,
+                Value: null,
+                Error: "Save-as was refused by the runtime."));
+            if (CancelDownload) throw new OperationCanceledException(ct);
             SeedWorkspace(id.Value, _name, _alias);
             WorkspaceDocument document = _documents[id.Value];
             return Task.FromResult(new CommandResult<WorkspaceDownloadReceipt>(
@@ -8413,6 +8764,11 @@ public class CharacterOverviewPresenterTests
         public Task<CommandResult<WorkspaceExportReceipt>> ExportAsync(CharacterWorkspaceId id, CancellationToken ct)
         {
             ExportCalls++;
+            if (FailExport) return Task.FromResult(new CommandResult<WorkspaceExportReceipt>(
+                Success: false,
+                Value: null,
+                Error: "Export was refused by the runtime."));
+            if (CancelExport) throw new OperationCanceledException(ct);
             SeedWorkspace(id.Value, _name, _alias);
 
             DataExportBundle bundle = new(
@@ -8552,7 +8908,7 @@ public class CharacterOverviewPresenterTests
             PrintCalls++;
             SeedWorkspace(id.Value, _name, _alias);
 
-            string html = $"<!DOCTYPE html><html><head><title>{_name}</title></head><body><h1>{_name}</h1><p>{_alias}</p></body></html>";
+            string html = PrintHtmlSeed ?? $"<!DOCTYPE html><html><head><title>{_name}</title></head><body><h1>{_name}</h1><p>{_alias}</p></body></html>";
             byte[] payloadBytes = Encoding.UTF8.GetBytes(html);
             return Task.FromResult(new CommandResult<WorkspacePrintReceipt>(
                 Success: true,
@@ -8733,5 +9089,85 @@ internal static class Sr6RecoveryTestData
         var receipt = new Sr6CareerAttributeReceipt(command, command.Quote.WorkspaceRevision + 1,
             command.Quote.AvailableKarma - command.Quote.KarmaCost, command.OperationId, -command.Quote.KarmaCost, "");
         return receipt with { ReceiptDigest = Sr6CareerAttributeIntegrity.ReceiptDigest(receipt) };
+    }
+}
+
+[TestClass]
+public sealed class HeroLabOnlineCultureTests
+{
+    private static string Fixture(string karma, string nuyen) => $$"""
+        {
+          "metadata": {
+            "gameCode": "SR6", "gameName": "Shadowrun 6th World",
+            "hloVersion": "1.0", "exportVersion": "1"
+          },
+          "actors": {
+            "actor.1": {
+              "name": "Frac Probe",
+              "gameValues": { "metatype": "Human", "buildMethod": "Karma", "karma": {{karma}}, "nuyen": {{nuyen}} },
+              "items": {
+                "as-body": { "name": "Body", "compset": "attribute-body", "base": 3, "modified": 4 }
+              }
+            }
+          }
+        }
+        """;
+
+    private static XElement Convert(string json, string cultureName)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            return XElement.Parse(HeroLabShadowrunImporter.ConvertOnlineJsonToNativeXml(json, "balance-probe"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [DataTestMethod]
+    [DataRow("en-US", "12", "3400.50")]
+    [DataRow("de-AT", "12", "3400.50")]
+    [DataRow("en-US", "\"12\"", "\"3400.50\"")]
+    [DataRow("de-AT", "\"12\"", "\"3400.50\"")]
+    public void Whole_karma_and_fractional_nuyen_survive_native_conversion(string culture, string karma, string nuyen)
+    {
+        XElement xml = Convert(Fixture(karma, nuyen), culture);
+        Assert.AreEqual("12", xml.Element("karma")?.Value);
+        Assert.AreEqual("3400.50", xml.Element("nuyen")?.Value);
+    }
+
+    [DataTestMethod]
+    [DataRow("en-US", "12.75", "3400.50", "karma")]
+    [DataRow("de-AT", "12.75", "3400.50", "karma")]
+    [DataRow("en-US", "\"12.75\"", "\"3400.50\"", "karma")]
+    [DataRow("de-AT", "\"12.75\"", "\"3400.50\"", "karma")]
+    [DataRow("en-US", "\"bad\"", "3400.50", "karma")]
+    [DataRow("de-AT", "\"bad\"", "3400.50", "karma")]
+    [DataRow("en-US", "12", "\"3400,50\"", "nuyen")]
+    [DataRow("de-AT", "12", "\"3400,50\"", "nuyen")]
+    public void Invalid_balances_are_refused_instead_of_silently_zeroed(string culture, string karma, string nuyen, string field)
+    {
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => Convert(Fixture(karma, nuyen), culture));
+        StringAssert.Contains(error.Message, $"'{field}'");
+        StringAssert.Contains(error.Message, karma.Contains("12.75", StringComparison.Ordinal) ? "whole number" : "invariant decimal");
+    }
+
+    [DataTestMethod]
+    [DataRow("en-US", "metatype")]
+    [DataRow("de-AT", "metatype")]
+    [DataRow("en-US", "hloVersion")]
+    [DataRow("de-AT", "hloVersion")]
+    [DataRow("en-US", "exportVersion")]
+    [DataRow("de-AT", "exportVersion")]
+    public void Incomplete_imports_identify_the_missing_field(string culture, string field)
+    {
+        JsonNode json = JsonNode.Parse(Fixture("12", "3400.50"))!;
+        JsonNode container = field == "metatype" ? json["actors"]!["actor.1"]!["gameValues"]! : json["metadata"]!;
+        Assert.IsTrue(container.AsObject().Remove(field));
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => Convert(json.ToJsonString(), culture));
+        StringAssert.Contains(error.Message, $"'{field}' is required");
     }
 }

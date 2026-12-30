@@ -142,8 +142,13 @@ public static class ServiceCollectionDesktopRuntimeExtensions
         // map as well. Do not persist process-local owner authorization stamps.
         // Both recovery stores reuse the state root captured at registration so a
         // later provider resolution cannot pick up a different installation's root.
+        bool observeRecovery = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6OfflineRecoverMismatchEnvironmentVariable));
         services.TryAddSingleton<ISr6CareerAttributeRecoveryStore>(_ =>
-            new FileSr6CareerAttributeRecoveryStore(Path.Combine(effectiveStateRoot, "sr6-attribute-recovery")));
+        {
+            var store = new FileSr6CareerAttributeRecoveryStore(Path.Combine(effectiveStateRoot, "sr6-attribute-recovery"));
+            return observeRecovery ? new CountingSr6CareerAttributeRecoveryStore(store) : store;
+        });
         services.TryAddSingleton<ICareerGearPurchaseRecoveryStore>(_ =>
             new FileCareerGearPurchaseRecoveryStore(Path.Combine(effectiveStateRoot, "career-gear-purchase-recovery")));
         services.TryAddSingleton<ICareerGearPurchaseOwnerScope, CareerGearPurchaseOwnerScope>();
