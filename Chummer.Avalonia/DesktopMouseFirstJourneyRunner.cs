@@ -16045,6 +16045,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + " karma=" + heroLabKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + " nuyen=" + heroLabNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + " error=" + (heroLabState.Error ?? "none"));
+            string heroLabStateError = heroLabState.Error;
             // ---- (3b) gen53 item 1: balance matrix (ask: 12 Karma + 3400.50
             // Nuyen, JSON number AND string, en-US and de-AT) + the fractional
             // 12.75 refusal probe. Hard assertions cover the culture-invariant
@@ -16146,6 +16147,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 heroLabWorkspaceId: heroLabWorkspaceId,
                 heroLabBalances: heroLabKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
                     + "/" + heroLabNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                heroLabError: heroLabStateError,
                 heroLabMatrix: heroLabMatrixDisclosure,
                 heroLabFractionalRefused: heroLabFractionalRefused.ToString(),
                 heroLabFractionalError: heroLabFractionalError,
@@ -16366,6 +16368,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         string? chum6ReceiptWorkspaceId = null;
         string? heroLabReceiptWorkspaceId = null;
         string? heroLabMatrixReceipt = null;
+        string? heroLabErrorReceipt = null;
         bool heroLabFractionalRefusedReceipt = false;
         string? receiptError = null;
         string? phase2ReceiptPath = Environment.GetEnvironmentVariable(
@@ -16386,6 +16389,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     && h.ValueKind == System.Text.Json.JsonValueKind.String ? h.GetString() : null;
                 heroLabMatrixReceipt = root.TryGetProperty("heroLabMatrix", out System.Text.Json.JsonElement mx)
                     && mx.ValueKind == System.Text.Json.JsonValueKind.String ? mx.GetString() : null;
+                heroLabErrorReceipt = root.TryGetProperty("heroLabError", out System.Text.Json.JsonElement he)
+                    && he.ValueKind == System.Text.Json.JsonValueKind.String ? he.GetString() : null;
                 heroLabFractionalRefusedReceipt = root.TryGetProperty("heroLabFractionalRefused", out System.Text.Json.JsonElement fr)
                     && fr.ValueKind == System.Text.Json.JsonValueKind.String
                     && string.Equals(fr.GetString(), "True", StringComparison.OrdinalIgnoreCase);
@@ -16477,6 +16482,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         // ---------- gen49 item 2: fresh-process readback of the Hero Lab import ----------
         // The HLO import minted its own distinct SR6 workspace in phase 2 and the
         // corrected whole balances (12 karma / 3400.50 nuyen) plus the four-leg
+        // matrix. On a package whose HLO activation is refused the readback is
+        // BLOCKED (recorded, never silently reopened via the stale id).
         // matrix must survive the import -> save -> fresh-process reopen chain.
         string? heroLabWorkspaceId = heroLabReceiptWorkspaceId;
         string? heroLabRuleset = null;
@@ -16490,7 +16497,16 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             && !string.Equals(heroLabWorkspaceId, bundleWorkspaceId, StringComparison.Ordinal)
             && !string.Equals(heroLabWorkspaceId, chum6WorkspaceId, StringComparison.Ordinal)
             && !string.Equals(heroLabWorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal);
-        if (!string.IsNullOrWhiteSpace(heroLabWorkspaceId))
+        if (!string.IsNullOrWhiteSpace(heroLabErrorReceipt))
+        {
+            // Sealed-package blocker: the original HLO import never activated,
+            // so the receipt workspace id is the stale previous workspace.
+            // Never reopen it as HLO evidence; record the blocker and let the
+            // positive assertions fail honestly (no relaxation).
+            heroLabLoadError = heroLabErrorReceipt;
+            RecordStep(steps, "sr6 phase 3 heroLab readback BLOCKED on this package (import error: " + heroLabErrorReceipt + ")");
+        }
+        else if (!string.IsNullOrWhiteSpace(heroLabWorkspaceId))
         {
             try
             {
