@@ -770,6 +770,13 @@ WINDOWS_EXPORT_BLOBS = {
 }
 
 
+# About shows the version of the installed desktop build. Scope this entry
+# to the reviewed dialog on the exact publication base.
+ABOUT_VERSION_BASE = "d4f017dd1786a9370c508c0f180642ddd4ecc400"
+ABOUT_VERSION_BLOBS = {
+    "Chummer.Avalonia/DesktopAboutWindow.cs": "f0af6b8443ccff075759361667fb4dc85b51a07c",
+}
+
 # Friday Origin, ALICE handoff and amended transfer checks from PRs 672–674.
 # Ready for Tonight, reviewed on the exact ALICE handoff base.
 READY_ROUTES_BASE = "4adc3cb82ed18993aadd4750177a5c4c134077dd"
@@ -1171,6 +1178,7 @@ def diff_rows(repo_root: Path, base: str, target: str) -> list[dict[str, Any]]:
                 FRIDAY_ORIGIN_BASE: FRIDAY_ORIGIN_BLOBS,
                 ALICE_REVIEW_BASE: ALICE_REVIEW_BLOBS,
                 ALICE_NOTES_BASE: ALICE_NOTES_BLOBS,
+                ABOUT_VERSION_BASE: ABOUT_VERSION_BLOBS,
                 READY_ROUTES_BASE: READY_ROUTES_BLOBS,
             }.get(base, {})
             if (relative not in reviewed_sources

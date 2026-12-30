@@ -12,14 +12,13 @@ internal sealed class DesktopAboutWindow : Window
 {
     public DesktopAboutWindow()
     {
-        Title = "About Chummer6";
+        AboutAssemblyProjection projection = BuildProjection();
+        Title = $"About Chummer6 · {projection.Version}";
         Width = 784;
         Height = 561;
         MinWidth = 720;
         MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-
-        AboutAssemblyProjection projection = BuildProjection();
 
         Content = DesktopShellTheme.CreateWindowSurface(
             new Grid
@@ -32,7 +31,14 @@ internal sealed class DesktopAboutWindow : Window
                 {
                     BuildLogoPanel(),
                     BuildTextBlock(projection.Product, fontSize: 18, fontWeight: FontWeight.SemiBold).At(0, 1),
-                    BuildTextBlock($"Version {projection.Version}").At(1, 1),
+                    new SelectableTextBlock
+                    {
+                        Name = "AboutVersion",
+                        Text = $"Version {projection.Version}",
+                        FontSize = 15,
+                        FontWeight = FontWeight.SemiBold,
+                        TextWrapping = TextWrapping.Wrap
+                    }.At(1, 1),
                     BuildTextBlock(projection.Copyright).At(2, 1),
                     BuildTextBlock(projection.Company).At(3, 1),
                     BuildReadOnlyPanel(projection.Description).At(4, 1),
@@ -110,12 +116,14 @@ internal sealed class DesktopAboutWindow : Window
 
     private static AboutAssemblyProjection BuildProjection()
     {
-        Assembly assembly = Assembly.GetEntryAssembly() ?? typeof(DesktopAboutWindow).Assembly;
+        // The Avalonia project carries the release stamp even when a separate host launches it.
+        Assembly assembly = typeof(DesktopAboutWindow).Assembly;
         string product = assembly.GetCustomAttribute<AssemblyProductAttribute>()?.Product?.Trim()
             ?? "Chummer6";
-        string version = ReadAssemblyMetadata(assembly, "ChummerDesktopReleaseVersion")
-            ?? assembly.GetName().Version?.ToString()
-            ?? "dev";
+        string version = ResolveVersion(
+            ReadAssemblyMetadata(assembly, "ChummerDesktopReleaseVersion"),
+            assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
+            assembly.GetName().Version);
         string? description = assembly.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description?.Trim();
         if (string.IsNullOrWhiteSpace(description))
         {
@@ -142,6 +150,15 @@ internal sealed class DesktopAboutWindow : Window
             Copyright: copyright,
             Contributors: "Thank you to all GitHub contributors, testers, and table crews keeping Chummer usable.",
             Disclaimer: "Chummer is community software. Shadowrun and related marks remain the property of their respective owners.");
+    }
+
+    internal static string ResolveVersion(string? release, string? informational, Version? assemblyVersion)
+    {
+        if (!string.IsNullOrWhiteSpace(release))
+            return release.Trim();
+        if (!string.IsNullOrWhiteSpace(informational))
+            return informational.Trim();
+        return assemblyVersion?.ToString() ?? "dev";
     }
 
     private static string? ReadAssemblyMetadata(Assembly assembly, string key)
