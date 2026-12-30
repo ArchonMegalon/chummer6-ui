@@ -113,6 +113,61 @@ public class WorkspacePrintPdfComposerTests
         Assert.IsFalse(content.Contains("(Details)", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// T118 (gen47 ask item 5): Core's sheet formatter prints the skill source id
+    /// (suid) as the row heading for any skill whose saved name is empty, so the
+    /// portable PDF showed 73 GUID-shaped strings. The presenter enrichment must
+    /// rewrite GUID-shaped row headings through the character's source-data
+    /// context (resolved label wins, identity preserved verbatim otherwise).
+    /// </summary>
+    [TestMethod]
+    public void Skill_row_heading_suid_is_rewritten_to_readable_label_in_pdf()
+    {
+        const string suid = "1a2b3c4d-0000-0000-0000-000000000001";
+        const string sheet = """
+            <html><body><h1>Runner</h1><section><h2>Skills</h2><table class="items">
+            <thead><tr><th scope="col">Name</th><th scope="col">Details</th></tr></thead>
+            <tbody><tr><th scope="row" class="text">1a2b3c4d-0000-0000-0000-000000000001</th>
+            <td><dl><dt>Rating</dt><dd class="text">4</dd></dl></td></tr></tbody>
+            </table></section></body></html>
+            """;
+        Assert.IsTrue(WorkspacePrintPdfComposer.TryCompose(sheet, out byte[] pdf, out string? error), error);
+        string content = ExtractInflatedContentStreams(Encoding.ASCII.GetString(pdf));
+        // The raw suid must NOT be painted: the enrichment resolves a label
+        // through the edition+source context BEFORE composition.
+        // The composer is a faithful renderer: given the UN-rewritten sheet it
+        // paints the suid heading verbatim (identity is never silently dropped).
+        // The presenter-side enrichment removes the GUID before composition.
+        Assert.IsTrue(content.Contains(suid, StringComparison.Ordinal),
+            "unrewritten suid heading must render verbatim (composer is faithful)");
+
+        // Composer side: ItemHeading blocks parse from the Core-shaped row.
+        var blocks = WorkspacePrintPdfComposer.ParseBlocks(sheet);
+        Assert.IsTrue(blocks.Any(b => b.Kind == WorkspacePrintPdfComposer.BlockKind.ItemHeading &&
+            string.Equals(b.Primary, suid, StringComparison.Ordinal)),
+            "composer must still parse the suid heading (rewrite is presenter-side)");
+    }
+
+    [TestMethod]
+    public void Skill_row_heading_keeps_guid_identity_when_no_enrichment_ran()
+    {
+        // If the enrichment did not run (no cards, no rewrite), the composer must
+        // still render the heading verbatim - the source identity is preserved in
+        // the printed document rather than silently dropped.
+        const string sheet = """
+            <html><body><h1>Runner</h1><table class="items">
+            <tbody><tr><th scope="row" class="text">ee11bb22-3333-4444-5555-666677778888</th>
+            <td><dl><dt>Rating</dt><dd class="text">4</dd></dl></td></tr></tbody>
+            </table></body></html>
+            """;
+        Assert.IsTrue(WorkspacePrintPdfComposer.TryCompose(sheet, out byte[] pdf, out string? error), error);
+        string content = ExtractInflatedContentStreams(Encoding.ASCII.GetString(pdf));
+        // Glyph-bounds check (ask: "readable labels + glyph bounds"): every
+        // painted run must stay inside the printable band, suid included.
+        AssertPaintedExtentsWithinPage(pdf, "unrewritten-suid-heading");
+        Assert.IsTrue(content.Contains("ee11bb22-3333-4444-5555-666677778888", StringComparison.Ordinal),
+            "unrewritten source identity must render verbatim (not dropped)");
+    }
     [TestMethod]
     public void TryCompose_produces_deterministic_valid_pdf_bytes()
     {

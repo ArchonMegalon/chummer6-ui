@@ -1547,6 +1547,42 @@ public class CharacterOverviewPresenterTests
         StringAssert.Contains(payload, "unresolved skill (1a2b3c4d)");
         Assert.IsFalse(payload.Contains("Gymnastics"), "No catalog authority: no catalog name may appear.");
     }
+    [TestMethod]
+    public async Task Print_enrichment_rewrites_guid_row_headings_in_base_html_through_source_context()
+    {
+        // Gen47 ask item 5: Core's base HTML prints the suid as the row heading for
+        // unnamed skills (the real PDF carried 73 GUID-shaped headings). The
+        // enrichment must rewrite those GUID-shaped <th scope="row"> headings
+        // through the SAME edition+source context as the value cards.
+        PrintSectionFakeClient client = new();
+        client.SeedDocument("ws-1", "<character><name>Troy</name></character>");
+        client.PrintHtmlSeed = """
+            <!DOCTYPE html><html><head><title>Troy</title></head><body><h1>Troy</h1>
+            <section><h2>Skills</h2><table class="items">
+            <thead><tr><th scope="col">Name</th><th scope="col">Details</th><th scope="col">Notes</th></tr></thead>
+            <tbody>
+            <tr><th scope="row" class="text">1a2b3c4d-0000-0000-0000-000000000001</th><td>Rating 4</td><td></td></tr>
+            <tr><th scope="row" class="text">9f8e7d6c-0000-0000-0000-000000000002</th><td>Rating 2</td><td></td></tr>
+            </tbody></table></section></body></html>
+            """;
+        var presenter = new CharacterOverviewPresenter(
+            client,
+            characterSourceDataResolver: new CatalogSkillNameResolver());
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        await presenter.ExecuteCommandAsync("print_character", CancellationToken.None);
+
+        Assert.IsNull(presenter.State.Error);
+        Assert.IsNotNull(presenter.State.PendingPrint);
+        string payload = Encoding.UTF8.GetString(Convert.FromBase64String(presenter.State.PendingPrint!.ContentBase64));
+        StringAssert.Contains(payload, "<th scope=\"row\" class=\"text\">Gymnastics</th>");
+        StringAssert.Contains(payload, "<th scope=\"row\" class=\"text\">custom-label</th>");
+        Assert.IsFalse(payload.Contains("1a2b3c4d-0000-0000-0000-000000000001</th>", StringComparison.Ordinal),
+            "first GUID row heading must be rewritten to the catalog label");
+        Assert.IsFalse(payload.Contains("9f8e7d6c-0000-0000-0000-000000000002</th>", StringComparison.Ordinal),
+            "second GUID row heading must be rewritten to the custom label");
+    }
+
 
     private sealed class RewardSourceResolver : ICharacterSourceDataResolver
     {
@@ -7561,6 +7597,8 @@ public class CharacterOverviewPresenterTests
     internal class FakeChummerClient : IChummerClient
     {
 
+        /// <summary>T118: optional print-HTML override; null keeps the default shape.</summary>
+        public string? PrintHtmlSeed;
         private string _name = "Troy Simmons";
         private string _alias = "BLUE";
 
@@ -8670,7 +8708,7 @@ public class CharacterOverviewPresenterTests
             PrintCalls++;
             SeedWorkspace(id.Value, _name, _alias);
 
-            string html = $"<!DOCTYPE html><html><head><title>{_name}</title></head><body><h1>{_name}</h1><p>{_alias}</p></body></html>";
+            string html = PrintHtmlSeed ?? $"<!DOCTYPE html><html><head><title>{_name}</title></head><body><h1>{_name}</h1><p>{_alias}</p></body></html>";
             byte[] payloadBytes = Encoding.UTF8.GetBytes(html);
             return Task.FromResult(new CommandResult<WorkspacePrintReceipt>(
                 Success: true,
