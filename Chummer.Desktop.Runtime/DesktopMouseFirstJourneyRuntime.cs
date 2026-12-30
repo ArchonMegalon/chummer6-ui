@@ -1099,6 +1099,20 @@ public static class DesktopMouseFirstJourneyRuntime
     public static bool Sr6PlayRestartExportPhase2 =>
         string.Equals(Environment.GetEnvironmentVariable(Sr6PlayRestartExportPhaseEnvironmentVariable), "2", StringComparison.Ordinal);
 
+    public static bool Sr6PlayRestartExportPhase3 =>
+        string.Equals(Environment.GetEnvironmentVariable(Sr6PlayRestartExportPhaseEnvironmentVariable), "3", StringComparison.Ordinal);
+
+    /// <summary>
+    /// T118 gen48 item 1 phase-3 handoff: the original (pre-reimport) workspace id
+    /// recorded by phase 2, so the readback leg can prove the original was left
+    /// unchanged. Soft accessor: null when the leg is not running phase 3.
+    /// </summary>
+    public static string? TryGetSr6BundleOriginalWorkspaceId()
+    {
+        string? value = Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR6_BUNDLE_ORIGINAL_WORKSPACE");
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
     /// <summary>
     /// WIN-008 item 1: writes the native PDF save leg's durable facts so the
     /// harness can run an INDEPENDENT extraction (render + text) on the
@@ -1269,7 +1283,12 @@ public static class DesktopMouseFirstJourneyRuntime
         long? exportBytes,
         string rulesetId,
         string? characterAlias,
-        string? karmaValue)
+        string? karmaValue,
+        string? bundleWorkspaceId = null,
+        string? originalWorkspaceId = null,
+        string? bundleReimportError = null,
+        string? corruptedBundleError = null,
+        string? bundleSavedRevision = null)
     {
         string? path = Environment.GetEnvironmentVariable(Sr6PlayRestartExportReceiptEnvironmentVariable);
         if (string.IsNullOrWhiteSpace(path))
@@ -1291,6 +1310,11 @@ public static class DesktopMouseFirstJourneyRuntime
             rulesetId,
             characterAlias,
             karmaValue,
+            bundleWorkspaceId,
+            originalWorkspaceId,
+            bundleReimportError,
+            corruptedBundleError,
+            bundleSavedRevision,
             writtenAtUtc = DateTime.UtcNow.ToString("o"),
         };
         string json = System.Text.Json.JsonSerializer.Serialize(

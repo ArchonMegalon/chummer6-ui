@@ -1,4 +1,4 @@
-using Chummer.Contracts.Presentation;
+﻿using Chummer.Contracts.Presentation;
 using Chummer.Application.Owners;
 using Chummer.Contracts.Rulesets;
 using Chummer.Contracts.Workspaces;
@@ -52,6 +52,21 @@ public sealed partial class CharacterOverviewPresenter
 
     private async Task<WorkspaceImportDocument> ResolveImportDocumentAsync(WorkspaceImportDocument document, CancellationToken ct)
     {
+        // T118 gen48 item 1: a blank-ruleset Json import whose content root is a
+        // NativeWorkspace portable-bundle envelope is envelope-driven: the blank
+        // outer ruleset must reach Core untouched so Core falls back to the
+        // envelope's own ruleset (Core 304 Import envelope fallback). Anything
+        // else (active-workspace ruleset / bootstrap) is a forced format hint
+        // that Core fails closed on for envelope payloads - the exact refusal
+        // the ask disallows (FromUtf8Bytes(bytes, string.Empty, receipt.Format)
+        // route).
+        if (document.Format == WorkspaceDocumentFormat.Json
+            && RulesetDefaults.NormalizeOptional(document.RulesetId) is null
+            && IsPortableBundleEnvelope(document.Content))
+        {
+            return document;
+        }
+
         IReadOnlyList<OpenWorkspaceState> openWorkspaces = State.OpenWorkspaces ?? [];
         IReadOnlyList<AppCommandDefinition> commands = State.Commands ?? [];
         IReadOnlyList<NavigationTabDefinition> navigationTabs = State.NavigationTabs ?? [];
@@ -91,6 +106,36 @@ public sealed partial class CharacterOverviewPresenter
             throw new InvalidOperationException("Workspace ruleset is required.");
 
         return new WorkspaceImportDocument(document.Content, bootstrapRulesetId, document.Format);
+    }
+
+    /// <summary>
+    /// True when the Json content root object carries a NativeWorkspace member,
+    /// i.e. the document is a portable workspace bundle exported by Core (the
+    /// export receipt's Format=Json + NativeWorkspace root shape).
+    /// </summary>
+    private static bool IsPortableBundleEnvelope(string content)
+    {
+        // Bounded probe: the envelope marker sits in the root object, so scanning
+        // the first 4 KiB is sufficient and avoids parsing the whole document.
+        int window = Math.Min(content.Length, 4096);
+        for (int i = 0; i < window; i++)
+        {
+            if (content[i] != '"')
+            {
+                continue;
+            }
+            int end = content.IndexOf('"', i + 1);
+            if (end < 0 || end > window)
+            {
+                continue;
+            }
+            if (string.Equals(content.Substring(i + 1, end - i - 1), "NativeWorkspace", StringComparison.Ordinal))
+            {
+                return true;
+            }
+            i = end;
+        }
+        return false;
     }
 
     private static string? TryDetectImportRulesetId(WorkspaceImportDocument document)

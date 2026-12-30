@@ -15531,8 +15531,14 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         Action recordPointerAction)
     {
         bool phase2 = DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportPhase2;
-        string phase = phase2 ? "2" : "1";
+        bool phase3 = DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportPhase3;
+        string phase = phase2 ? "2" : (phase3 ? "3" : "1");
         RecordStep(steps, "sr6 play/restart/export leg: phase " + phase + " begins");
+
+        if (phase3)
+        {
+            return await ExerciseSr6BundleReadbackPhaseAsync(window, context, steps, screenshotPaths, ct);
+        }
 
         if (!phase2)
         {
@@ -15811,21 +15817,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             bool exportLooksSr6 = exportText.Contains("sr6", StringComparison.OrdinalIgnoreCase);
             RecordStep(steps, "sr6 phase 2: saveAs SR6 markers " + (saveAsLooksSr6 ? "found" : "not found") + "; export SR6 markers " + (exportLooksSr6 ? "found" : "not found"));
 
-            DesktopMouseFirstJourneyRuntime.WriteSr6PlayRestartExportReceipt(
-                workspaceId: savedWorkspaceId,
-                savedRevision: savedRevisionPhase2,
-                phase: "2",
-                playAdmitted: null,
-                playRefusalReason: null,
-                saveAsFileName: Path.GetFileName(savedSaveAsPath!),
-                saveAsBytes: new FileInfo(savedSaveAsPath!).Length,
-                exportFileName: Path.GetFileName(savedExportPath!),
-                exportBytes: new FileInfo(savedExportPath!).Length,
-                rulesetId: "sr6",
-                characterAlias: "G41S6",
-                karmaValue: null);
-            RecordStep(steps, "sr6 phase 2 receipt written");
-            // ---------- T108 item 4: re-import legs ----------
+            // ---------- T108 item 4 + gen48 item 1: re-import legs ----------
             // (1) .chum6 re-import: NativeXml + ruleset detection -> NEW SR6 workspace.
             // (2) Bundle JSON re-import attempt: export-only in Core 219 -> typed fail-closed error recorded.
             // (3) Hero Lab Online SR6 JSON import: Json format + explicit sr6 -> NEW SR6 workspace.
@@ -15846,17 +15838,65 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + " separate=" + chum6ReimportNewWorkspace
                 + " error=" + (reimportChum6State.Error ?? "none"));
 
-            // ---- (2) bundle JSON re-import attempt (expect typed fail-closed refusal) ----
+            // ---- (2) portable bundle re-import: envelope-driven success route ----
+            // The export receipt stamps Format=Json on the portable bundle; the
+            // correct re-import is FromUtf8Bytes(bytes, string.Empty, receipt.Format)
+            // (blank outer ruleset) so Core falls back to the envelope's own ruleset
+            // (Core 304 Import envelope fallback). The presenter's envelope pass-through
+            // keeps the blank ruleset intact (forced SR6 hints are the refusal the ask
+            // disallows). A separate corrupted-input leg keeps a typed refusal pinned.
             await window.ImportJsonPayloadForAutomationAsync(
                 bundlePayloadBytes,
-                "sr6",
+                string.Empty,
                 "portable export bundle",
                 CancellationToken.None);
             CharacterOverviewState reimportBundleState = window.SnapshotStateForAutomation();
-            string? bundleReimportError = reimportBundleState.Error;
-            bool bundleReimportRefused = !string.IsNullOrEmpty(bundleReimportError);
-            RecordStep(steps, "sr6 phase 2 reimport bundle: refused=" + bundleReimportRefused
-                + " error=" + (bundleReimportError ?? "none"));
+            string? bundleReimportWorkspaceId = reimportBundleState.WorkspaceId?.Value;
+            string? bundleReimportRuleset = reimportBundleState.OpenWorkspaces?.FirstOrDefault(
+                w => string.Equals(w.Id.Value, bundleReimportWorkspaceId, StringComparison.Ordinal))?.RulesetId;
+            bool bundleReimportNewWorkspace = !string.IsNullOrEmpty(bundleReimportWorkspaceId)
+                && !string.Equals(bundleReimportWorkspaceId, reimportOriginalWorkspaceId, StringComparison.Ordinal)
+                && !string.Equals(bundleReimportWorkspaceId, chum6ReimportWorkspaceId, StringComparison.Ordinal);
+            RecordStep(steps, "sr6 phase 2 reimport bundle: workspace=" + (bundleReimportWorkspaceId ?? "NONE")
+                + " ruleset=" + (bundleReimportRuleset ?? "?")
+                + " separate=" + bundleReimportNewWorkspace
+                + " error=" + (reimportBundleState.Error ?? "none"));
+
+            // Explicit save of the imported bundle workspace (the ask requires an
+            // explicit save before the fresh-process readback): the bundle workspace
+            // is the active workspace right after its import, so the ordinary save
+            // command persists it for the phase-3 restart.
+            await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+            await WaitForAsync(
+                steps,
+                "bundle reimport save settled (ContentRevision == SavedRevision > 0)",
+                () =>
+                {
+                    CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                    return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+                },
+                ct);
+            long bundleSavedRevisionPhase2 = window.SnapshotStateForAutomation().SavedRevision;
+            RecordStep(steps, "sr6 phase 2 bundle reimport saved revision " + bundleSavedRevisionPhase2);
+
+            // ---- (2b) corrupted-bundle refusal leg: same bytes truncated -> typed error, no new workspace ----
+            byte[] corruptedBundleBytes = bundlePayloadBytes.Length > 64
+                ? bundlePayloadBytes[..^16]
+                : bundlePayloadBytes;
+            await window.ImportJsonPayloadForAutomationAsync(
+                corruptedBundleBytes,
+                string.Empty,
+                "corrupted portable export bundle",
+                CancellationToken.None);
+            CharacterOverviewState corruptedBundleState = window.SnapshotStateForAutomation();
+            string? corruptedBundleError = corruptedBundleState.Error;
+            string? corruptedBundleWorkspaceId = corruptedBundleState.WorkspaceId?.Value;
+            bool corruptedBundleRefused = !string.IsNullOrEmpty(corruptedBundleError);
+            bool corruptedBundleNoNewWorkspace = string.IsNullOrEmpty(corruptedBundleWorkspaceId)
+                || string.Equals(corruptedBundleWorkspaceId, bundleReimportWorkspaceId, StringComparison.Ordinal);
+            RecordStep(steps, "sr6 phase 2 corrupted bundle: refused=" + corruptedBundleRefused
+                + " workspace=" + (corruptedBundleWorkspaceId ?? "NONE")
+                + " error=" + (corruptedBundleError ?? "none"));
             await window.ReloadStateForAutomationAsync(CancellationToken.None);
             // ---- (3) Hero Lab Online SR6 import through the real Json route ----
             // The committed Core fixture (sr6-starter.hlo.json,
@@ -15969,6 +16009,26 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + " error=" + (heroLabState.Error ?? "none"));
             await window.ReloadStateForAutomationAsync(CancellationToken.None);
 
+            DesktopMouseFirstJourneyRuntime.WriteSr6PlayRestartExportReceipt(
+                workspaceId: savedWorkspaceId,
+                savedRevision: savedRevisionPhase2,
+                phase: "2",
+                playAdmitted: null,
+                playRefusalReason: null,
+                saveAsFileName: Path.GetFileName(savedSaveAsPath!),
+                saveAsBytes: new FileInfo(savedSaveAsPath!).Length,
+                exportFileName: Path.GetFileName(savedExportPath!),
+                exportBytes: new FileInfo(savedExportPath!).Length,
+                rulesetId: "sr6",
+                characterAlias: "G41S6",
+                karmaValue: null,
+                bundleWorkspaceId: bundleReimportWorkspaceId,
+                originalWorkspaceId: reimportOriginalWorkspaceId,
+                bundleReimportError: reimportBundleState.Error,
+                corruptedBundleError: corruptedBundleError,
+                bundleSavedRevision: bundleSavedRevisionPhase2.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            RecordStep(steps, "sr6 phase 2 receipt written (bundle handoff recorded)");
+
             return EvidenceForPhase(
                 "sr6_play_restart_export",
                 "2",
@@ -15984,19 +16044,153 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     ["sr6_chum6_reimported_new_workspace"] = chum6ReimportNewWorkspace,
                     ["sr6_chum6_reimport_ruleset_sr6"] = string.Equals(chum6ReimportRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
                     ["sr6_chum6_reimport_error_free"] = string.IsNullOrEmpty(reimportChum6State.Error),
-                    ["sr6_bundle_reimport_refused"] = bundleReimportRefused,
-                    ["sr6_bundle_refusal_typed"] = bundleReimportRefused && (bundleReimportError ?? "").Contains("format", StringComparison.OrdinalIgnoreCase) || (bundleReimportError ?? "").Contains("Hero Lab", StringComparison.OrdinalIgnoreCase),
+                    ["sr6_bundle_reimported_new_workspace"] = bundleReimportNewWorkspace,
+                    ["sr6_bundle_reimport_ruleset_sr6"] = string.Equals(bundleReimportRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                    ["sr6_bundle_reimport_error_free"] = string.IsNullOrEmpty(reimportBundleState.Error),
+                    ["sr6_corrupted_bundle_refused"] = corruptedBundleRefused,
+                    ["sr6_corrupted_bundle_no_new_workspace"] = corruptedBundleNoNewWorkspace,
                     ["sr6_herolab_imported_new_workspace"] = heroLabNewWorkspace,
                     ["sr6_herolab_ruleset_sr6"] = string.Equals(heroLabRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
                     ["sr6_herolab_error_free"] = string.IsNullOrEmpty(heroLabState.Error),
                 },
-                "Phase 2 complete: fresh process loaded the saved SR6 career (restart), exported native save-as + portable bundle (same-edition SR6 identity verified), re-imported the native .chum6 into a separate SR6 workspace, recorded the typed fail-closed refusal of the export-only portable bundle (Core 219 capability boundary), and imported the Hero Lab Online SR6 fixture through the real Json route into a further separate SR6 workspace.");
+                "Phase 2 complete: fresh process loaded the saved SR6 career (restart), exported native save-as + portable bundle (same-edition SR6 identity verified), re-imported the native .chum6 into a separate SR6 workspace, re-imported the portable export bundle through the envelope-driven blank-ruleset route (Core 304 roundtrip contract) into a further separate SR6 workspace, kept a typed refusal pinned for a corrupted bundle, and imported the Hero Lab Online SR6 fixture through the real Json route into a further separate SR6 workspace.");
         }
         finally
         {
             MainWindowDesktopFileCoordinator.SaveDownloadOverride = null;
             MainWindowDesktopFileCoordinator.SaveExportOverride = null;
         }
+    }
+
+    /// <summary>
+    /// T118 gen48 item 1 phase 3: fresh-process readback of the bundle-reimported
+    /// SR6 workspace (edition/ruleset preserved, saved clean) plus proof that the
+    /// original pre-reimport workspace was left unchanged. Handoff ids come from
+    /// the phase-2 receipt (bundleWorkspaceId; workspaceId is the original).
+    /// </summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr6BundleReadbackPhaseAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct)
+    {
+        string? bundleWorkspaceId = null;
+        string? receiptOriginalWorkspaceId = null;
+        string? receiptError = null;
+        string? phase2ReceiptPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportReceiptEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(phase2ReceiptPath) && File.Exists(phase2ReceiptPath))
+        {
+            try
+            {
+                using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(phase2ReceiptPath));
+                System.Text.Json.JsonElement root = doc.RootElement;
+                bundleWorkspaceId = root.TryGetProperty("bundleWorkspaceId", out System.Text.Json.JsonElement b)
+                    && b.ValueKind == System.Text.Json.JsonValueKind.String ? b.GetString() : null;
+                receiptOriginalWorkspaceId = root.TryGetProperty("workspaceId", out System.Text.Json.JsonElement w)
+                    && w.ValueKind == System.Text.Json.JsonValueKind.String ? w.GetString() : null;
+            }
+            catch (Exception receiptFailure)
+            {
+                receiptError = "receipt parse failed: " + receiptFailure.Message;
+            }
+        }
+
+        // Preferred handoff: the explicit original-workspace env; fall back to the
+        // phase-2 receipt's workspaceId (the original pre-reimport workspace).
+        string? originalWorkspaceId = DesktopMouseFirstJourneyRuntime.TryGetSr6BundleOriginalWorkspaceId()
+            ?? receiptOriginalWorkspaceId;
+
+        if (string.IsNullOrWhiteSpace(bundleWorkspaceId))
+        {
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t118-phase3-receipt-missing");
+            return EvidenceForPhase(
+                "sr6_play_restart_export",
+                "3",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr6_phase3_receipt_available"] = false,
+                },
+                "Failed: phase 3 requires the phase-2 receipt bundle handoff (bundleWorkspaceId).");
+        }
+
+        // ---------- Fresh-process readback of the bundle workspace ----------
+        await LoadSavedWorkspaceForRewardLegAsync(window, steps, bundleWorkspaceId, ct);
+        CharacterOverviewState bundleState = window.SnapshotStateForAutomation();
+        CharacterWorkspaceId bundleLoadedId = bundleState.WorkspaceId
+            ?? throw new InvalidOperationException("Phase-3 readback did not leave the bundle workspace loaded.");
+        OpenWorkspaceState? bundleWorkspace = bundleState.Session.FindWorkspace(bundleLoadedId);
+        string? bundleRuleset = bundleWorkspace?.RulesetId;
+        long bundleContentRevision = bundleWorkspace?.ContentRevision ?? 0;
+        long bundleSavedRevision = bundleWorkspace?.SavedRevision ?? 0;
+        decimal bundleKarma = bundleState.Progress?.Karma ?? 0m;
+        decimal bundleNuyen = bundleState.Progress?.Nuyen ?? 0m;
+        string? bundleError = bundleState.Error;
+        RecordStep(steps, "sr6 phase 3 bundle readback: workspace=" + bundleWorkspaceId
+            + " ruleset=" + (bundleRuleset ?? "?")
+            + " revisions=" + bundleContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "/" + bundleSavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " karma=" + bundleKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " nuyen=" + bundleNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " error=" + (bundleError ?? "none"));
+
+        // ---------- Original workspace must be unchanged (still saved, clean) ----------
+        string? originalRuleset = null;
+        long originalContentRevision = 0;
+        long originalSavedRevision = 0;
+        string? originalLoadError = null;
+        bool originalLoaded = false;
+        if (!string.IsNullOrWhiteSpace(originalWorkspaceId))
+        {
+            try
+            {
+                await LoadSavedWorkspaceForRewardLegAsync(window, steps, originalWorkspaceId, ct);
+                CharacterOverviewState originalState = window.SnapshotStateForAutomation();
+                CharacterWorkspaceId originalLoadedId = originalState.WorkspaceId
+                    ?? throw new InvalidOperationException("Phase-3 readback did not leave the original workspace loaded.");
+                OpenWorkspaceState? originalWorkspace = originalState.Session.FindWorkspace(originalLoadedId);
+                originalLoaded = string.Equals(originalState.WorkspaceId?.Value, originalWorkspaceId, StringComparison.Ordinal);
+                originalRuleset = originalWorkspace?.RulesetId;
+                originalContentRevision = originalWorkspace?.ContentRevision ?? 0;
+                originalSavedRevision = originalWorkspace?.SavedRevision ?? 0;
+                originalLoadError = originalState.Error;
+            }
+            catch (Exception originalFailure)
+            {
+                originalLoadError = originalFailure.Message;
+            }
+        }
+        RecordStep(steps, "sr6 phase 3 original readback: workspace=" + (originalWorkspaceId ?? "NONE")
+            + " loaded=" + originalLoaded
+            + " ruleset=" + (originalRuleset ?? "?")
+            + " revisions=" + originalContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "/" + originalSavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " error=" + (originalLoadError ?? "none"));
+
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t118-phase3-readback");
+
+        bool bundleRulesetSr6 = string.Equals(bundleRuleset, "sr6", StringComparison.OrdinalIgnoreCase);
+        bool bundleSavedClean = bundleSavedRevision > 0 && bundleContentRevision == bundleSavedRevision;
+        bool originalClean = originalLoaded
+            && originalSavedRevision > 0
+            && originalContentRevision == originalSavedRevision;
+
+        return EvidenceForPhase(
+            "sr6_play_restart_export",
+            "3",
+            new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["sr6_phase3_receipt_available"] = true,
+                ["sr6_phase3_receipt_error_free"] = string.IsNullOrEmpty(receiptError),
+                ["sr6_phase3_bundle_loaded"] = string.Equals(bundleState.WorkspaceId?.Value, bundleWorkspaceId, StringComparison.Ordinal),
+                ["sr6_phase3_bundle_ruleset_sr6"] = bundleRulesetSr6,
+                ["sr6_phase3_bundle_saved_clean"] = bundleSavedClean,
+                ["sr6_phase3_bundle_error_free"] = string.IsNullOrEmpty(bundleError),
+                ["sr6_phase3_original_loaded"] = originalLoaded,
+                ["sr6_phase3_original_clean"] = originalClean,
+            },
+            "Phase 3 complete: fresh process reloaded the bundle-reimported SR6 workspace (ruleset sr6 preserved, saved clean) and the original pre-reimport workspace stayed saved and clean.");
     }
 
     private static DesktopUserJourneyWorkflowEvidence EvidenceForPhase(

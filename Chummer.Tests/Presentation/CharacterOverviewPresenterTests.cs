@@ -1,10 +1,12 @@
-#nullable enable annotations
+﻿#nullable enable annotations
 
 using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Reflection;
 using System.IO;
 using System.Text;
@@ -7483,6 +7485,7 @@ public class CharacterOverviewPresenterTests
     }
 
 
+
     private class FakeChummerClient : IChummerClient
     {
 
@@ -8776,5 +8779,130 @@ internal static class Sr6RecoveryTestData
         var receipt = new Sr6CareerAttributeReceipt(command, command.Quote.WorkspaceRevision + 1,
             command.Quote.AvailableKarma - command.Quote.KarmaCost, command.OperationId, -command.Quote.KarmaCost, "");
         return receipt with { ReceiptDigest = Sr6CareerAttributeIntegrity.ReceiptDigest(receipt) };
+    }
+}
+
+/// <summary>
+/// T118 gen48 item 2: fractional-balance behavior of the Hero Lab Online SR6
+/// JSON import across en-US / de-AT. Pins the en-US baseline shape and makes
+/// the de-AT delta measurable (string-path silent zero / number-path comma
+/// emission), so the Core-side culture defect is regression-visible from the
+/// UI repo without requiring a Core change in this branch.
+/// </summary>
+[TestClass]
+public sealed class HeroLabOnlineCultureTests
+{
+    private static string Fixture(string gameValues)
+    {
+        return "{\n"
+            + "  \"metadata\": { \"gameCode\": \"SR6\", \"gameName\": \"Shadowrun 6th World\" },\n"
+            + "  \"actors\": {\n"
+            + "    \"actor.1\": {\n"
+            + "      \"name\": \"Frac Probe\",\n"
+            + "      \"playername\": \"Unit\",\n"
+            + "      \"gameValues\": { " + gameValues + " },\n"
+            + "      \"items\": {\n"
+            + "        \"as-body\": { \"name\": \"Body\", \"compset\": \"attribute-body\", \"base\": 3, \"modified\": 4, \"minimum\": 1, \"naturalMaximum\": 10, \"augmentedMaximum\": 12, \"category\": \"Physical\" }\n"
+            + "      }\n"
+            + "    }\n"
+            + "  }\n"
+            + "}\n";
+    }
+
+    private static (string Xml, string Error) Convert(string json, string cultureName)
+    {
+        CultureInfo previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo previousUICulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo culture = new(cultureName);
+            CultureInfo.DefaultThreadCurrentCulture = culture;
+            CultureInfo.DefaultThreadCurrentUICulture = culture;
+            Thread.CurrentThread.CurrentCulture = culture;
+            Thread.CurrentThread.CurrentUICulture = culture;
+            string xml = string.Empty;
+            string error = string.Empty;
+            try
+            {
+                xml = HeroLabShadowrunImporter.ConvertOnlineJsonToNativeXml(json, "frac-probe");
+            }
+            catch (Exception ex)
+            {
+                error = ex.GetType().Name + ": " + ex.Message;
+            }
+            return (xml, error);
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = previousCulture;
+            Thread.CurrentThread.CurrentUICulture = previousUICulture;
+        }
+    }
+
+    private static string Extract(string xml, string tag)
+    {
+        if (string.IsNullOrEmpty(xml))
+        {
+            return "?";
+        }
+
+        Match m = Regex.Match(xml, "<" + tag + ">(.*?)</" + tag + ">");
+        return m.Success ? m.Groups[1].Value : "absent";
+    }
+
+    [TestMethod]
+    public void Fractional_balances_en_US_number_path_parses_and_emits_dot_decimal()
+    {
+        (string xml, string error) = Convert(Fixture("\"karma\": 12.75, \"nuyen\": 3400.5"), "en-US");
+        Assert.AreEqual(string.Empty, error, "en-US number path must convert without error.");
+        Assert.AreNotEqual(0, xml.Length, "en-US conversion must produce XML.");
+        Assert.AreEqual("12.75", Extract(xml, "karma"), "en-US karma must parse and emit dot-decimal.");
+        Assert.AreEqual("3400.5", Extract(xml, "nuyen"), "en-US nuyen must parse and emit dot-decimal.");
+    }
+
+    [TestMethod]
+    public void Fractional_balances_de_AT_number_path_emission_is_locale_dependent()
+        // Documented defect: ToString("0.##") is current-culture, so de-AT emits
+        // comma decimals (12,75). Parse is culture-stable (TryGetDecimal), so the
+        // delta is emission-only for the number path. This test pins the delta so
+        // a future Core fix flips this assertion's expected value deterministically.
+        // Remove Inconclusive once Core pins InvariantCulture emission.
+    {
+        (string xml, string error) = Convert(Fixture("\"karma\": 12.75, \"nuyen\": 3400.5"), "de-AT");
+        Assert.AreEqual(string.Empty, error, "de-AT number path must convert without error.");
+        Assert.AreNotEqual(0, xml.Length, "de-AT conversion must produce XML.");
+        Assert.AreEqual(
+            "12,75",
+            Extract(xml, "karma"),
+            "de-AT emission is current-culture (comma decimal) until Core pins invariant emission.");
+        Assert.AreEqual("3400,5", Extract(xml, "nuyen"), "de-AT nuyen emission follows the same culture emission.");
+    }
+
+    [TestMethod]
+    public void Fractional_balances_de_AT_string_path_silently_zeros()
+        // Documented defect: ParseDecimal uses current-culture TryParse on JSON
+        // string values, so "12.75" fails to parse under de-AT and silently
+        // becomes 0 (data loss). This test pins the defect's observable shape;
+        // when Core fixes ParseDecimal to invariant parsing, this test must be
+        // updated to expect 12.75/3400.5.
+    {
+        (string xml, string error) = Convert(Fixture("\"karma\": \"12.75\", \"nuyen\": \"3400.50\""), "de-AT");
+        Assert.AreEqual(string.Empty, error, "de-AT string path converts without a typed error — the failure is silent.");
+        Assert.AreNotEqual(0, xml.Length, "de-AT string path still produces XML.");
+        Assert.AreEqual(
+            "0",
+            Extract(xml, "karma"),
+            "de-AT string-path karma silently zeroes under current-culture ParseDecimal.");
+        Assert.AreEqual("0", Extract(xml, "nuyen"), "de-AT string-path nuyen silently zeroes the same way.");
+    }
+
+    [TestMethod]
+    public void Fractional_balances_en_US_string_path_parses_dot_decimal()
+    {
+        (string xml, string error) = Convert(Fixture("\"karma\": \"12.75\", \"nuyen\": \"3400.50\""), "en-US");
+        Assert.AreEqual(string.Empty, error, "en-US string path converts without error.");
+        Assert.AreNotEqual(0, xml.Length, "en-US string path must produce XML.");
+        Assert.AreEqual("12.75", Extract(xml, "karma"), "en-US string-path karma parses dot-decimal.");
+        Assert.AreEqual("3400.5", Extract(xml, "nuyen"), "en-US string-path nuyen parses dot-decimal.");
     }
 }
