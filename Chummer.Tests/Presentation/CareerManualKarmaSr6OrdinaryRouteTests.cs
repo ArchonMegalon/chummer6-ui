@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 using Chummer.Application.Characters;
@@ -39,6 +40,12 @@ public sealed class CareerManualKarmaSr6OrdinaryRouteTests
         + "<expenses><expense><guid>00000000-0000-0000-0000-000000000001</guid><date>2024-01-01T12:00:00</date>"
         + "<amount>1</amount><reason>Existing</reason><type>Karma</type><refund>False</refund></expense></expenses>"
         + "<customstate><karma>keep</karma></customstate></character>";
+
+    /// <summary>Pre-existing fixture expense guid (must never collide with a minted one).</summary>
+    private const string ExistingExpenseGuid = "00000000-0000-0000-0000-000000000001";
+
+    /// <summary>Normalization token for the mutation-minted expense guid.</summary>
+    private const string NormalizedExpenseGuid = "00000000-0000-0000-0000-00000000000A";
 
     [TestMethod]
     public void Sr6_ordinary_karma_gain_projects_and_applies_without_exchange_keys()
@@ -99,6 +106,73 @@ public sealed class CareerManualKarmaSr6OrdinaryRouteTests
         Assert.AreEqual(2, expenses.Length);
         Assert.AreEqual("5000", expenses[0].Element("amount")!.Value);
         Assert.AreEqual("Nuyen", expenses[0].Element("type")!.Value);
+    }
+
+    [TestMethod]
+    public void Sr6_ordinary_nuyen_fractional_balance_is_locale_invariant()
+    {
+        CareerManualNuyenEditorState editor = CareerManualNuyenEditorProjector.Project(
+            Sr6Xml, WorkspaceId, 9, NonResolvingResolver);
+
+        CultureInfo original = CultureInfo.CurrentCulture;
+        string? firstXml = null;
+        try
+        {
+            foreach (string locale in new[] { "de-DE", "fr-FR" })
+            {
+                CultureInfo.CurrentCulture = CultureInfo.CreateSpecificCulture(locale);
+                XElement root = XDocument.Parse(WorkspaceXmlMutationCatalog.ApplyCareerManualNuyenEdit(
+                    Sr6Xml,
+                    new CareerManualNuyenEditRequest(
+                        WorkspaceId,
+                        9,
+                        editor.Nuyen,
+                        CharacterCareerManualNuyenAction.Gain,
+                        101,
+                        50.25m,
+                        "Fractional salary",
+                        new DateTime(2023, 12, 1, 8, 30, 0),
+                        Refund: false,
+                        KarmaNuyenExchange: false,
+                        ForceCareerVisible: false),
+                    NonResolvingResolver)).Root!;
+
+                Assert.AreEqual("10050.7525", root.Element("nuyen")!.Value);
+                XElement[] expenses = root.Element("expenses")!.Elements("expense").ToArray();
+                Assert.AreEqual(2, expenses.Length);
+                Assert.AreEqual("50.7525", expenses[0].Element("amount")!.Value);
+                Assert.AreEqual("Nuyen", expenses[0].Element("type")!.Value);
+
+                // Each Apply call mints a fresh expense GUID; normalize it so the
+                // locale-invariance comparison isolates culture-sensitive output.
+                XElement newExpense = root.Element("expenses")!.Elements("expense")
+                    .Single(candidate =>
+                        candidate.Element("guid")!.Value != ExistingExpenseGuid);
+                newExpense.Element("guid")!.Value = NormalizedExpenseGuid;
+                string resultXml = root.ToString(SaveOptions.DisableFormatting);
+                if (firstXml is null)
+                {
+                    firstXml = resultXml;
+                }
+                else
+                {
+                    Assert.AreEqual(
+                        firstXml,
+                        resultXml,
+                        "fractional nuyen result XML must be identical across locales "
+                        + "(modulo the generated expense guid)");
+                }
+
+                CareerManualNuyenEditorState reopened = CareerManualNuyenEditorProjector.Project(
+                    resultXml, WorkspaceId, 10, NonResolvingResolver);
+                Assert.AreEqual(10050.7525m, reopened.Nuyen.AvailableNuyen);
+                Assert.AreEqual(5, reopened.Nuyen.AvailableKarma);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     [TestMethod]

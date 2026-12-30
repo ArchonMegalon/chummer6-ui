@@ -496,6 +496,100 @@ public sealed class CareerAttributeAdvanceParityTests
                 settings));
     }
 
+    [TestMethod]
+    public void Full_magician_leaves_MAGAdept_dormant_while_MAG_advance_saves_exact_ledger()
+    {
+        string settings = SettingsCatalog();
+        string xml = BuildXml(adept: false);
+        CareerAttributeAdvanceEditorState editor = Project(xml, settings);
+
+        CharacterCareerAttributeAdvanceQuote mag = Find(editor, "MAG");
+        Assert.AreEqual(CharacterCareerAttributeAdvanceBlocker.None, mag.Blocker);
+        Assert.IsTrue(mag.CanAdvance);
+        Assert.AreEqual(15, mag.KarmaCost, "MAG 2 -> 3 must price target 3 x karmaattribute 5.");
+        Assert.IsTrue(mag.Prerequisites.Single(static value =>
+            value.Authority == "character.magenabled").Satisfied);
+
+        CharacterCareerAttributeAdvanceQuote magAdept = Find(editor, "MAGAdept");
+        Assert.AreEqual(
+            CharacterCareerAttributeAdvanceBlocker.SpecialAttributeDisabled,
+            magAdept.Blocker);
+        Assert.IsFalse(magAdept.CanAdvance);
+        Assert.IsFalse(magAdept.Prerequisites.Single(static value =>
+            value.Authority ==
+            "character.magenabled+character.isadept+settings.mysadeptsecondmagattribute")
+            .Satisfied);
+
+        CareerAttributeAdvanceMutationResult result =
+            WorkspaceXmlMutationCatalog.ApplyCareerAttributeAdvance(xml, Request(mag), settings);
+
+        Assert.IsTrue(CharacterCareerAttributeAdvanceRules.IsCoherent(result.Receipt));
+        Assert.AreEqual(ExpenseId, result.Receipt.TransactionId);
+        XElement root = XDocument.Parse(result.Xml).Root!;
+        XElement magRow = Attribute(root, "MAG");
+        Assert.AreEqual("1", magRow.Element("karma")!.Value);
+        Assert.AreEqual("3", magRow.Element("totalvalue")!.Value);
+        Assert.AreEqual("0", Attribute(root, "MAGAdept").Element("karma")!.Value);
+        Assert.AreEqual("2", Attribute(root, "MAGAdept").Element("totalvalue")!.Value);
+        Assert.AreEqual("85", root.Element("karma")!.Value);
+        XElement expense = root.Element("expenses")!.Elements("expense").Single();
+        Assert.AreEqual(ExpenseId.ToString("D"), expense.Element("guid")!.Value);
+        Assert.AreEqual("-15", expense.Element("amount")!.Value);
+        Assert.AreEqual("Attribute MAG 2 -> 3", expense.Element("reason")!.Value);
+        Assert.AreEqual("ImproveAttribute", expense.Element("undo")!.Element("karmatype")!.Value);
+        Assert.AreEqual("MAG", expense.Element("undo")!.Element("objectid")!.Value);
+        XElement receipt = root.Element("careerattributeadvancementreceipts")!
+            .Elements("receipt")
+            .Single();
+        Assert.AreEqual(result.Receipt.ReceiptDigest, receipt.Attribute("receiptDigest")!.Value);
+        Assert.AreEqual("preserve me", root.Element("customstate")!.Value);
+
+        CareerAttributeAdvanceEditorState reopened = Project(result.Xml, settings);
+        Assert.AreEqual(3, Find(reopened, "MAG").EffectiveValue);
+        Assert.AreEqual(85, Find(reopened, "MAG").AvailableKarma);
+        Assert.AreEqual(
+            CharacterCareerAttributeAdvanceBlocker.SpecialAttributeDisabled,
+            Find(reopened, "MAGAdept").Blocker);
+    }
+
+    [TestMethod]
+    public void Split_mystic_adept_admits_MAGAdept_advance_with_exact_ledger_and_MAG_isolation()
+    {
+        string settings = SettingsCatalog();
+        string xml = BuildXml();
+        CareerAttributeAdvanceEditorState editor = Project(xml, settings);
+
+        CharacterCareerAttributeAdvanceQuote magAdept = Find(editor, "MAGAdept");
+        Assert.AreEqual(CharacterCareerAttributeAdvanceBlocker.None, magAdept.Blocker);
+        Assert.IsTrue(magAdept.CanAdvance);
+        Assert.AreEqual(15, magAdept.KarmaCost);
+        Assert.IsTrue(magAdept.Prerequisites.Single(static value =>
+            value.Authority ==
+            "character.magenabled+character.isadept+settings.mysadeptsecondmagattribute")
+            .Satisfied);
+
+        CareerAttributeAdvanceMutationResult result =
+            WorkspaceXmlMutationCatalog.ApplyCareerAttributeAdvance(xml, Request(magAdept), settings);
+
+        Assert.IsTrue(CharacterCareerAttributeAdvanceRules.IsCoherent(result.Receipt));
+        XElement root = XDocument.Parse(result.Xml).Root!;
+        XElement magAdeptRow = Attribute(root, "MAGAdept");
+        Assert.AreEqual("1", magAdeptRow.Element("karma")!.Value);
+        Assert.AreEqual("3", magAdeptRow.Element("totalvalue")!.Value);
+        Assert.AreEqual("0", Attribute(root, "MAG").Element("karma")!.Value);
+        Assert.AreEqual("2", Attribute(root, "MAG").Element("totalvalue")!.Value);
+        Assert.AreEqual("85", root.Element("karma")!.Value);
+        XElement expense = root.Element("expenses")!.Elements("expense").Single();
+        Assert.AreEqual("-15", expense.Element("amount")!.Value);
+        Assert.AreEqual("Attribute MAGAdept 2 -> 3", expense.Element("reason")!.Value);
+        Assert.AreEqual("MAGAdept", expense.Element("undo")!.Element("objectid")!.Value);
+        Assert.AreEqual("preserve me", root.Element("customstate")!.Value);
+
+        CareerAttributeAdvanceEditorState reopened = Project(result.Xml, settings);
+        Assert.AreEqual(3, Find(reopened, "MAGAdept").EffectiveValue);
+        Assert.AreEqual(85, Find(reopened, "MAGAdept").AvailableKarma);
+    }
+
     private static CareerAttributeAdvanceRequest Request(
         CharacterCareerAttributeAdvanceQuote selected)
         => new(
