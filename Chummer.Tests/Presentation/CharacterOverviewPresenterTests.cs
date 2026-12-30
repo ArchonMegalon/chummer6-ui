@@ -1,4 +1,4 @@
-#nullable enable annotations
+﻿#nullable enable annotations
 
 using System.Threading;
 using System.Threading.Tasks;
@@ -5330,6 +5330,127 @@ public class CharacterOverviewPresenterTests
         Assert.AreEqual(1L, presenter.State.PendingDownloadVersion);
         Assert.AreEqual("ws-1.chum5", presenter.State.PendingDownload?.FileName);
     }
+    [TestMethod]
+    public async Task Save_as_failure_reports_error_and_preserves_original_state()
+    {
+        var client = new FakeChummerClient();
+        using CharacterOverviewPresenter presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        string originalDocument = client.GetDocument("ws-1").Content;
+        WorkspaceListItem originalItem = client.GetWorkspaceItem("ws-1");
+        bool originalIsDirty = presenter.State.IsDirty;
+
+        client.FailDownload = true;
+        await presenter.ExecuteCommandAsync("save_character_as", CancellationToken.None);
+
+        Assert.AreEqual("save_character_as", presenter.State.LastCommandId);
+        Assert.AreEqual(1, client.DownloadCalls);
+        StringAssert.Contains(presenter.State.Error ?? string.Empty, "Save-as was refused");
+        Assert.IsNull(presenter.State.PendingDownload);
+        Assert.IsNull(presenter.State.PendingExport);
+        Assert.IsNull(presenter.State.PendingPrint);
+        Assert.IsFalse(presenter.State.IsBusy);
+        Assert.IsFalse((presenter.State.Notice ?? string.Empty).Contains("Download prepared"));
+        Assert.AreEqual(originalItem.ContentRevision, presenter.State.ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, presenter.State.SavedRevision);
+        Assert.AreEqual(originalItem.HasSavedWorkspace, presenter.State.HasSavedWorkspace);
+        Assert.AreEqual(originalIsDirty, presenter.State.IsDirty);
+        Assert.AreEqual(originalItem.ContentRevision, client.GetWorkspaceItem("ws-1").ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, client.GetWorkspaceItem("ws-1").SavedRevision);
+        Assert.AreEqual(originalDocument, client.GetDocument("ws-1").Content);
+    }
+
+    [TestMethod]
+    public async Task Save_as_cancellation_reports_error_and_preserves_original_state()
+    {
+        var client = new FakeChummerClient();
+        using CharacterOverviewPresenter presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        string originalDocument = client.GetDocument("ws-1").Content;
+        WorkspaceListItem originalItem = client.GetWorkspaceItem("ws-1");
+        bool originalIsDirty = presenter.State.IsDirty;
+
+        client.CancelDownload = true;
+        await presenter.ExecuteCommandAsync("save_character_as", CancellationToken.None);
+
+        Assert.AreEqual("save_character_as", presenter.State.LastCommandId);
+        Assert.AreEqual(1, client.DownloadCalls);
+        StringAssert.Contains(presenter.State.Error ?? string.Empty, "cancel");
+        Assert.IsNull(presenter.State.PendingDownload);
+        Assert.IsNull(presenter.State.PendingExport);
+        Assert.IsNull(presenter.State.PendingPrint);
+        Assert.IsFalse(presenter.State.IsBusy);
+        Assert.IsFalse((presenter.State.Notice ?? string.Empty).Contains("Download prepared"));
+        Assert.AreEqual(originalItem.ContentRevision, presenter.State.ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, presenter.State.SavedRevision);
+        Assert.AreEqual(originalItem.HasSavedWorkspace, presenter.State.HasSavedWorkspace);
+        Assert.AreEqual(originalIsDirty, presenter.State.IsDirty);
+        Assert.AreEqual(originalItem.ContentRevision, client.GetWorkspaceItem("ws-1").ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, client.GetWorkspaceItem("ws-1").SavedRevision);
+        Assert.AreEqual(originalDocument, client.GetDocument("ws-1").Content);
+    }
+
+    [TestMethod]
+    public async Task Export_failure_reports_error_and_preserves_original_state()
+    {
+        var client = new FakeChummerClient();
+        using CharacterOverviewPresenter presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        string originalDocument = client.GetDocument("ws-1").Content;
+        WorkspaceListItem originalItem = client.GetWorkspaceItem("ws-1");
+        bool originalIsDirty = presenter.State.IsDirty;
+
+        client.FailExport = true;
+        await presenter.ExportAsync(CancellationToken.None);
+
+        Assert.AreEqual(1, client.ExportCalls);
+        StringAssert.Contains(presenter.State.Error ?? string.Empty, "Export was refused");
+        Assert.IsNull(presenter.State.PendingDownload);
+        Assert.IsNull(presenter.State.PendingExport);
+        Assert.IsNull(presenter.State.PendingPrint);
+        Assert.IsFalse(presenter.State.IsBusy);
+        Assert.IsFalse((presenter.State.Notice ?? string.Empty).Contains("Portable export ready"));
+        Assert.AreEqual(originalItem.ContentRevision, presenter.State.ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, presenter.State.SavedRevision);
+        Assert.AreEqual(originalItem.HasSavedWorkspace, presenter.State.HasSavedWorkspace);
+        Assert.AreEqual(originalIsDirty, presenter.State.IsDirty);
+        Assert.AreEqual(originalItem.ContentRevision, client.GetWorkspaceItem("ws-1").ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, client.GetWorkspaceItem("ws-1").SavedRevision);
+        Assert.AreEqual(originalDocument, client.GetDocument("ws-1").Content);
+    }
+
+    [TestMethod]
+    public async Task Export_cancellation_reports_error_and_preserves_original_state()
+    {
+        var client = new FakeChummerClient();
+        using CharacterOverviewPresenter presenter = CreateTrustedPresenter(client);
+
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-1"), CancellationToken.None);
+        string originalDocument = client.GetDocument("ws-1").Content;
+        WorkspaceListItem originalItem = client.GetWorkspaceItem("ws-1");
+        bool originalIsDirty = presenter.State.IsDirty;
+
+        client.CancelExport = true;
+        await presenter.ExportAsync(CancellationToken.None);
+
+        Assert.AreEqual(1, client.ExportCalls);
+        StringAssert.Contains(presenter.State.Error ?? string.Empty, "cancel");
+        Assert.IsNull(presenter.State.PendingDownload);
+        Assert.IsNull(presenter.State.PendingExport);
+        Assert.IsNull(presenter.State.PendingPrint);
+        Assert.IsFalse(presenter.State.IsBusy);
+        Assert.IsFalse((presenter.State.Notice ?? string.Empty).Contains("Portable export ready"));
+        Assert.AreEqual(originalItem.ContentRevision, presenter.State.ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, presenter.State.SavedRevision);
+        Assert.AreEqual(originalItem.HasSavedWorkspace, presenter.State.HasSavedWorkspace);
+        Assert.AreEqual(originalIsDirty, presenter.State.IsDirty);
+        Assert.AreEqual(originalItem.ContentRevision, client.GetWorkspaceItem("ws-1").ContentRevision);
+        Assert.AreEqual(originalItem.SavedRevision, client.GetWorkspaceItem("ws-1").SavedRevision);
+        Assert.AreEqual(originalDocument, client.GetDocument("ws-1").Content);
+    }
 
     [TestMethod]
     public async Task SaveAsync_clears_pending_download_after_save_as()
@@ -7624,6 +7745,10 @@ public class CharacterOverviewPresenterTests
         public string? ThrowProfileWorkspaceId { get; set; }
         public bool ForceSaveConflict { get; set; }
         public bool BlockRevisionedSave { get; set; }
+        public bool FailDownload { get; set; }
+        public bool CancelDownload { get; set; }
+        public bool FailExport { get; set; }
+        public bool CancelExport { get; set; }
         public bool BlockRevisionedMetadata { get; set; }
         public bool BlockRevisionedReplace { get; set; }
         public bool BlockRevisionedReplaceBeforeRead { get; set; }
@@ -8552,6 +8677,11 @@ public class CharacterOverviewPresenterTests
         public Task<CommandResult<WorkspaceDownloadReceipt>> DownloadAsync(CharacterWorkspaceId id, CancellationToken ct)
         {
             DownloadCalls++;
+            if (FailDownload) return Task.FromResult(new CommandResult<WorkspaceDownloadReceipt>(
+                Success: false,
+                Value: null,
+                Error: "Save-as was refused by the runtime."));
+            if (CancelDownload) throw new OperationCanceledException(ct);
             SeedWorkspace(id.Value, _name, _alias);
             WorkspaceDocument document = _documents[id.Value];
             return Task.FromResult(new CommandResult<WorkspaceDownloadReceipt>(
@@ -8569,6 +8699,11 @@ public class CharacterOverviewPresenterTests
         public Task<CommandResult<WorkspaceExportReceipt>> ExportAsync(CharacterWorkspaceId id, CancellationToken ct)
         {
             ExportCalls++;
+            if (FailExport) return Task.FromResult(new CommandResult<WorkspaceExportReceipt>(
+                Success: false,
+                Value: null,
+                Error: "Export was refused by the runtime."));
+            if (CancelExport) throw new OperationCanceledException(ct);
             SeedWorkspace(id.Value, _name, _alias);
 
             DataExportBundle bundle = new(
