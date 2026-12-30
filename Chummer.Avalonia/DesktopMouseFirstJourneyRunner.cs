@@ -16002,6 +16002,19 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
           "useradded": false,
           "wireless": true
         }
+      },
+      "gameValues": {
+        "alias": "HLOSR6",
+        "metatype": "Human",
+        "buildMethod": "Karma",
+        "karma": "12.75",
+        "nuyen": "3400.50",
+        "adept": false,
+        "magician": false,
+        "technomancer": false,
+        "ai": false,
+        "initiateGrade": 0,
+        "submersionGrade": 0
       }
     }
   },
@@ -16022,10 +16035,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 w => string.Equals(w.Id.Value, heroLabWorkspaceId, StringComparison.Ordinal))?.RulesetId;
             bool heroLabNewWorkspace = !string.IsNullOrEmpty(heroLabWorkspaceId)
                 && !string.Equals(heroLabWorkspaceId, reimportOriginalWorkspaceId, StringComparison.Ordinal)
-                && !string.Equals(heroLabWorkspaceId, chum6ReimportWorkspaceId, StringComparison.Ordinal);
+                && !string.Equals(heroLabWorkspaceId, chum6ReimportWorkspaceId, StringComparison.Ordinal)
+                && !string.Equals(heroLabWorkspaceId, bundleReimportWorkspaceId, StringComparison.Ordinal);
+            decimal heroLabKarma = heroLabState.Progress?.Karma ?? 0m;
+            decimal heroLabNuyen = heroLabState.Progress?.Nuyen ?? 0m;
             RecordStep(steps, "sr6 phase 2 heroLab import: workspace=" + (heroLabWorkspaceId ?? "NONE")
                 + " ruleset=" + (heroLabRuleset ?? "?")
                 + " separate=" + heroLabNewWorkspace
+                + " karma=" + heroLabKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " nuyen=" + heroLabNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + " error=" + (heroLabState.Error ?? "none"));
             await window.ReloadStateForAutomationAsync(CancellationToken.None);
 
@@ -16047,7 +16065,10 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 originalWorkspaceId: reimportOriginalWorkspaceId,
                 bundleReimportError: reimportBundleState.Error,
                 corruptedBundleError: corruptedBundleError,
-                bundleSavedRevision: bundleSavedRevisionPhase2.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                bundleSavedRevision: bundleSavedRevisionPhase2.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                heroLabWorkspaceId: heroLabWorkspaceId,
+                heroLabBalances: heroLabKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + "/" + heroLabNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture));
             RecordStep(steps, "sr6 phase 2 receipt written (bundle handoff recorded)");
 
             return EvidenceForPhase(
@@ -16073,6 +16094,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     ["sr6_herolab_imported_new_workspace"] = heroLabNewWorkspace,
                     ["sr6_herolab_ruleset_sr6"] = string.Equals(heroLabRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
                     ["sr6_herolab_error_free"] = string.IsNullOrEmpty(heroLabState.Error),
+                    ["sr6_herolab_fractional_balances"] = heroLabKarma == 12.75m && heroLabNuyen == 3400.50m,
                 },
                 "Phase 2 complete: fresh process loaded the saved SR6 career (restart), exported native save-as + portable bundle (same-edition SR6 identity verified), re-imported the native .chum6 into a separate SR6 workspace, re-imported the portable export bundle through the envelope-driven blank-ruleset route (Core 304 roundtrip contract) into a further separate SR6 workspace, kept a typed refusal pinned for a corrupted bundle, and imported the Hero Lab Online SR6 fixture through the real Json route into a further separate SR6 workspace.");
         }
@@ -16099,6 +16121,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         string? bundleWorkspaceId = null;
         string? receiptOriginalWorkspaceId = null;
         string? chum6ReceiptWorkspaceId = null;
+        string? heroLabReceiptWorkspaceId = null;
         string? receiptError = null;
         string? phase2ReceiptPath = Environment.GetEnvironmentVariable(
             DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportReceiptEnvironmentVariable);
@@ -16114,6 +16137,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     && w.ValueKind == System.Text.Json.JsonValueKind.String ? w.GetString() : null;
                 chum6ReceiptWorkspaceId = root.TryGetProperty("chum6WorkspaceId", out System.Text.Json.JsonElement c)
                     && c.ValueKind == System.Text.Json.JsonValueKind.String ? c.GetString() : null;
+                heroLabReceiptWorkspaceId = root.TryGetProperty("heroLabWorkspaceId", out System.Text.Json.JsonElement h)
+                    && h.ValueKind == System.Text.Json.JsonValueKind.String ? h.GetString() : null;
             }
             catch (Exception receiptFailure)
             {
@@ -16199,6 +16224,54 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + "/" + chum6SavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + " error=" + (chum6LoadError ?? "none"));
 
+        // ---------- gen49 item 2: fresh-process readback of the Hero Lab import ----------
+        // The HLO import minted its own distinct SR6 workspace in phase 2 and the
+        // ask's fractional balances (12.75 karma / 3400.50 nuyen) must survive the
+        // import -> save -> fresh-process reopen chain unchanged.
+        string? heroLabWorkspaceId = heroLabReceiptWorkspaceId;
+        string? heroLabRuleset = null;
+        long heroLabContentRevision = 0;
+        long heroLabSavedRevision = 0;
+        string? heroLabLoadError = null;
+        bool heroLabLoaded = false;
+        decimal heroLabKarma = 0m;
+        decimal heroLabNuyen = 0m;
+        bool heroLabDistinct = !string.IsNullOrWhiteSpace(heroLabWorkspaceId)
+            && !string.Equals(heroLabWorkspaceId, bundleWorkspaceId, StringComparison.Ordinal)
+            && !string.Equals(heroLabWorkspaceId, chum6WorkspaceId, StringComparison.Ordinal)
+            && !string.Equals(heroLabWorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal);
+        if (!string.IsNullOrWhiteSpace(heroLabWorkspaceId))
+        {
+            try
+            {
+                await LoadSavedWorkspaceForRewardLegAsync(window, steps, heroLabWorkspaceId, ct);
+                CharacterOverviewState heroLabState = window.SnapshotStateForAutomation();
+                CharacterWorkspaceId heroLabLoadedId = heroLabState.WorkspaceId
+                    ?? throw new InvalidOperationException("Phase-3 readback did not leave the heroLab workspace loaded.");
+                OpenWorkspaceState? heroLabWorkspace = heroLabState.Session.FindWorkspace(heroLabLoadedId);
+                heroLabLoaded = string.Equals(heroLabState.WorkspaceId?.Value, heroLabWorkspaceId, StringComparison.Ordinal);
+                heroLabRuleset = heroLabWorkspace?.RulesetId;
+                heroLabContentRevision = heroLabWorkspace?.ContentRevision ?? 0;
+                heroLabSavedRevision = heroLabWorkspace?.SavedRevision ?? 0;
+                heroLabLoadError = heroLabState.Error;
+                heroLabKarma = heroLabState.Progress?.Karma ?? 0m;
+                heroLabNuyen = heroLabState.Progress?.Nuyen ?? 0m;
+            }
+            catch (Exception heroLabFailure)
+            {
+                heroLabLoadError = heroLabFailure.Message;
+            }
+        }
+        RecordStep(steps, "sr6 phase 3 heroLab readback: workspace=" + (heroLabWorkspaceId ?? "NONE")
+            + " loaded=" + heroLabLoaded
+            + " ruleset=" + (heroLabRuleset ?? "?")
+            + " distinct=" + heroLabDistinct
+            + " karma=" + heroLabKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " nuyen=" + heroLabNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " revisions=" + heroLabContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "/" + heroLabSavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " error=" + (heroLabLoadError ?? "none"));
+
         // ---------- Original workspace must be unchanged (still saved, clean) ----------
         string? originalRuleset = null;
         long originalContentRevision = 0;
@@ -16260,8 +16333,18 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 ["sr6_phase3_chum6_error_free"] = string.IsNullOrEmpty(chum6LoadError),
                 ["sr6_phase3_imports_mutually_distinct"] = chum6Distinct && !string.Equals(
                     bundleWorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal),
+                ["sr6_phase3_herolab_loaded"] = heroLabLoaded,
+                ["sr6_phase3_herolab_ruleset_sr6"] = string.Equals(heroLabRuleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                ["sr6_phase3_herolab_saved_clean"] = heroLabSavedRevision > 0 && heroLabContentRevision == heroLabSavedRevision,
+                ["sr6_phase3_herolab_distinct"] = heroLabDistinct,
+                ["sr6_phase3_herolab_error_free"] = string.IsNullOrEmpty(heroLabLoadError),
+                ["sr6_phase3_herolab_fractional_balances"] = heroLabKarma == 12.75m && heroLabNuyen == 3400.50m,
+                ["sr6_phase3_all_four_ids_distinct"] = heroLabDistinct && chum6Distinct && !string.Equals(
+                    bundleWorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal)
+                    && !string.Equals(bundleWorkspaceId, chum6WorkspaceId, StringComparison.Ordinal)
+                    && !string.Equals(chum6WorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal),
             },
-            "Phase 3 complete: fresh process reloaded the bundle-reimported SR6 workspace (ruleset sr6 preserved, saved clean), the chum6-reimported SR6 workspace (distinct identity, ruleset sr6, saved clean) and the original pre-reimport workspace stayed saved and clean; both successful imports hold distinct workspace identities.");
+            "Phase 3 complete: fresh process reloaded the bundle-reimported SR6 workspace (ruleset sr6 preserved, saved clean), the chum6-reimported SR6 workspace (distinct identity, ruleset sr6, saved clean), the Hero Lab Online SR6 workspace (distinct identity, ruleset sr6, fractional balances 12.75/3400.5 preserved through import-save-reopen) and the original pre-reimport workspace stayed saved and clean; all four workspace identities are mutually distinct.");
     }
 
     private static DesktopUserJourneyWorkflowEvidence EvidenceForPhase(
