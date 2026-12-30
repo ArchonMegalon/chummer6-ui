@@ -34,6 +34,50 @@ public sealed class DesktopWindowContrastTests
     private const int HeadlessSessionAttempts = 3;
 
     [TestMethod]
+    [DataRow(" 1.0.0-preview.20261222.win4019 ", "1.0.0", "1.0.0-preview.20261222.win4019")]
+    [DataRow("", "1.2.3-preview.4+abc", "1.2.3-preview.4+abc")]
+    [DataRow("  ", "  ", "2.3.4.5")]
+    [DataRow(null, null, "2.3.4.5")]
+    public void About_preserves_the_release_number_and_skips_blank_stamps(
+        string? release, string? informational, string expected)
+    {
+        Assert.AreEqual(expected, DesktopAboutWindow.ResolveVersion(release, informational, new Version(2, 3, 4, 5)));
+    }
+
+    [TestMethod]
+    public void About_shows_the_desktop_build_in_the_title_and_selectable_version_line()
+    {
+        Assembly desktop = typeof(DesktopAboutWindow).Assembly;
+        string? stamp = desktop.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(attribute => attribute.Key == "ChummerDesktopReleaseVersion").Value;
+        string expected = new[]
+        {
+            stamp, desktop.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
+            desktop.GetName().Version?.ToString()
+        }.First(value => !string.IsNullOrWhiteSpace(value))!.Trim();
+
+        RunContrastHeadless(session => session.Dispatch(() =>
+        {
+            var window = new DesktopAboutWindow();
+            try
+            {
+                window.Show();
+                PumpUi();
+                var version = window.GetVisualDescendants().OfType<SelectableTextBlock>()
+                    .Single(block => block.Name == "AboutVersion");
+                Assert.IsTrue(version.IsEffectivelyVisible && version.Bounds.Width > 0 && version.Bounds.Height > 0);
+                Assert.AreEqual($"Version {expected}", version.Text);
+                StringAssert.Contains(window.Title!, expected);
+            }
+            finally
+            {
+                window.Close();
+                PumpUi();
+            }
+        }, CancellationToken.None).GetAwaiter().GetResult());
+    }
+
+    [TestMethod]
     public void Contrast_composites_alpha_instead_of_treating_transparent_ink_as_opaque()
     {
         Assert.AreEqual(1d, ContrastRatio(Color.FromArgb(0, 255, 255, 255), Colors.Black), 0.001);
