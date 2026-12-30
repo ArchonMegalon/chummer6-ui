@@ -1288,7 +1288,8 @@ public static class DesktopMouseFirstJourneyRuntime
         string? originalWorkspaceId = null,
         string? bundleReimportError = null,
         string? corruptedBundleError = null,
-        string? bundleSavedRevision = null)
+        string? bundleSavedRevision = null,
+        string? chum6WorkspaceId = null)
     {
         string? path = Environment.GetEnvironmentVariable(Sr6PlayRestartExportReceiptEnvironmentVariable);
         if (string.IsNullOrWhiteSpace(path))
@@ -1315,6 +1316,7 @@ public static class DesktopMouseFirstJourneyRuntime
             bundleReimportError,
             corruptedBundleError,
             bundleSavedRevision,
+            chum6WorkspaceId,
             writtenAtUtc = DateTime.UtcNow.ToString("o"),
         };
         string json = System.Text.Json.JsonSerializer.Serialize(

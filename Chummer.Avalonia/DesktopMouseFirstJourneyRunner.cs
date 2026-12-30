@@ -15838,6 +15838,26 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + " separate=" + chum6ReimportNewWorkspace
                 + " error=" + (reimportChum6State.Error ?? "none"));
 
+            // gen49 item 1 fix: the just-imported .chum6 workspace is dirty
+            // (SavedRevision == 0). The lifecycle transition guard refuses any
+            // further import while the active workspace is dirty ("Save or
+            // discard local changes ... before you import another dossier") -
+            // returned as a Notice, not an Error, which made the bundle leg a
+            // silent no-op in the gen48 run. Save the .chum6 workspace NOW so
+            // the bundle import is admitted against a clean active workspace.
+            await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+            await WaitForAsync(
+                steps,
+                "chum6 reimport save settled (ContentRevision == SavedRevision > 0)",
+                () =>
+                {
+                    CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                    return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+                },
+                ct);
+            long chum6SavedRevisionPhase2 = window.SnapshotStateForAutomation().SavedRevision;
+            RecordStep(steps, "sr6 phase 2 chum6 reimport saved revision " + chum6SavedRevisionPhase2);
+
             // ---- (2) portable bundle re-import: envelope-driven success route ----
             // The export receipt stamps Format=Json on the portable bundle; the
             // correct re-import is FromUtf8Bytes(bytes, string.Empty, receipt.Format)
@@ -15869,7 +15889,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
             await WaitForAsync(
                 steps,
-                "bundle reimport save settled (ContentRevision == SavedRevision > 0)",
+                "bundle reimport save settled after chum6 import (ContentRevision == SavedRevision > 0)",
                 () =>
                 {
                     CharacterOverviewState snap = window.SnapshotStateForAutomation();
@@ -16023,6 +16043,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 characterAlias: "G41S6",
                 karmaValue: null,
                 bundleWorkspaceId: bundleReimportWorkspaceId,
+                chum6WorkspaceId: chum6ReimportWorkspaceId,
                 originalWorkspaceId: reimportOriginalWorkspaceId,
                 bundleReimportError: reimportBundleState.Error,
                 corruptedBundleError: corruptedBundleError,
@@ -16077,6 +16098,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     {
         string? bundleWorkspaceId = null;
         string? receiptOriginalWorkspaceId = null;
+        string? chum6ReceiptWorkspaceId = null;
         string? receiptError = null;
         string? phase2ReceiptPath = Environment.GetEnvironmentVariable(
             DesktopMouseFirstJourneyRuntime.Sr6PlayRestartExportReceiptEnvironmentVariable);
@@ -16090,6 +16112,8 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     && b.ValueKind == System.Text.Json.JsonValueKind.String ? b.GetString() : null;
                 receiptOriginalWorkspaceId = root.TryGetProperty("workspaceId", out System.Text.Json.JsonElement w)
                     && w.ValueKind == System.Text.Json.JsonValueKind.String ? w.GetString() : null;
+                chum6ReceiptWorkspaceId = root.TryGetProperty("chum6WorkspaceId", out System.Text.Json.JsonElement c)
+                    && c.ValueKind == System.Text.Json.JsonValueKind.String ? c.GetString() : null;
             }
             catch (Exception receiptFailure)
             {
@@ -16134,6 +16158,46 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             + " karma=" + bundleKarma.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + " nuyen=" + bundleNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + " error=" + (bundleError ?? "none"));
+
+        // ---------- gen49 item 1: fresh-process readback of the chum6 reimport ----------
+        // The chum6 import minted its own distinct workspace in phase 2; the
+        // ask requires distinct identities for BOTH successful imports.
+        string? chum6WorkspaceId = chum6ReceiptWorkspaceId;
+        string? chum6Ruleset = null;
+        long chum6ContentRevision = 0;
+        long chum6SavedRevision = 0;
+        string? chum6LoadError = null;
+        bool chum6Loaded = false;
+        bool chum6Distinct = !string.IsNullOrWhiteSpace(chum6WorkspaceId)
+            && !string.Equals(chum6WorkspaceId, bundleWorkspaceId, StringComparison.Ordinal)
+            && !string.Equals(chum6WorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal);
+        if (!string.IsNullOrWhiteSpace(chum6WorkspaceId))
+        {
+            try
+            {
+                await LoadSavedWorkspaceForRewardLegAsync(window, steps, chum6WorkspaceId, ct);
+                CharacterOverviewState chum6State = window.SnapshotStateForAutomation();
+                CharacterWorkspaceId chum6LoadedId = chum6State.WorkspaceId
+                    ?? throw new InvalidOperationException("Phase-3 readback did not leave the chum6 workspace loaded.");
+                OpenWorkspaceState? chum6Workspace = chum6State.Session.FindWorkspace(chum6LoadedId);
+                chum6Loaded = string.Equals(chum6State.WorkspaceId?.Value, chum6WorkspaceId, StringComparison.Ordinal);
+                chum6Ruleset = chum6Workspace?.RulesetId;
+                chum6ContentRevision = chum6Workspace?.ContentRevision ?? 0;
+                chum6SavedRevision = chum6Workspace?.SavedRevision ?? 0;
+                chum6LoadError = chum6State.Error;
+            }
+            catch (Exception chum6Failure)
+            {
+                chum6LoadError = chum6Failure.Message;
+            }
+        }
+        RecordStep(steps, "sr6 phase 3 chum6 readback: workspace=" + (chum6WorkspaceId ?? "NONE")
+            + " loaded=" + chum6Loaded
+            + " ruleset=" + (chum6Ruleset ?? "?")
+            + " distinct=" + chum6Distinct
+            + " revisions=" + chum6ContentRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "/" + chum6SavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " error=" + (chum6LoadError ?? "none"));
 
         // ---------- Original workspace must be unchanged (still saved, clean) ----------
         string? originalRuleset = null;
@@ -16189,8 +16253,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 ["sr6_phase3_bundle_error_free"] = string.IsNullOrEmpty(bundleError),
                 ["sr6_phase3_original_loaded"] = originalLoaded,
                 ["sr6_phase3_original_clean"] = originalClean,
+                ["sr6_phase3_chum6_loaded"] = chum6Loaded,
+                ["sr6_phase3_chum6_ruleset_sr6"] = string.Equals(chum6Ruleset, "sr6", StringComparison.OrdinalIgnoreCase),
+                ["sr6_phase3_chum6_saved_clean"] = chum6SavedRevision > 0 && chum6ContentRevision == chum6SavedRevision,
+                ["sr6_phase3_chum6_distinct"] = chum6Distinct,
+                ["sr6_phase3_chum6_error_free"] = string.IsNullOrEmpty(chum6LoadError),
+                ["sr6_phase3_imports_mutually_distinct"] = chum6Distinct && !string.Equals(
+                    bundleWorkspaceId, receiptOriginalWorkspaceId, StringComparison.Ordinal),
             },
-            "Phase 3 complete: fresh process reloaded the bundle-reimported SR6 workspace (ruleset sr6 preserved, saved clean) and the original pre-reimport workspace stayed saved and clean.");
+            "Phase 3 complete: fresh process reloaded the bundle-reimported SR6 workspace (ruleset sr6 preserved, saved clean), the chum6-reimported SR6 workspace (distinct identity, ruleset sr6, saved clean) and the original pre-reimport workspace stayed saved and clean; both successful imports hold distinct workspace identities.");
     }
 
     private static DesktopUserJourneyWorkflowEvidence EvidenceForPhase(
