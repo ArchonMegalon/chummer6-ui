@@ -47,14 +47,14 @@ public sealed record Sr5LocalPlayPending(string OwnerId, string CharacterId, str
 
     public SessionPatchRequest Request()
     {
-        if (RequestJson.Length > 65536 || RequestSha256 != Sr5LocalPlayJournal.Hash(RequestJson))
+        if (RequestJson is null || RequestJson.Length > 65536 || RequestSha256 != Sr5LocalPlayJournal.Hash(RequestJson))
             throw new InvalidDataException("Saved local play request is unavailable.");
         var request = JsonSerializer.Deserialize<SessionPatchRequest>(RequestJson)
             ?? throw new InvalidDataException("Saved local play request is unavailable.");
-        if (request.OperationId != OperationId || request.BaseCharacterVersion.CharacterId != CharacterId
-            || request.Events.Count != 1 || request.Events[0].ActorId != OwnerId
-            || request.Events[0].OverlayId != request.OverlayId
-            || request.Events[0].BaseCharacterVersion != request.BaseCharacterVersion)
+        if (request.OperationId != OperationId || request.BaseCharacterVersion is null
+            || request.BaseCharacterVersion.CharacterId != CharacterId
+            || request.Events is not [{ Payload: not null } entry] || entry.ActorId != OwnerId
+            || entry.OverlayId != request.OverlayId || entry.BaseCharacterVersion != request.BaseCharacterVersion)
             throw new InvalidDataException("Saved local play request has a different binding.");
         return request;
     }
@@ -126,7 +126,7 @@ public sealed class Sr5LocalPlayJournal(string directory)
         foreach (var path in Directory.EnumerateFiles(folder, "*.intent.json"))
         {
             var p = Read<Sr5LocalPlayPending>(path);
-            if (p.OwnerId != owner || p.CharacterId != character
+            if (p.OwnerId != owner || p.CharacterId != character || string.IsNullOrEmpty(p.OperationId)
                 || Path.GetFileName(path) != Id(p.OperationId) + ".intent.json")
                 throw new InvalidDataException("The private play journal has a different owner binding.");
             p.Request();
@@ -134,7 +134,7 @@ public sealed class Sr5LocalPlayJournal(string directory)
             if (File.Exists(resultPath))
             {
                 var completed = Read<Sr5LocalPlayCompleted>(resultPath);
-                if (completed.OperationId != p.OperationId || completed.RequestSha256 != p.RequestSha256
+                if (completed.Result is null || completed.OperationId != p.OperationId || completed.RequestSha256 != p.RequestSha256
                     || completed.ResultSha256 != Hash(JsonSerializer.Serialize(completed.Result)))
                     throw new InvalidDataException("The saved play outcome is unavailable.");
                 // Existing terminal records remain readable; old pending records cannot gain a reviewed binding.
@@ -164,8 +164,10 @@ public sealed class Sr5LocalPlayJournal(string directory)
         if (result.Failure is null && (requested.EventType is SessionPlayEventTypes.InitiativeRoll or SessionPlayEventTypes.InitiativeCapabilitiesAdopt
             or SessionPlayEventTypes.SustainingApply or SessionPlayEventTypes.SustainingEnd or SessionPlayEventTypes.SpellCast or SessionPlayEventTypes.IndirectSpellCast or SessionPlayEventTypes.ComplexFormThread or SessionPlayEventTypes.MagicCapabilitiesAdopt or SessionPlayEventTypes.IndirectCastingAdopt or SessionPlayEventTypes.ElementalFollowup or SessionPlayConditionCommand5412.EventType or SessionPlayAiDamageCommand.EventType || reviewedAmmunition))
         {
-            var accepted = result.Snapshot?.Play?.History.Where(e => e.EventId == requested.EventId).ToArray();
-            if (accepted is not [var original] || original.EventType != requested.EventType
+            if (result.Snapshot?.Play?.History is not { } history || history.Any(e => e is null))
+                throw new InvalidDataException("The saved play history is unavailable.");
+            var accepted = history.Where(e => e.EventId == requested.EventId).ToArray();
+            if (accepted is not [{ Payload: not null } original] || original.EventType != requested.EventType
                 || original.Payload.Count != requested.Payload.Count
                 || requested.Payload.Any(pair => !original.Payload.TryGetValue(pair.Key, out var value)
                     || JsonSerializer.Serialize(value) != JsonSerializer.Serialize(pair.Value))

@@ -595,15 +595,15 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "a435353062fae57afc2713ebc09ee61b187c55ee",
-            "commit": "160756e8a6623d6af62b558118a512243a227383",
+            "blob": "30f95e947a326578754f3270a93bacf2bbdf75bb",
+            "commit": "9eaa0e1b86af4993954961abe7f66f9792e265f0",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "1c510ac126265ed02024ccf72a3ce81058bf81e48aaf549df33f3ce76bb69c02",
+            "rawSha256": "fa32418320a65c0b208c9940ef689752d5ffe5d75f9651cc4016cdc8c3e2d450",
             "rawSizeBytes": 83701,
-            "semanticCanonicalSha256": "1c510ac126265ed02024ccf72a3ce81058bf81e48aaf549df33f3ce76bb69c02",
+            "semanticCanonicalSha256": "fa32418320a65c0b208c9940ef689752d5ffe5d75f9651cc4016cdc8c3e2d450",
             "semanticCanonicalSizeBytes": 83701,
-            "tree": "6c6b85abbc00eb800c91730c1e35f195dab7f3c8",
+            "tree": "48f96da5c6e43f552b361e485dcfc79af215367f",
         },
         "producerLock": {
             "absentAtCommit": True,
@@ -612,7 +612,7 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     }
     assert len(package_plane.encoded_json(next_lock)) == 83701
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "1c510ac126265ed02024ccf72a3ce81058bf81e48aaf549df33f3ce76bb69c02"
+        "fa32418320a65c0b208c9940ef689752d5ffe5d75f9651cc4016cdc8c3e2d450"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -3551,7 +3551,7 @@ def test_sealed_next_transition_sr5_local_play_sources_and_nine_consumer_cases_a
     integrated = ET.parse(REPO_ROOT / "Chummer.Tests/Chummer.Tests.csproj")
     includes = [node.attrib["Include"].replace("\\", "/")
                 for node in integrated.findall(".//Compile") if "Include" in node.attrib]
-    for name, count in (("Sr5LocalPlayJournalCapacityTests", 4), ("Sr5LocalPlayPresenterIsolationTests", 20)):
+    for name, count in (("Sr5LocalPlayJournalCapacityTests", 4), ("Sr5LocalPlayPresenterIsolationTests", 23)):
         source = f"Chummer.Tests/Presentation/{name}.cs"
         assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{source}"] == f"Presentation/{name}.cs"
         assert includes.count(f"Presentation/{name}.cs") == 1

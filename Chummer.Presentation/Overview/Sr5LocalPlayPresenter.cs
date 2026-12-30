@@ -32,7 +32,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             // Its recovery guidance still belongs only to that saved revision.
             return _screenContext is { } context && SameView(context)
                 && (_screen.ProjectionFailure is null
-                    || capture() is { CleanSaved: true } saved && saved.Revision == context.Revision)
+                    || CaptureForView() is { CleanSaved: true } saved && saved.Revision == context.Revision)
                 ? _screen with { HistoricalThreadingResult = _historicalThreadingResult, HistoricalCastingResult = _historicalCastingResult, HistoricalElementalResult = _historicalElementalResult,
                 MayResumeOriginal = _screen.MayResumeOriginal && PendingIsCurrent(context, _screen.Pending),
                 InitiativeReview = _screen.InitiativeReview is not null && PendingIsCurrent(context, _screen.Pending) ? _screen.InitiativeReview : null,
@@ -48,7 +48,14 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
     }
     public bool IsBusy { get; private set; }
     public bool IsCurrent(Sr5LocalPlayFrame frame) => ReferenceEquals(Screen.Frame, frame) && Current(frame.Context);
-    private bool Current(Sr5LocalPlayContext context) => capture() == context;
+    // Rendering, stale-view checks and gate cleanup must also work while the
+    // owner store is unavailable. No view is current without a fresh capture.
+    private Sr5LocalPlayContext? CaptureForView()
+    {
+        try { return capture(); }
+        catch (Exception error) when (Expected(error) || error is InvalidDataException) { return null; }
+    }
+    private bool Current(Sr5LocalPlayContext context) => CaptureForView() == context;
     private bool HasCurrentFrame() => _screen.Frame is { } frame && Current(frame.Context);
 
     private static bool PendingBelongsTo(Sr5LocalPlayContext context, Sr5LocalPlayPending pending)
@@ -101,7 +108,7 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
     }
     private bool SameView(Sr5LocalPlayContext original)
     {
-        var now = capture();
+        var now = CaptureForView();
         return now is not null && now.Owner == original.Owner && now.CharacterId == original.CharacterId
             && now.SelectionGeneration == original.SelectionGeneration && now.Appearance == original.Appearance;
     }
@@ -438,6 +445,16 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
             ct.ThrowIfCancellationRequested();
             if (IsMechanical5262(pending)
                 && !await InspectMechanicalOriginal5262Async(context, pending, ct).ConfigureAwait(false)) return;
+            // Another view may have settled or replaced the original while this
+            // review was open. A previous permission cannot authorize its successor.
+            var retained = await Task.Run(() => journal.ReadPending(pending.OwnerId, pending.CharacterId), ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (!Current(context)) return;
+            if (retained != pending)
+            {
+                PublishScreen(context, new(null, null, "The saved request changed. Reload current play. No action was sent."));
+                return;
+            }
             PublishScreen(context, new(null, pending, "Applying the saved original request…"));
             await DispatchOriginalAsync(context, pending, resumeLeg: true).ConfigureAwait(false);
         }, ct);
@@ -510,14 +527,15 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
         DiscardUnrelatedScreen();
         if (!await mutations.WaitAsync(0, ct).ConfigureAwait(false)) return;
         IsBusy = true;
-        var original = capture();
+        Sr5LocalPlayContext? original = null;
         try
         {
+            original = capture();
             if (workspaceOperation is null) await action().ConfigureAwait(false);
             else await workspaceOperation(action, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { /* A journaled request stays available for recovery. */ }
-        catch (Exception e) when (Expected(e))
+        catch (Exception e) when (Expected(e) || e is InvalidDataException)
         {
             // Never render source digests, serialized payloads, account identifiers or raw exception text.
             var pending = original is not null && SameView(original) ? Screen.Pending : null;
@@ -535,12 +553,16 @@ public sealed partial class Sr5LocalPlayPresenter(ISessionClient client, Sr5Loca
                 ? "Local play could not finish. Reload current play."
                 : "Local play could not finish. Reload this runner, then recover its original saved request."));
         }
-        finally { DiscardUnrelatedScreen(); IsBusy = false; mutations.Release(); }
+        finally
+        {
+            try { DiscardUnrelatedScreen(); }
+            finally { IsBusy = false; mutations.Release(); }
+        }
     }
     private static Sr5LocalPlayLoadError LoadError(Exception e) => e switch
     {
         IOException or UnauthorizedAccessException => Sr5LocalPlayLoadError.Storage,
-        System.Text.Json.JsonException => Sr5LocalPlayLoadError.InvalidData,
+        InvalidDataException or System.Text.Json.JsonException => Sr5LocalPlayLoadError.InvalidData,
         ArgumentException => Sr5LocalPlayLoadError.InvalidArgument,
         OverflowException => Sr5LocalPlayLoadError.Arithmetic,
         _ => Sr5LocalPlayLoadError.InvalidState
