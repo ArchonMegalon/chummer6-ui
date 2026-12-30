@@ -20,6 +20,105 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
     private const string IndirectNotApplied = "The original indirect cast was not applied. It made no changes. Choose Reload current local play to continue.";
     private const string LocalNotApplied = "The original local action was not applied. It made no changes. Choose Reload current local play to continue.";
     [TestMethod]
+    public async Task Damaged_request_stays_private_and_never_admits_an_action()
+    {
+        foreach (bool missingText in new[] { false, true })
+        {
+            using var f = new Fixture();
+            var pending = f.PrepareNote();
+            var path = Directory.GetFiles(f.Directory, "*.intent.json", SearchOption.AllDirectories).Single();
+            var damaged = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(missingText
+                ? pending with { RequestJson = null! }
+                : pending with { RequestSha256 = "synthetic-bad-checksum" });
+            File.WriteAllBytes(path, damaged);
+            f.Reopen();
+
+            await f.Presenter.LoadAsync(default);
+            var screen = f.Presenter.Screen;
+            Assert.AreEqual(new Sr5LocalPlayLoadFailure(Sr5LocalPlayLoadStage.PendingRequests,
+                Sr5LocalPlayLoadError.InvalidData), screen.LoadFailure);
+            Assert.IsNull(screen.Frame);
+            Assert.IsNull(screen.Pending);
+            Assert.IsFalse(screen.MayResumeOriginal);
+            Assert.IsFalse(screen.Message.Contains(pending.OwnerId, StringComparison.Ordinal));
+            Assert.IsFalse(screen.Message.Contains(pending.OperationId, StringComparison.Ordinal));
+            await f.Presenter.RecoverAsync(default);
+            await f.Presenter.ResumeOriginalAsync(default);
+            Assert.IsFalse(f.Presenter.IsBusy);
+            Assert.AreEqual(0, f.Client.RecoveryCalls);
+            Assert.AreEqual(0, f.Client.InspectionCalls);
+            Assert.AreEqual(0, f.Client.ApplyCalls);
+            CollectionAssert.AreEqual(damaged, File.ReadAllBytes(path));
+            Assert.AreEqual(0, Directory.GetFiles(f.Directory, "*.result.json", SearchOption.AllDirectories).Length);
+        }
+    }
+
+    [TestMethod]
+    public async Task Failed_initial_owner_capture_releases_the_shared_gate_for_a_fresh_load()
+    {
+        using var f = new Fixture();
+        using var gate = new SemaphoreSlim(1, 1);
+        f.Client.Projection = f.Dashboard();
+        bool fail = true;
+        var presenter = new Sr5LocalPlayPresenter(f.Client, f.Journal,
+            () => fail ? throw new IOException("private fixture") : f.Context,
+            gate, () => Task.CompletedTask, _ => true);
+        await presenter.LoadAsync(default);
+        Assert.IsFalse(presenter.IsBusy);
+        Assert.AreEqual(1, gate.CurrentCount);
+        fail = false;
+        await presenter.LoadAsync(default);
+        Assert.IsNotNull(presenter.Screen.Frame);
+        fail = true;
+        await presenter.LoadAsync(default);
+        Assert.IsNull(presenter.Screen.Frame);
+        Assert.IsFalse(presenter.IsBusy);
+        Assert.AreEqual(1, gate.CurrentCount);
+        fail = false;
+        Assert.IsNull(presenter.Screen.Frame);
+        await presenter.LoadAsync(default);
+        Assert.IsNotNull(presenter.Screen.Frame);
+        f.AssertNoDispatch();
+    }
+
+    [TestMethod]
+    public async Task Resume_rechecks_the_private_original_after_refresh_and_never_resends_a_settled_note()
+    {
+        foreach (bool settle in new[] { true, false })
+        {
+            using var f = new Fixture();
+            using var gate = new SemaphoreSlim(1, 1);
+            var pending = f.PrepareNote();
+            var presenter = new Sr5LocalPlayPresenter(f.Client, f.Journal, () => f.Context, gate, () =>
+            {
+                if (settle) f.Journal.Complete(pending, new(pending.OperationId, f.NoteDigest,
+                    f.Dashboard().Overlay, null, null, DateTimeOffset.UnixEpoch));
+                return Task.CompletedTask;
+            }, _ => true);
+            f.Client.AllowApply = !settle;
+            await presenter.RecoverAsync(default);
+            Assert.IsTrue(presenter.Screen.MayResumeOriginal);
+            await presenter.ResumeOriginalAsync(default);
+            Assert.IsFalse(presenter.Screen.MayResumeOriginal);
+            await presenter.ResumeOriginalAsync(default);
+            Assert.AreEqual(settle ? 0 : 1, f.Client.ApplyCalls);
+            Assert.AreEqual(settle ? 1 : 2, f.Client.RecoveryCalls);
+            var retained = f.Journal.ReadPending(pending.OwnerId, pending.CharacterId);
+            if (settle)
+            {
+                Assert.IsNull(retained);
+                Assert.IsNull(presenter.Screen.Pending);
+                Assert.AreEqual(1, Directory.GetFiles(f.Directory, "*.result.json", SearchOption.AllDirectories).Length);
+            }
+            else
+            {
+                Assert.AreEqual(pending, retained);
+                Assert.AreEqual(pending.OperationId, f.Client.AppliedRequest?.OperationId);
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task Empty_recovery_discards_the_entire_previous_view_and_review()
     {
         foreach (var change in ViewChanges())
