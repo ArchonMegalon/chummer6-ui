@@ -799,16 +799,39 @@ public sealed partial class CharacterOverviewPresenter
         Task<JsonNode> qualitiesTask = _client.GetSectionAsync(workspaceId, "qualities", ct);
         await Task.WhenAll(attributesTask, skillsTask, qualitiesTask).ConfigureAwait(false);
 
+        // T118 (gen47 ask item 5): ONE source-context owner for the whole enrichment.
+        // Core's base HTML carries <th scope="row"> headings printed from the same suid
+        // that fills unnamed skills' name fields, so the heading rewrite and the value
+        // cards must resolve labels through the SAME edition+source authority.
+        JsonArray? skillsSection = skillsTask.Result["skills"] as JsonArray;
+        ICharacterSourceDataContext? sourceData = await TryCreatePrintSkillSourceContextAsync(
+            skillsSection, workspaceId, ct).ConfigureAwait(false);
+
         StringBuilder cards = new();
         AppendAttributeValueCards(cards, attributesTask.Result);
-        await AppendSkillValueCardsAsync(cards, skillsTask.Result, workspaceId, ct).ConfigureAwait(false);
+        if (skillsSection is not null && skillsSection.Count > 0)
+        {
+            AppendSkillValueCards(cards, skillsSection, sourceData);
+        }
+
         AppendQualityValueCards(cards, qualitiesTask.Result);
-        if (cards.Length == 0)
+
+        string rewrittenHtml = RewriteGuidRowHeadings(html, skillsSection, sourceData);
+        bool headingsRewritten = !string.Equals(rewrittenHtml, html, StringComparison.Ordinal);
+        if (cards.Length == 0 && !headingsRewritten)
         {
             return null;
         }
 
-        string enrichedHtml = string.Concat(html[..bodyClose], cards.ToString(), html[bodyClose..]);
+        // The rewrite may change heading text lengths: recompute the body close on the
+        // rewritten payload instead of reusing the original html's index.
+        int enrichedBodyClose = rewrittenHtml.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+        if (enrichedBodyClose < 0)
+        {
+            return null;
+        }
+
+        string enrichedHtml = string.Concat(rewrittenHtml[..enrichedBodyClose], cards.ToString(), rewrittenHtml[enrichedBodyClose..]);
         byte[] enrichedBytes = Encoding.UTF8.GetBytes(enrichedHtml);
         return receipt with
         {
@@ -858,22 +881,87 @@ public sealed partial class CharacterOverviewPresenter
     /// skill that cannot be resolved at all receives an explicit "unresolved skill"
     /// disclosure instead of an id pretending to be a name.
     /// </summary>
-    private async Task AppendSkillValueCardsAsync(
-        StringBuilder cards, JsonNode? section, CharacterWorkspaceId workspaceId, CancellationToken ct)
+
+    /// <summary>
+    /// T118 (gen47 ask item 5): Core's sheet formatter prints the skill source id
+    /// (suid) as the row heading for any skill whose saved name is empty, so the
+    /// portable PDF shows GUID-shaped strings. Rewrite only those GUID-shaped
+    /// <c>th scope="row"</c> headings through the character's exact source-data
+    /// context (the same authority the value cards use). A resolved label replaces
+    /// the GUID; an unresolvable suid keeps its original value verbatim so the
+    /// source identity is preserved in the printed document.
+    /// </summary>
+    private static string RewriteGuidRowHeadings(string html, JsonArray? skills, ICharacterSourceDataContext? sourceData)
     {
-        if (section?["skills"] is not JsonArray skills || skills.Count == 0)
+        if (skills is null || skills.Count == 0)
         {
-            return;
+            return html;
         }
 
-        ICharacterSourceDataContext? sourceData = await TryCreatePrintSkillSourceContextAsync(
-            skills, workspaceId, ct).ConfigureAwait(false);
-        AppendSkillValueCards(cards, skills, sourceData);
+        // suid -> display label, only for skills whose saved name is not displayable.
+        Dictionary<string, string> replacements = new(StringComparer.Ordinal);
+        foreach (JsonNode? node in skills)
+        {
+            if (node is not JsonObject skill)
+            {
+                continue;
+            }
+
+            string savedName = (string?)skill["name"] ?? string.Empty;
+            string customName = (string?)skill["customName"] ?? string.Empty;
+            string suid = (string?)skill["suid"] ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(suid) || !IsGuidShaped(suid))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(savedName) && IsDisplayableSkillLabel(savedName))
+            {
+                // Real display name already saved: the heading prints it as-is.
+                continue;
+            }
+
+            string label = ResolvePrintSkillLabel(savedName, customName, suid, sourceData);
+            if (string.Equals(label, suid, StringComparison.Ordinal))
+            {
+                // Nothing better than the identity to print: preserve it verbatim.
+                continue;
+            }
+
+            replacements[suid] = label;
+        }
+
+        if (replacements.Count == 0)
+        {
+            return html;
+        }
+
+        string result = html;
+        foreach ((string suid, string label) in replacements)
+        {
+            // Core emits exactly: <tr><th scope="row" class="text">NAME</th>
+            string needle = "<th scope=\"row\" class=\"text\">" + suid + "</th>";
+            string replace = "<th scope=\"row\" class=\"text\">" + EncodeHtml(label) + "</th>";
+            result = result.Replace(needle, replace, StringComparison.Ordinal);
+        }
+
+        return result;
     }
 
-    private async Task<ICharacterSourceDataContext?> TryCreatePrintSkillSourceContextAsync(
-        JsonArray skills, CharacterWorkspaceId workspaceId, CancellationToken ct)
+    private static bool IsGuidShaped(string value)
     {
+        return Guid.TryParseExact(value, "D", out _);
+    }
+
+
+    private async Task<ICharacterSourceDataContext?> TryCreatePrintSkillSourceContextAsync(
+        JsonArray? skills, CharacterWorkspaceId workspaceId, CancellationToken ct)
+    {
+        if (skills is null)
+        {
+            return null;
+        }
+
         bool needsCatalogResolution = false;
         foreach (JsonNode? item in skills)
         {

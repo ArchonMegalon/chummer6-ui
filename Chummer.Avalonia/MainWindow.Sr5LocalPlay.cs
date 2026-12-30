@@ -25,7 +25,7 @@ public partial class MainWindow
         var captured = service.TryCapture(id);
         if (captured is null)
         {
-            Sr5LocalPlayReason.Text = "Current owner or SR5 runtime is unavailable; refresh the runner and try again.";
+            Sr5LocalPlayReason.Text = "Current owner or runtime is unavailable; refresh the runner and try again.";
             return;
         }
         // Retain the opening admission; a later switch back never authorizes this window again.

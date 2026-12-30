@@ -46,15 +46,15 @@ SEALED_NEXT_AUTHORITY_ORACLE_PATH = "config/ui-next-authority-oracle-v10.json"
 SEALED_NEXT_AUTHORITY_RECEIPT_CONTRACT = (
     "chummer6-ui.sealed-next-authority-cache-production/v1"
 )
-SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '30f95e947a326578754f3270a93bacf2bbdf75bb',
-                   'commit': '9eaa0e1b86af4993954961abe7f66f9792e265f0',
+SEALED_NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'a26655702710321e5813288746c9c86505eea7a7',
+                   'commit': '13a3306e5dd6dc58ff9dde52ed20994d35496cab',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': 'fa32418320a65c0b208c9940ef689752d5ffe5d75f9651cc4016cdc8c3e2d450',
-                   'rawSizeBytes': 83701,
-                   'semanticCanonicalSha256': 'fa32418320a65c0b208c9940ef689752d5ffe5d75f9651cc4016cdc8c3e2d450',
-                   'semanticCanonicalSizeBytes': 83701,
-                   'tree': '48f96da5c6e43f552b361e485dcfc79af215367f'},
+                   'rawSha256': '19e3b5b47dfb262582f0b4a61785825892370ea942fc7cdf69aac0afa1b3da55',
+                   'rawSizeBytes': 85472,
+                   'semanticCanonicalSha256': '19e3b5b47dfb262582f0b4a61785825892370ea942fc7cdf69aac0afa1b3da55',
+                   'semanticCanonicalSizeBytes': 85472,
+                   'tree': 'd85b1e5bb2b685b2596b2e07cf147eff668f6528'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 SPLIT_PRESEAL_VERIFIER_PATH = Path(__file__).with_name(
@@ -323,7 +323,8 @@ FOCUSED_EXISTING_OWNER_REGRESSION_TESTS = (
 # The shared full-suite floor is also enforced by the pinned manual runner.
 # Focused class minimums and exact source counts track additions independently.
 # SR5 gear adds six store, twelve restart, twelve catalog and seven picker cases.
-FULL_PRODUCT_TEST_MINIMUM_TESTS = 1021
+# Desktop integration adds 86 quote, attribute, import and recovery cases.
+FULL_PRODUCT_TEST_MINIMUM_TESTS = 1121
 PRODUCT_TEST_ASSEMBLY = (
     "Chummer.Product.UnitTests/bin/Release/net10.0/Chummer.Product.UnitTests.dll"
 )
@@ -427,6 +428,12 @@ EXPECTED_TEST_COMPILE_ITEMS = {
     "../Chummer.Tests/Presentation/CareerGearPurchaseRecoveryStoreTests.cs": "Presentation/CareerGearPurchaseRecoveryStoreTests.cs",
     "../Chummer.Tests/Presentation/CareerGearPurchaseRestartVisibilityTests.cs": "Presentation/CareerGearPurchaseRestartVisibilityTests.cs",
     "../Chummer.Tests/Presentation/GearCatalogAsyncLoadPresenterTests.cs": "Presentation/GearCatalogAsyncLoadPresenterTests.cs",
+    "../Chummer.Tests/Presentation/CareerManualKarmaSr6OrdinaryRouteTests.cs": "Presentation/CareerManualKarmaSr6OrdinaryRouteTests.cs",
+    "../Chummer.Tests/Presentation/GearCatalogStreamingHygieneTests.cs": "Presentation/GearCatalogStreamingHygieneTests.cs",
+    "../Chummer.Tests/Presentation/GearQuoteGovernanceTests.cs": "Presentation/GearQuoteGovernanceTests.cs",
+    "../Chummer.Tests/Presentation/GearQuoteGovernanceMatrixTests.cs": "Presentation/GearQuoteGovernanceMatrixTests.cs",
+    "../Chummer.Tests/Presentation/Sr6LocalPlayAdmissionTests.cs": "Presentation/Sr6LocalPlayAdmissionTests.cs",
+    "../Chummer.Tests/Presentation/Sr6RecoveryVerificationTests.cs": "Presentation/Sr6RecoveryVerificationTests.cs",
     "../Chummer.Tests/Presentation/GearPurchaseDialogFeedSeamTests.cs": "Presentation/GearPurchaseDialogFeedSeamTests.cs",
     "../Chummer.Tests/Presentation/CharacterCreationLifestylesOwnerTests.cs": "Presentation/CharacterCreationLifestylesOwnerTests.cs",
     "../Chummer.Tests/Presentation/WorkspaceOverviewLoaderTests.cs": "Presentation/WorkspaceOverviewLoaderTests.cs",
@@ -692,6 +699,19 @@ EXPECTED_CONSUMER_SOURCE_FILES = frozenset(
         "Chummer.Tests/Presentation/CareerGearPurchaseRecoveryStoreTests.cs",
         "Chummer.Tests/Presentation/CareerGearPurchaseRestartVisibilityTests.cs",
         "Chummer.Tests/Presentation/GearCatalogAsyncLoadPresenterTests.cs",
+        "Chummer.Avalonia/DesktopSr5LocalPlayService.cs",
+        "Chummer.Avalonia/MainWindow.Sr5LocalPlay.cs",
+        "Chummer.Desktop.Runtime.Tests/Sr6EqualControlStoreGateTests.cs",
+        "Chummer.Desktop.Runtime/CountingSr6CareerAttributeRecoveryStore.cs",
+        "Chummer.Tests/Presentation/CareerManualKarmaSr6OrdinaryRouteTests.cs",
+        "Chummer.Tests/Presentation/DesktopFileCoordinatorFailureLegsTests.cs",
+        "Chummer.Tests/Presentation/DesktopSr5LocalPlayTests.cs",
+        "Chummer.Tests/Presentation/GearCatalogStreamingHygieneTests.cs",
+        "Chummer.Tests/Presentation/GearQuoteGovernanceMatrixTests.cs",
+        "Chummer.Tests/Presentation/GearQuoteGovernanceTests.cs",
+        "Chummer.Tests/Presentation/Sr6LocalPlayAdmissionTests.cs",
+        "Chummer.Tests/Presentation/Sr6RecoveryVerificationTests.cs",
+        "Chummer.Tests/Presentation/WorkspacePrintPdfComposerTests.cs",
         "Chummer.Tests/Presentation/GearPurchaseDialogFeedSeamTests.cs",
         "Chummer.Tests/Presentation/CharacterCreationLifestylesOwnerTests.cs",
         "Chummer.Tests/Presentation/DesktopDialogFactoryTests.cs",

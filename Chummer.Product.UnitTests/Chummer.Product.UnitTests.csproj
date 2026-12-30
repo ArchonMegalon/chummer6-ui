@@ -60,6 +60,12 @@
     <Compile Include="../Chummer.Tests/Presentation/CareerGearPurchaseRecoveryStoreTests.cs" Link="Presentation/CareerGearPurchaseRecoveryStoreTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/CareerGearPurchaseRestartVisibilityTests.cs" Link="Presentation/CareerGearPurchaseRestartVisibilityTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/GearCatalogAsyncLoadPresenterTests.cs" Link="Presentation/GearCatalogAsyncLoadPresenterTests.cs" />
+    <Compile Include="../Chummer.Tests/Presentation/CareerManualKarmaSr6OrdinaryRouteTests.cs" Link="Presentation/CareerManualKarmaSr6OrdinaryRouteTests.cs" />
+    <Compile Include="../Chummer.Tests/Presentation/GearCatalogStreamingHygieneTests.cs" Link="Presentation/GearCatalogStreamingHygieneTests.cs" />
+    <Compile Include="../Chummer.Tests/Presentation/GearQuoteGovernanceTests.cs" Link="Presentation/GearQuoteGovernanceTests.cs" />
+    <Compile Include="../Chummer.Tests/Presentation/GearQuoteGovernanceMatrixTests.cs" Link="Presentation/GearQuoteGovernanceMatrixTests.cs" />
+    <Compile Include="../Chummer.Tests/Presentation/Sr6LocalPlayAdmissionTests.cs" Link="Presentation/Sr6LocalPlayAdmissionTests.cs" />
+    <Compile Include="../Chummer.Tests/Presentation/Sr6RecoveryVerificationTests.cs" Link="Presentation/Sr6RecoveryVerificationTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/GearPurchaseDialogFeedSeamTests.cs" Link="Presentation/GearPurchaseDialogFeedSeamTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/CareerRewardRecoveryStoreTests.cs" Link="Presentation/CareerRewardRecoveryStoreTests.cs" />
     <Compile Include="../Chummer.Tests/Presentation/CharacterCreationLifestylesOwnerTests.cs" Link="Presentation/CharacterCreationLifestylesOwnerTests.cs" />

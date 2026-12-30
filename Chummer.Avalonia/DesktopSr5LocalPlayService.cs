@@ -19,7 +19,7 @@ namespace Chummer.Avalonia;
 internal sealed class DesktopSr5LocalPlayService
 {
     private readonly Func<CharacterOverviewState> _state;
-    private readonly Func<OwnerContextStamp, string, string?> _runtimeFingerprint;
+    private readonly Func<OwnerContextStamp, string, string, string?> _runtimeFingerprint;
     private readonly IOwnerContextLeaseAccessor _owners;
     private readonly CharacterOverviewViewModelAdapter _adapter;
     private readonly IWorkspaceOperationCoordinator _workspaceOperations;
@@ -44,13 +44,13 @@ internal sealed class DesktopSr5LocalPlayService
         _owners = owners ?? throw new ArgumentNullException(nameof(owners));
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(profiles);
-        _runtimeFingerprint = (owner, characterId) =>
+        _runtimeFingerprint = (owner, characterId, ruleset) =>
         {
-            if (_owners.Capture() != owner) return null;
-            var active = runtime.GetActiveProfileStatus(owner.Owner, "sr5");
-            if (active is null || active.RulesetId != "sr5" || string.IsNullOrWhiteSpace(active.RuntimeFingerprint)) return null;
+            if (_owners.Capture() != owner || ruleset is not ("sr5" or "sr6")) return null;
+            var active = runtime.GetActiveProfileStatus(owner.Owner, ruleset);
+            if (active is null || active.RulesetId != ruleset || string.IsNullOrWhiteSpace(active.RuntimeFingerprint)) return null;
             var selected = profiles.Get(owner.Owner, characterId);
-            if (selected is not null && (selected.RulesetId != "sr5" || selected.RuntimeFingerprint != active.RuntimeFingerprint)) return null;
+            if (selected is not null && (selected.RulesetId != ruleset || selected.RuntimeFingerprint != active.RuntimeFingerprint)) return null;
             return _owners.Capture() == owner ? active.RuntimeFingerprint : null;
         };
         _workspaceOperations = workspaceOperations ?? throw new ArgumentNullException(nameof(workspaceOperations));
@@ -66,7 +66,7 @@ internal sealed class DesktopSr5LocalPlayService
             if (_stickyCapture is not { } captured) return;
             var state = _state();
             var workspace = state.ActiveWorkspace;
-            if (workspace is null || workspace.Id.Value != captured.CharacterId
+            if (workspace is null || workspace.Id.Value != captured.CharacterId || workspace.RulesetId != captured.RulesetId
                 || !Admit(workspace).IsAdmitted || workspace.SavedRevision != captured.Revision
                 || workspace.ContentRevision != captured.Appearance || state.DisplayOwnerContext != captured.Owner
                 || state.Profile?.Created != true)
@@ -120,9 +120,10 @@ internal sealed class DesktopSr5LocalPlayService
         {
             return new DesktopSr5LocalPlayAdmission(false, "Resolve the workspace conflict before opening local play.", workspace.Id.Value);
         }
-        if (!string.Equals(workspace.RulesetId, "sr5", StringComparison.Ordinal))
+        if (!string.Equals(workspace.RulesetId, "sr5", StringComparison.Ordinal)
+            && !string.Equals(workspace.RulesetId, "sr6", StringComparison.Ordinal))
         {
-            return new DesktopSr5LocalPlayAdmission(false, "Local play is SR5-only; this runner uses " + workspace.RulesetId + ".", workspace.Id.Value);
+            return new DesktopSr5LocalPlayAdmission(false, "Local play supports SR5 and SR6; this runner uses " + workspace.RulesetId + ".", workspace.Id.Value);
         }
         return new DesktopSr5LocalPlayAdmission(true, null, workspace.Id.Value);
     }
@@ -139,7 +140,7 @@ internal sealed class DesktopSr5LocalPlayService
         CharacterOverviewState state = _state();
         OpenWorkspaceState? workspace = ResolveWorkspace(state, workspaceIdValue);
         if (workspace is null || state.ActiveWorkspace?.Id != workspace.Id
-            || state.Profile?.Created != true || !Admit(workspace).IsAdmitted)
+            || state.Profile?.Created != true || !Admit(workspace).IsAdmitted || workspace.RulesetId is not { } ruleset)
         {
             lock (_captureGate) _stickyCapture = null;
             return null;
@@ -149,7 +150,7 @@ internal sealed class DesktopSr5LocalPlayService
             lock (_captureGate) _stickyCapture = null;
             return null;
         }
-        string? fingerprint = _runtimeFingerprint(owner, workspace.Id.Value);
+        string? fingerprint = _runtimeFingerprint(owner, workspace.Id.Value, ruleset);
         if (string.IsNullOrWhiteSpace(fingerprint))
         {
             lock (_captureGate) _stickyCapture = null;
@@ -159,7 +160,7 @@ internal sealed class DesktopSr5LocalPlayService
         {
             if (_stickyCapture is { } existing
                 && existing.Owner == owner
-                && existing.CharacterId == workspace.Id.Value
+                && existing.CharacterId == workspace.Id.Value && existing.RulesetId == ruleset
                 && existing.Revision == workspace.SavedRevision
                 && existing.Appearance == workspace.ContentRevision
                 && existing.RuntimeFingerprint == fingerprint)
@@ -173,7 +174,8 @@ internal sealed class DesktopSr5LocalPlayService
                 RuntimeFingerprint: fingerprint,
                 SelectionGeneration: checked(++_selectionGeneration),
                 Appearance: workspace.ContentRevision,
-                CleanSaved: true);
+                CleanSaved: true,
+                RulesetId: ruleset);
             _stickyCapture = captured;
             return captured;
         }
@@ -190,10 +192,10 @@ internal sealed class DesktopSr5LocalPlayService
             _mutations,
             refreshRuntime: () =>
             {
-                if (capture() is { } current) _ = _runtimeFingerprint(current.Owner, current.CharacterId);
+                if (capture() is { } current) _ = _runtimeFingerprint(current.Owner, current.CharacterId, current.RulesetId);
                 return Task.CompletedTask;
             },
-            runtimeCurrent: current => _runtimeFingerprint(current.Owner, current.CharacterId) == current.RuntimeFingerprint,
+            runtimeCurrent: current => _runtimeFingerprint(current.Owner, current.CharacterId, current.RulesetId) == current.RuntimeFingerprint,
             workspaceOperation: async (action, ct) =>
             {
                 var original = capture();
