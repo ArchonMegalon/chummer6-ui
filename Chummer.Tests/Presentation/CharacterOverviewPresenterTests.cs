@@ -6996,7 +6996,7 @@ public class CharacterOverviewPresenterTests
     // Presenter seam fixture only: the production executor/lease is tested against
     // InProcessChummerClient separately. This gate really excludes its test owner
     // writer, and it never spans an asynchronous fake-store continuation.
-    private class OwnerBoundFakeChummerClient : FakeChummerClient, IOwnerBoundWorkspaceProjectionClient,
+    internal class OwnerBoundFakeChummerClient : FakeChummerClient, IOwnerBoundWorkspaceProjectionClient,
         IOwnerBoundWorkspacePersistenceClient
     {
         private readonly object _ownerGate = new();
@@ -7039,6 +7039,14 @@ public class CharacterOverviewPresenterTests
         {
             lock (_ownerGate) _owner = _owner with { Owner = new OwnerScope("owner-b"), TransitionRevision = checked(_owner.TransitionRevision + 1) };
         }
+
+        /// <summary>T114 repair: switches authority to a local-single-user-valued owner so the
+        /// gear attach owner-routing legs exercise the value-based LSU path.</summary>
+        public void TransitionToLocalSingleUserOwner()
+        {
+            lock (_ownerGate) _owner = _owner with { Owner = new OwnerScope("local-single-user"), TransitionRevision = checked(_owner.TransitionRevision + 1) };
+        }
+
 
         public void TransitionToOwnerBack()
         {

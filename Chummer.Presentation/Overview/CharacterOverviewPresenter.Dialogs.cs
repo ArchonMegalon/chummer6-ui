@@ -112,8 +112,30 @@ public sealed partial class CharacterOverviewPresenter
                 try
                 {
                     if (!CanRead()) return;
-                    var owner = original.DisplayOwnerContext?.Owner ?? Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
-                    var read = store.Get(owner, wsId);
+                    // T114 repair (gen53): Core's 2-arg store read refuses any owner whose
+                    // value is local-single-user (FileWorkspaceStore.IsInvalidScopedOwner),
+                    // so the previous `?? LocalSingleUser` fallback could NEVER attach the
+                    // catalog on local single-user (guest) custody. Core's own gear service
+                    // routes the identical decision as
+                    //   owner.IsLocalSingleUser ? _store.Get(id) : _store.Get(owner, id)
+                    // (CharacterCareerGearPurchaseService.ReadStore); mirror that routing:
+                    // local single-user custody keeps the sanctioned 1-arg flat read
+                    // (GetCore(LocalSingleUser, ...)), claimed accounts keep the owner-scoped
+                    // 2-arg read. Revision gate unchanged.
+                    var displayOwner = original.DisplayOwnerContext?.Owner;
+                    // Effective owner: an LSU-valued custody normalizes to the
+                    // trusted static so Core's service ReadStore routes the flat
+                    // read (owner.IsLocalSingleUser), mirroring Core's own
+                    // CharacterCareerGearPurchaseService routing.
+                    var owner = displayOwner is { UsesLocalSingleUserValue: true }
+                        ? Chummer.Contracts.Owners.OwnerScope.LocalSingleUser
+                        : displayOwner ?? Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+                    // The 2-arg store read refuses ANY local-single-user-valued
+                    // owner (IsInvalidScopedOwner is value-based, not trust-based),
+                    // so route by the EFFECTIVE owner's value.
+                    var read = owner.UsesLocalSingleUserValue
+                        ? store.Get(wsId)
+                        : store.Get(owner, wsId);
                     if (!read.Success || read.Value is null || read.Value.ContentRevision != original.ContentRevision)
                     {
                         UpdatePicker(DesktopDialogFactory.MarkGearCatalogUnavailable, "Reopen the runner to load the gear catalog.");
