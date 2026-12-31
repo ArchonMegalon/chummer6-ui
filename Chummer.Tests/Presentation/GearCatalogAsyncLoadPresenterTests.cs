@@ -505,6 +505,71 @@ namespace Chummer.Tests.Presentation
             Assert.IsNull(presenter.State.Error, "a stale superseded read must not surface as an error on B");
         }
 
+        /// <summary>
+        /// T114 repair (gen53): Core's 2-arg store read refuses ANY local-single-user-
+        /// valued owner (IsInvalidScopedOwner is value-based), so the attach must route
+        /// local single-user custody through the sanctioned 1-arg flat read exactly like
+        /// Core's own gear service ReadStore
+        /// (owner.IsLocalSingleUser ? _store.Get(id) : _store.Get(owner, id)).
+        /// The Core-faithful fake store models the refusal: pre-repair code routes the
+        /// LSU-valued custody into the refused 2-arg read and the picker lands on
+        /// unavailable instead of ready.
+        /// </summary>
+        [TestMethod]
+        public async Task Gen53_local_single_user_custody_attaches_via_flat_store_read()
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new CountedOwnerScopeStore();
+            var client = new CharacterOverviewPresenterTests.OwnerBoundFakeChummerClient();
+            client.TransitionToLocalSingleUserOwner();
+            client.SeedWorkspace("ws-owner-bound", "Owner", "LSU", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            await using var presenter = new CharacterOverviewPresenter(
+                client, gearCatalogSource: service, workspaceStore: store,
+                workspaceOverviewLoader: WorkspaceOverviewLoader.CreateCompositionBound(client));
+            await presenter.LoadAsync(new CharacterWorkspaceId("ws-owner-bound"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await WaitForCatalogAsync(presenter);
+            var dlg = presenter.State.ActiveDialog;
+            Assert.IsNotNull(dlg, "career open must publish a dialog");
+            var status = dlg.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId);
+            Assert.AreEqual(
+                DesktopDialogFactory.GearCatalogStatusReady, status?.Value,
+                "local single-user custody must attach through the flat read");
+            Assert.IsGreaterThanOrEqualTo(1, store.FlatGetCalls,
+                $"the flat read must serve local single-user custody (status={status?.Value}, error={presenter.State.Error}, flat={store.FlatGetCalls}, scoped={store.ScopedGetCalls})");
+            Assert.AreEqual(0, store.ScopedGetCalls,
+                $"the refused owner-scoped read must never run (status={status?.Value}, error={presenter.State.Error})");
+        }
+
+        /// <summary>
+        /// T114 repair (gen53): claimed (non-local-single-user) custody keeps the
+        /// owner-scoped 2-arg read; the Core-faithful fake admits non-local owners
+        /// like Core admits them. Guards against over-routing every read to the flat
+        /// overload.
+        /// </summary>
+        [TestMethod]
+        public async Task Gen53_claimed_custody_keeps_owner_scoped_store_read()
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new CountedOwnerScopeStore();
+            var client = new CharacterOverviewPresenterTests.OwnerBoundFakeChummerClient();
+            client.SeedWorkspace("ws-owner-bound", "Owner", "CLAIM", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            await using var presenter = new CharacterOverviewPresenter(
+            client, gearCatalogSource: service, workspaceStore: store,
+            workspaceOverviewLoader: WorkspaceOverviewLoader.CreateCompositionBound(client));
+            await presenter.LoadAsync(new CharacterWorkspaceId("ws-owner-bound"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await WaitForCatalogAsync(presenter);
+            var dlg = presenter.State.ActiveDialog;
+            Assert.IsNotNull(dlg);
+            var status = dlg.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId);
+            Assert.AreEqual(DesktopDialogFactory.GearCatalogStatusReady, status?.Value);
+            Assert.IsGreaterThanOrEqualTo(1, store.ScopedGetCalls,
+                $"claimed custody keeps the owner-scoped read (status={status?.Value}, error={presenter.State.Error}, flat={store.FlatGetCalls}, scoped={store.ScopedGetCalls})");
+            Assert.AreEqual(0, store.FlatGetCalls,
+                $"the flat read must not run for claimed custody (status={status?.Value}, error={presenter.State.Error})");
+        }
+
         [TestMethod]
         public async Task Career_review_cancel_returns_to_picker_without_commit()
         {
@@ -795,7 +860,7 @@ namespace Chummer.Tests.Presentation
                 2L);
         }
     }
-    private sealed class FakeWorkspaceStore : IWorkspaceStore
+    private class FakeWorkspaceStore : IWorkspaceStore
     {
         private readonly bool _failRead;
 
@@ -804,7 +869,7 @@ namespace Chummer.Tests.Presentation
             _failRead = failRead;
         }
 
-        public WorkspaceStoreReadResult Get(CharacterWorkspaceId id)
+        public virtual WorkspaceStoreReadResult Get(CharacterWorkspaceId id)
         {
             if (_failRead)
             {
@@ -851,8 +916,19 @@ namespace Chummer.Tests.Presentation
         {
             return System.Array.Empty<WorkspaceStoreEntry>();
         }
-        public WorkspaceStoreReadResult Get(OwnerScope owner, CharacterWorkspaceId id)
+        // T114 repair: Core-faithful owner-scope semantics. FileWorkspaceStore
+        // .IsInvalidScopedOwner refuses ANY owner whose value is local-single-user
+        // (value-based, not trust-based); the 1-arg flat read always reads
+        // (GetCore(LocalSingleUser, ...)).
+        public virtual WorkspaceStoreReadResult Get(OwnerScope owner, CharacterWorkspaceId id)
         {
+            if (owner.UsesLocalSingleUserValue)
+            {
+                return new WorkspaceStoreReadResult(
+                    WorkspaceOperationOutcome.Unavailable,
+                    null,
+                    "Owner scope is invalid.");
+            }
             return Get(id);
         }
 
@@ -912,6 +988,35 @@ namespace Chummer.Tests.Presentation
             return new WorkspaceStoreMutationResult(
                 WorkspaceOperationOutcome.Unavailable,
                 Error: "not supported by the fake");
+        }
+    }
+
+    /// <summary>
+    /// T114 repair: counted store that inherits the Core-faithful owner-scope
+    /// semantics so the attach owner-routing legs can prove WHICH overload ran.
+    /// </summary>
+    private sealed class CountedOwnerScopeStore : FakeWorkspaceStore
+    {
+        public long FlatGetCalls;
+        public long ScopedGetCalls;
+        // Suppresses counting of the DELEGATION re-entry: FakeWorkspaceStore's
+        // 2-arg Get routes non-local owners through the 1-arg Get, whose virtual
+        // dispatch re-enters this class. Only presenter-initiated calls count.
+        private bool _insideScoped;
+
+        public override WorkspaceStoreReadResult Get(CharacterWorkspaceId id)
+        {
+            if (_insideScoped) return base.Get(id);
+            System.Threading.Interlocked.Increment(ref FlatGetCalls);
+            return base.Get(id);
+        }
+
+        public override WorkspaceStoreReadResult Get(OwnerScope owner, CharacterWorkspaceId id)
+        {
+            System.Threading.Interlocked.Increment(ref ScopedGetCalls);
+            _insideScoped = true;
+            try { return base.Get(owner, id); }
+            finally { _insideScoped = false; }
         }
     }
 }
