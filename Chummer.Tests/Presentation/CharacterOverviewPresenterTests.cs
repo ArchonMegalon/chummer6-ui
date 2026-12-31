@@ -7105,11 +7105,29 @@ public class CharacterOverviewPresenterTests
             lock (_ownerGate) _owner = _owner with { Owner = new OwnerScope("owner-b"), TransitionRevision = checked(_owner.TransitionRevision + 1) };
         }
 
-        /// <summary>T114 repair: switches authority to a local-single-user-valued owner so the
-        /// gear attach owner-routing legs exercise the value-based LSU path.</summary>
-        public void TransitionToLocalSingleUserOwner()
+        /// <summary>T114 repair (gen55 rework): switches authority to the TRUSTED
+        /// authority-issued local single-user static so the gear attach routing legs
+        /// exercise the genuine trusted-local route.</summary>
+        public void TransitionToTrustedLocalSingleUserOwner()
+        {
+            lock (_ownerGate) _owner = _owner with { Owner = OwnerScope.LocalSingleUser, TransitionRevision = checked(_owner.TransitionRevision + 1) };
+        }
+
+        /// <summary>Gen55 item 1 denial vehicle: forges a structurally valid but
+        /// UNTRUSTED local-single-user-valued scope (the reserved literal without the
+        /// authority-issued trust flag) to prove the gear plane refuses it before any
+        /// read or catalog query.</summary>
+        public void TransitionToUntrustedLocalSingleUserOwner()
         {
             lock (_ownerGate) _owner = _owner with { Owner = new OwnerScope("local-single-user"), TransitionRevision = checked(_owner.TransitionRevision + 1) };
+        }
+
+        /// <summary>Gen55 item 1 denial vehicle: forges a reserved value in a spaced,
+        /// mixed-case spelling (normalizes to the reserved literal but is not the
+        /// trusted static) to prove normalization cannot bypass the trust gate.</summary>
+        public void TransitionToSpacedMixedCaseLocalUserOwner()
+        {
+            lock (_ownerGate) _owner = _owner with { Owner = new OwnerScope(" LOCAL-Single-User "), TransitionRevision = checked(_owner.TransitionRevision + 1) };
         }
 
 

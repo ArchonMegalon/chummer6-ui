@@ -506,22 +506,23 @@ namespace Chummer.Tests.Presentation
         }
 
         /// <summary>
-        /// T114 repair (gen53): Core's 2-arg store read refuses ANY local-single-user-
-        /// valued owner (IsInvalidScopedOwner is value-based), so the attach must route
-        /// local single-user custody through the sanctioned 1-arg flat read exactly like
-        /// Core's own gear service ReadStore
-        /// (owner.IsLocalSingleUser ? _store.Get(id) : _store.Get(owner, id)).
-        /// The Core-faithful fake store models the refusal: pre-repair code routes the
-        /// LSU-valued custody into the refused 2-arg read and the picker lands on
-        /// unavailable instead of ready.
+        /// Gen55 item 1 (reworked from gen53): Core's 2-arg store read refuses ANY
+        /// local-single-user-VALUED owner (IsInvalidScopedOwner is value-based), so the
+        /// attach must route TRUSTED local single-user custody through the sanctioned
+        /// 1-arg flat read exactly like Core's own gear service ReadStore
+        /// (owner.IsLocalSingleUser ? _store.Get(id) : _store.Get(owner, id)). Trust,
+        /// not the normalized string, decides: only the authority-issued trusted static
+        /// satisfies IsLocalSingleUser. The Core-faithful fake store models the refusal:
+        /// value-based routing (pre-gen55) would route a merely LSU-VALUED stamp into
+        /// the refused 2-arg read (or an untrusted stamp into the flat read).
         /// </summary>
         [TestMethod]
-        public async Task Gen53_local_single_user_custody_attaches_via_flat_store_read()
+        public async Task Gen55_trusted_local_single_user_custody_attaches_via_flat_store_read()
         {
             var service = new FakeGearPurchaseService(2, true);
             var store = new CountedOwnerScopeStore();
             var client = new CharacterOverviewPresenterTests.OwnerBoundFakeChummerClient();
-            client.TransitionToLocalSingleUserOwner();
+            client.TransitionToTrustedLocalSingleUserOwner();
             client.SeedWorkspace("ws-owner-bound", "Owner", "LSU", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
             await using var presenter = new CharacterOverviewPresenter(
                 client, gearCatalogSource: service, workspaceStore: store,
@@ -542,13 +543,13 @@ namespace Chummer.Tests.Presentation
         }
 
         /// <summary>
-        /// T114 repair (gen53): claimed (non-local-single-user) custody keeps the
-        /// owner-scoped 2-arg read; the Core-faithful fake admits non-local owners
-        /// like Core admits them. Guards against over-routing every read to the flat
-        /// overload.
+        /// Gen55 item 1 (from gen53): claimed (non-local-single-user) custody keeps the
+        /// owner-scoped 2-arg read and the SAME captured owner reaches the catalog
+        /// query and preview; the Core-faithful fake admits non-local owners like Core
+        /// admits them. Guards against over-routing every read to the flat overload.
         /// </summary>
         [TestMethod]
-        public async Task Gen53_claimed_custody_keeps_owner_scoped_store_read()
+        public async Task Gen55_claimed_custody_keeps_owner_scoped_store_read()
         {
             var service = new FakeGearPurchaseService(2, true);
             var store = new CountedOwnerScopeStore();
@@ -568,6 +569,114 @@ namespace Chummer.Tests.Presentation
                 $"claimed custody keeps the owner-scoped read (status={status?.Value}, error={presenter.State.Error}, flat={store.FlatGetCalls}, scoped={store.ScopedGetCalls})");
             Assert.AreEqual(0, store.FlatGetCalls,
                 $"the flat read must not run for claimed custody (status={status?.Value}, error={presenter.State.Error})");
+        }
+
+        /// <summary>
+        /// Gen55 item 1 denial control: a structurally valid stamp whose OwnerScope is
+        /// an UNTRUSTED constructed scope carrying the reserved local-single-user value
+        /// must be refused BEFORE any store read or catalog query. The forged scope
+        /// normalizes to the reserved literal (UsesLocalSingleUserValue=true) but lacks
+        /// the authority-issued trust flag (IsLocalSingleUser=false), so pre-gen55
+        /// value-based routing would have promoted it to the trusted static flat read.
+        /// </summary>
+        [TestMethod]
+        public async Task Gen55_untrusted_local_single_user_value_refused_before_read_or_query()
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new CountedOwnerScopeStore();
+            var client = new CharacterOverviewPresenterTests.OwnerBoundFakeChummerClient();
+            client.TransitionToUntrustedLocalSingleUserOwner();
+            client.SeedWorkspace("ws-owner-bound", "Owner", "LSU", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            await using var presenter = new CharacterOverviewPresenter(
+                client, gearCatalogSource: service, workspaceStore: store,
+                workspaceOverviewLoader: WorkspaceOverviewLoader.CreateCompositionBound(client));
+            await presenter.LoadAsync(new CharacterWorkspaceId("ws-owner-bound"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await WaitForCatalogAsync(presenter);
+            var dlg = presenter.State.ActiveDialog;
+            Assert.IsNotNull(dlg, "the picker must open even for a refused owner");
+            var status = dlg.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId);
+            Assert.AreEqual(
+                DesktopDialogFactory.GearCatalogStatusUnavailable, status?.Value,
+                "an untrusted reserved value must land the picker on unavailable");
+            Assert.IsNotNull(presenter.State.Error);
+            StringAssert.Contains(presenter.State.Error!, "current owner");
+            Assert.AreEqual(0, store.FlatGetCalls,
+                "the untrusted reserved value must never gain the flat read");
+            Assert.AreEqual(0, store.ScopedGetCalls,
+                "the untrusted reserved value must never reach the owner-scoped read");
+            Assert.AreEqual(0, service.QueryCalls,
+                "the catalog query must never run for an untrusted reserved value");
+            Assert.IsNull(service.LastQueryOwner, "no owner may reach the catalog service");
+        }
+
+        /// <summary>
+        /// Gen55 item 1 denial control: the spaced, mixed-case spelling of the reserved
+        /// value normalizes to the same literal (OwnerScope.NormalizedValue trims and
+        /// lowercases), so value-based trust bypasses would accept it. It is not the
+        /// trusted static and must be refused before any read or query.
+        /// </summary>
+        [TestMethod]
+        public async Task Gen55_spaced_mixed_case_reserved_value_refused()
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new CountedOwnerScopeStore();
+            var client = new CharacterOverviewPresenterTests.OwnerBoundFakeChummerClient();
+            client.TransitionToSpacedMixedCaseLocalUserOwner();
+            client.SeedWorkspace("ws-owner-bound", "Owner", "LSU", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            await using var presenter = new CharacterOverviewPresenter(
+                client, gearCatalogSource: service, workspaceStore: store,
+                workspaceOverviewLoader: WorkspaceOverviewLoader.CreateCompositionBound(client));
+            await presenter.LoadAsync(new CharacterWorkspaceId("ws-owner-bound"), CancellationToken.None);
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await WaitForCatalogAsync(presenter);
+            var dlg = presenter.State.ActiveDialog;
+            Assert.IsNotNull(dlg);
+            var status = dlg.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId);
+            Assert.AreEqual(
+                DesktopDialogFactory.GearCatalogStatusUnavailable, status?.Value,
+                "normalization must not bypass the trust gate");
+            Assert.AreEqual(0, store.FlatGetCalls, "spelling variants must never gain the flat read");
+            Assert.AreEqual(0, store.ScopedGetCalls, "spelling variants must never reach the scoped read");
+            Assert.AreEqual(0, service.QueryCalls, "spelling variants must never reach the catalog query");
+        }
+
+        /// <summary>
+        /// Gen55 item 1 denial control: an owner switch while the catalog load is in
+        /// flight must never allow the in-flight result to publish under the NEW owner
+        /// (or at all). The attach ran under the CAPTURED owner; after the authority
+        /// transitions, the late publish is dropped and the picker never shows rows.
+        /// </summary>
+        [TestMethod]
+        public async Task Gen55_owner_switch_while_loading_drops_the_late_result()
+        {
+            var service = new FakeGearPurchaseService(2, true);
+            var store = new CountedOwnerScopeStore();
+            var client = new CharacterOverviewPresenterTests.OwnerBoundFakeChummerClient();
+            client.SeedWorkspace("ws-owner-bound", "Owner", "CLAIM", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+            await using var presenter = new CharacterOverviewPresenter(
+                client, gearCatalogSource: service, workspaceStore: store,
+                workspaceOverviewLoader: WorkspaceOverviewLoader.CreateCompositionBound(client));
+            await presenter.LoadAsync(new CharacterWorkspaceId("ws-owner-bound"), CancellationToken.None);
+            var parked = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            service.HoldQuery = parked;
+            await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+            await service.QueryStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            // The authority switches while the load is in flight.
+            client.TransitionToOwnerB();
+            parked.SetResult(true);
+            await WaitForCatalogAsync(presenter);
+            var dlg = presenter.State.ActiveDialog;
+            Assert.IsNotNull(dlg);
+            var status = dlg.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId);
+            Assert.AreNotEqual(
+                DesktopDialogFactory.GearCatalogStatusReady, status?.Value,
+                "the superseded load must never publish ready rows");
+            Assert.IsNull(presenter.State.Error,
+                "a dropped in-flight result is not an error path");
+            Assert.IsFalse(
+                dlg.Fields.Any(f => f.Value is { } v && v.Contains("GCA Row", StringComparison.Ordinal)),
+                "rows priced under the superseded owner must never appear");
         }
 
         [TestMethod]
@@ -667,6 +776,10 @@ namespace Chummer.Tests.Presentation
         public readonly TaskCompletionSource<bool> QueryStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int QueryCalls;
         public int PreviewCalls;
+        // Gen55 item 1: the exact owner each call ran under (same-owner controls).
+        public OwnerScope? LastQueryOwner;
+        public OwnerScope? LastPreviewOwner;
+        public OwnerScope? LastCommitOwner;
         public string RowNamePrefix = "GCA Row";
         public bool DuplicateNames;
         public string PreviewDigest = "digest";
@@ -689,6 +802,7 @@ namespace Chummer.Tests.Presentation
             CharacterCareerGearPurchaseCatalogQuery query)
         {
             Interlocked.Increment(ref QueryCalls);
+            LastQueryOwner = owner;
             var hold = HoldQuery;
             QueryStarted.TrySetResult(true);
             if (hold is not null && !hold.Task.Wait(TimeSpan.FromSeconds(15)))
@@ -739,6 +853,7 @@ namespace Chummer.Tests.Presentation
             CharacterCareerGearPurchaseRequest request)
         {
             PreviewCalls++;
+            LastPreviewOwner = owner;
             if (!_rowsAvailable)
             {
                 return new CharacterCareerGearPurchasePreviewResult(
@@ -812,6 +927,7 @@ namespace Chummer.Tests.Presentation
             CancellationToken cancellationToken)
         {
             CommitCalls++;
+            LastCommitOwner = owner;
             LastCommand = command;
             if (!command.ExplicitlyConfirmed
                 || !string.Equals(command.ExpectedPreviewDigest, PreviewDigest, StringComparison.Ordinal))

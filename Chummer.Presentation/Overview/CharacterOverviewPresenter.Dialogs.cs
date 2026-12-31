@@ -58,6 +58,41 @@ public sealed partial class CharacterOverviewPresenter
         return _gearCatalogSource is not null && _workspaceStore is not null && State.WorkspaceId is not null;
     }
 
+    // Gen55 item 1: trust-based owner resolution for every gear-plane call
+    // (attach read, catalog query, preview, requote, confirm). OwnerScope
+    // .IsLocalSingleUser is true ONLY for the authority-issued trusted local
+    // single-user scope; a structurally valid stamp that merely carries the
+    // reserved value (or a spaced/mixed-case variant) is untrusted and must
+    // never gain the flat read or a catalog query. The unbound local posture
+    // (no display stamp; legacy headless fakes) stays a separate route.
+    private enum GearOwnerResolution { UnboundLocal, TrustedLocal, Claimed, Refused }
+
+    private static GearOwnerResolution ResolveGearPlaneOwner(
+        Chummer.Contracts.Owners.OwnerScope? displayOwner,
+        out Chummer.Contracts.Owners.OwnerScope effectiveOwner)
+    {
+        if (displayOwner is null)
+        {
+            effectiveOwner = Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+            return GearOwnerResolution.UnboundLocal;
+        }
+        if (displayOwner.Value.IsLocalSingleUser)
+        {
+            // Only the authority-issued trusted static satisfies this flag.
+            effectiveOwner = Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+            return GearOwnerResolution.TrustedLocal;
+        }
+        if (displayOwner.Value.UsesLocalSingleUserValue)
+        {
+            // Value matches the reserved literal but the scope was never issued
+            // by a trusted authority: refuse before any read or query.
+            effectiveOwner = displayOwner.Value;
+            return GearOwnerResolution.Refused;
+        }
+        effectiveOwner = displayOwner.Value;
+        return GearOwnerResolution.Claimed;
+    }
+
     // A close and reopen can have the same dialog ID, workspace and revision.
     // Bind every stage to the opening, while allowing unrelated section updates.
     private void BeginGearCatalogLoad(DesktopDialogState pending, long opening)
@@ -123,17 +158,25 @@ public sealed partial class CharacterOverviewPresenter
                     // (GetCore(LocalSingleUser, ...)), claimed accounts keep the owner-scoped
                     // 2-arg read. Revision gate unchanged.
                     var displayOwner = original.DisplayOwnerContext?.Owner;
-                    // Effective owner: an LSU-valued custody normalizes to the
-                    // trusted static so Core's service ReadStore routes the flat
-                    // read (owner.IsLocalSingleUser), mirroring Core's own
-                    // CharacterCareerGearPurchaseService routing.
-                    var owner = displayOwner is { UsesLocalSingleUserValue: true }
-                        ? Chummer.Contracts.Owners.OwnerScope.LocalSingleUser
-                        : displayOwner ?? Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
-                    // The 2-arg store read refuses ANY local-single-user-valued
-                    // owner (IsInvalidScopedOwner is value-based, not trust-based),
-                    // so route by the EFFECTIVE owner's value.
-                    var read = owner.UsesLocalSingleUserValue
+                    // Gen55 item 1: route by owner TRUST, not by value. Core's
+                    // 2-arg store read refuses any owner whose VALUE is the reserved
+                    // local-single-user literal (IsInvalidScopedOwner is value-based),
+                    // but promoting an untrusted stamp that merely carries that
+                    // string to the trusted static would hand a forged scope the flat
+                    // read. Mirror Core's own service routing
+                    // (CharacterCareerGearPurchaseService.ReadStore):
+                    //   owner.IsLocalSingleUser ? _store.Get(id) : _store.Get(owner, id)
+                    // Untrusted reserved values are refused before any read or
+                    // catalog query.
+                    var resolution = ResolveGearPlaneOwner(
+                        displayOwner, out var owner);
+                    if (resolution == GearOwnerResolution.Refused)
+                    {
+                        UpdatePicker(DesktopDialogFactory.MarkGearCatalogUnavailable,
+                            "The gear catalog is unavailable for the current owner.");
+                        return;
+                    }
+                    var read = owner.IsLocalSingleUser
                         ? store.Get(wsId)
                         : store.Get(owner, wsId);
                     if (!read.Success || read.Value is null || read.Value.ContentRevision != original.ContentRevision)
@@ -390,7 +433,16 @@ public sealed partial class CharacterOverviewPresenter
         long generation = CaptureDisplayGeneration();
         CharacterOverviewState current = State;
         if (!IsOriginalPersistenceOwnerCurrent(current.DisplayOwnerContext)) return;
-        var owner = current.DisplayOwnerContext?.Owner ?? Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+        // Gen55 item 1: same-owner enforcement at preview. An untrusted
+        // reserved value (or its spaced/mixed-case spelling) is refused
+        // before any service call; the unbound local route stays separate.
+        var resolution = ResolveGearPlaneOwner(
+            current.DisplayOwnerContext?.Owner, out var owner);
+        if (resolution == GearOwnerResolution.Refused)
+        {
+            Publish(State with { Error = "Gear purchase: unavailable for the current owner." });
+            return;
+        }
         var request = new CharacterCareerGearPurchaseRequest(
             wsId,
             Guid.NewGuid(),
@@ -526,7 +578,18 @@ public sealed partial class CharacterOverviewPresenter
             Publish(State with { Error = "Gear purchase: the owner authority changed; reopen the workspace." });
             return;
         }
-        var owner = ownerStamp.IsValid ? ownerStamp.Owner : Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+        // Gen55 item 1: same-owner enforcement at confirm. The confirm runs
+        // under the CAPTURED ownerStamp (authority revalidated above); an
+        // untrusted reserved value never reaches recheck or commit. The
+        // non-owner-bound headless posture (no valid stamp) stays the
+        // separate unbound-local route.
+        var resolution = ResolveGearPlaneOwner(
+            ownerStamp.IsValid ? ownerStamp.Owner : null, out var owner);
+        if (resolution == GearOwnerResolution.Refused)
+        {
+            Publish(State with { Error = "Gear purchase: unavailable for the current owner." });
+            return;
+        }
         // T105: the quote inputs travel with the review dialog so the confirm
         // recheck prices EXACTLY the quoted request (digest gate stays exact).
         decimal confirmMarkup = DesktopDialogFactory.ParseDecimalFieldPublic(review, "uiPurchaseMarkupPercent", 0m);
@@ -925,7 +988,14 @@ public sealed partial class CharacterOverviewPresenter
         bool blackMarket = DesktopDialogFieldValueParser.ParseBool(dialog, "uiGearBlackMarketDiscount", false);
         if (State.WorkspaceId is not { } wsId)
             return;
-        var owner = State.DisplayOwnerContext?.Owner ?? Chummer.Contracts.Owners.OwnerScope.LocalSingleUser;
+        // Gen55 item 1: same-owner enforcement at requote.
+        var resolution = ResolveGearPlaneOwner(
+            State.DisplayOwnerContext?.Owner, out var owner);
+        if (resolution == GearOwnerResolution.Refused)
+        {
+            Publish(State with { Error = "Gear quote refresh: unavailable for the current owner." });
+            return;
+        }
         var request = new CharacterCareerGearPurchaseRequest(
             wsId,
             Guid.NewGuid(),
