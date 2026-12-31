@@ -489,6 +489,36 @@ public const string PreviewDigestConst =
         }
 
         // ---------------------------------------------------------------
+        // Gen55: the confirm recheck's reconstructed selection must name
+        // the row being priced. Core's recheck refuses a selection whose
+        // SourceId differs from the request (gear_catalog_selection_stale
+        // on the store route); the review carries the row identity and the
+        // recheck must bind it, not Guid.Empty.
+        // ---------------------------------------------------------------
+        [TestMethod]
+        public async Task Confirm_recheck_binds_the_priced_row_identity()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-16", service);
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            Assert.AreEqual(
+                "dialog.ui.gear_purchase_review", RequireDialog(presenter).Id,
+                "precondition: the review dialog is open");
+            await presenter.ExecuteDialogActionAsync("confirm_purchase", CancellationToken.None);
+            Assert.AreEqual(
+                1, service.CommitCalls,
+                "precondition: the confirm dispatches exactly one commit");
+            var request = service.LastPreviewRequests[^1];
+            var recheckSelection = service.LastSelections[^1];
+            Assert.AreEqual(
+                request.SourceId, recheckSelection.SourceId,
+                "the recheck selection must name the priced row, not Guid.Empty");
+            Assert.AreEqual(
+                GovernedFakeService.SourceIdA, recheckSelection.SourceId,
+                "the recheck must bind the selected row's catalog identity");
+        }
+
+        // ---------------------------------------------------------------
         // Test 8: quantity change re-quotes and prices the quantity
         // ---------------------------------------------------------------
         [TestMethod]

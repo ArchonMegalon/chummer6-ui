@@ -610,7 +610,7 @@ public sealed partial class CharacterOverviewPresenter
             // selection the initial quote was issued under; a stale binding
             // refuses with gear_catalog_selection_stale instead of silently
             // re-quoting under a different binding.
-            var selBinding = BuildReviewSelectionBinding(review, wsId);
+            var selBinding = BuildReviewSelectionBinding(review, wsId, sourceId);
             recheck = selBinding is { } binding
                 ? purchaseService.Preview(owner, request, binding)
                 : purchaseService.Preview(owner, request);
@@ -622,7 +622,12 @@ public sealed partial class CharacterOverviewPresenter
         }
         if (recheck.Outcome != CharacterCareerGearPurchaseOutcome.Available || recheck.Preview is null)
         {
-            Publish(State with { Error = "Gear purchase recheck unavailable: " + recheck.Outcome });
+            // Gen55 diagnostics: surface the Core refusal code and which
+            // recheck route ran (binding vs anonymous) so a native failure
+            // pinpoints the exact gate instead of a bare outcome enum.
+            string detail = string.IsNullOrEmpty(recheck.Error) ? string.Empty : " [" + recheck.Error + "]";
+            string route = BuildReviewSelectionBinding(review, wsId, sourceId) is { } ? " (bound)" : " (anon)";
+            Publish(State with { Error = "Gear purchase recheck unavailable: " + recheck.Outcome + detail + route });
             return;
         }
         string? digestText = DesktopDialogFieldValueParser.GetValue(review, "uiPurchaseDigest");
@@ -753,13 +758,27 @@ public sealed partial class CharacterOverviewPresenter
 
     /// <summary>
     /// T114: rebuilds the immutable QueryCatalog selection from the review
-    /// dialog's hidden binding fields. Returns null when the review dialog
+    /// dialog's hidden binding fields. Gen55: the selection names the ROW
+    /// identity (Core's recheck refuses a selection whose SourceId differs
+    /// from the priced row with gear_catalog_selection_stale). Returns null
+    /// when the review dialog
     /// carries no selection (rating-less rows keep the 2-arg preview path);
     /// a PARTIAL binding set refuses with an explicit error instead of
     /// silently re-quoting under a different binding.
     /// </summary>
-    private static CharacterCareerGearPurchaseCatalogSelection? BuildReviewSelectionBinding(DesktopDialogState review, CharacterWorkspaceId wsId)
+    private static CharacterCareerGearPurchaseCatalogSelection? BuildReviewSelectionBinding(DesktopDialogState review, CharacterWorkspaceId wsId, Guid sourceId)
     {
+        // Gen55: the reconstructed selection must name the SAME row the
+        // request prices. The review's hidden row identity is the
+        // authoritative id; callers without it parse it back here.
+        if (sourceId == Guid.Empty)
+        {
+            Guid.TryParse(DesktopDialogFieldValueParser.GetValue(review, "uiPurchaseSourceId"), out sourceId);
+        }
+        if (sourceId == Guid.Empty)
+        {
+            return null;
+        }
         string? ownerId = DesktopDialogFieldValueParser.GetValue(review, "uiPurchaseSelOwnerId");
         if (string.IsNullOrEmpty(ownerId))
         {
@@ -780,7 +799,7 @@ public sealed partial class CharacterOverviewPresenter
             return null;
         }
         return new CharacterCareerGearPurchaseCatalogSelection(
-            Guid.Empty,
+            sourceId,
             new CharacterCareerGearPurchaseBinding(
                 ownerId,
                 wsId,
