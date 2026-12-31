@@ -15578,14 +15578,23 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         await SetDialogTextFieldAsync(window, "uiGearName", target.Name, steps, ct);
         await WaitForAsync(
             steps,
-            "gear purchase: target row selected (uiGearName updated)",
+            "gear purchase: target row selected (uiGearName updated at ready)",
             () =>
             {
+                // The typed name SURVIVES streaming publishes (gen55
+                // preserve fix), so name equality alone can pass during
+                // loading when uiGearCost is still empty - require the
+                // ready status before trusting the quote.
                 DesktopDialogState selected = window.SnapshotStateForAutomation().ActiveDialog;
-                return selected?.Fields.FirstOrDefault(f => f.Id == "uiGearName")?.Value == target.Name;
+                string? status = selected?.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId)?.Value;
+                return string.Equals(status, DesktopDialogFactory.GearCatalogStatusReady, StringComparison.Ordinal)
+                    && selected?.Fields.FirstOrDefault(f => f.Id == "uiGearName")?.Value == target.Name;
             },
             ct,
-            TimeSpan.FromSeconds(30));
+            // Native catalog load measured 60s+ to first selectable
+            // (gen55 telemetry receipt picker2FirstSelectableMs=62763) -
+            // 30s was structurally too short.
+            TimeSpan.FromSeconds(180));
         DesktopDialogState quoted = window.SnapshotStateForAutomation().ActiveDialog
             ?? throw new InvalidOperationException("Gear purchase leg: dialog.ui.gear_add closed before the quote was observed.");
         DesktopDialogField costField = quoted.Fields.FirstOrDefault(f => f.Id == "uiGearCost")
@@ -15853,22 +15862,27 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             ct,
             TimeSpan.FromSeconds(30));
         // ---- T4: reopen and time the load (first selectable + total). ----
-        bool reopenClickObserved = false;
-        void OnReopenClick(object? sender, RoutedEventArgs args) => reopenClickObserved = true;
-        await Dispatcher.UIThread.InvokeAsync(() => gearAddButton.Click += OnReopenClick);
-        string reopenDiag;
-        try
-        {
-            reopenDiag = await RoutePointerClickAsync(gearAddButton, waitForClick: true);
-        }
-        finally
-        {
-            await Dispatcher.UIThread.InvokeAsync(() => gearAddButton.Click -= OnReopenClick);
-        }
-        if (!reopenClickObserved)
-            throw new InvalidOperationException("Gear telemetry: picker reopen click not delivered; diag=" + reopenDiag);
+        // Dialog open/close recomposes the section host and detaches the
+        // captured instance (TopLevel null) - the live-target resolver
+        // re-resolves INSIDE the press frame (proven RoutePointerClick-
+        // ResolvedAsync form, L15142 precedent).
+        // Delivery proof = the picker dialog actually opens (the live
+        // re-resolved instance is a DIFFERENT object than the captured one,
+        // so a Click subscription on the captured instance never fires).
+        string reopenDiag = await RoutePointerClickResolvedAsync(
+            gearAddButton,
+            waitForClick: true,
+            liveTarget: () => FindVisibleDescendant<Button>(window, "SectionQuickAction_gear_add"));
+        long clickMs = sw.ElapsedMilliseconds;
+        await WaitForAsync(
+            steps,
+            "gear telemetry: picker2 dialog opened after resolved click",
+            () => window.SnapshotStateForAutomation().ActiveDialog?.Id == "dialog.ui.gear_add",
+            ct,
+            TimeSpan.FromSeconds(30));
         long picker2OpenMs = sw.ElapsedMilliseconds;
-        steps.Add("gear telemetry: picker2 reopened at t+" + picker2OpenMs.ToString(CultureInfo.InvariantCulture) + "ms");
+        steps.Add("gear telemetry: picker2 reopened (click at t+" + clickMs.ToString(CultureInfo.InvariantCulture)
+            + "ms, dialog at t+" + picker2OpenMs.ToString(CultureInfo.InvariantCulture) + "ms, diag=" + reopenDiag + ")");
         long firstSelectableMs = -1;
         await WaitForAsync(
             steps,
