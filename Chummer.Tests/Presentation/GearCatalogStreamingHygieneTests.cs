@@ -57,6 +57,47 @@ public class GearCatalogStreamingHygieneTests
         Assert.IsFalse(dlg2.Fields.Any(f => f.Id == DesktopDialogFactory.GearCatalogPayloadFieldId),
             "the unavailable posture must drop the partial payload");
     }
+
+    /// <summary>
+    /// Gen55 item 2: typed input must survive streaming publishes. A
+    /// selection name typed while the picker is still loading must still be
+    /// present after further streaming publications and resolve against the
+    /// ready rebuild when pricing completes (never clobbered to empty).
+    /// </summary>
+    [TestMethod]
+    public async Task Hygiene_typed_name_survives_streaming_publishes_and_resolves_when_ready()
+    {
+        var gear = new StreamingFakeService(rows: 30, rowsAvailable: true);
+        var client = new CharacterOverviewPresenterTests.FakeChummerClient();
+        client.SeedWorkspace("ws-t120-a", "Name", "T120A", rulesetId: "sr5", contentRevision: 1, savedRevision: 1);
+        await using var presenter = new CharacterOverviewPresenter(
+            client, gearCatalogSource: gear, workspaceStore: new StreamingFakeWorkspaceStore());
+        await presenter.InitializeAsync(CancellationToken.None);
+        await presenter.LoadAsync(new CharacterWorkspaceId("ws-t120-a"), CancellationToken.None);
+        await presenter.HandleUiControlAsync("gear_add", CancellationToken.None);
+        var dlg = presenter.State.ActiveDialog;
+        Assert.IsNotNull(dlg, "the pending picker must publish");
+        // Typing while the catalog is loading must not be clobbered by later
+        // streaming publishes (the pre-fix builders cleared uiGearName on every
+        // streaming/empty rebuild).
+        await presenter.UpdateDialogFieldAsync("uiGearName", "Typed While Loading", CancellationToken.None);
+        var afterType = presenter.State.ActiveDialog!.Fields
+            .First(f => f.Id == "uiGearName").Value;
+        Assert.AreEqual("Typed While Loading", afterType,
+            "the typed value must publish immediately and survive streaming publishes");
+        await WaitForCatalogAsync(presenter);
+        var ready = presenter.State.ActiveDialog;
+        Assert.IsNotNull(ready);
+        // After ready, the governed rebuild resolves the typed name against the
+        // priced rows. A name that matches no row falls back to the first row
+        // (T114 contract), but the field must NEVER be empty and must never
+        // revert to the pre-typed default sample name.
+        var readyName = ready.Fields.First(f => f.Id == "uiGearName").Value;
+        Assert.IsFalse(string.IsNullOrEmpty(readyName),
+            "the ready rebuild must always resolve a selection");
+        Assert.AreNotEqual("Ares Predator V", readyName,
+            "the ready rebuild must not regress to the sample default after user typing");
+    }
     [TestMethod]
     public async Task Hygiene_failed_refresh_never_bleeds_onto_switched_runner()
     {

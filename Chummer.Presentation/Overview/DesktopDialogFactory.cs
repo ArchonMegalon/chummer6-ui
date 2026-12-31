@@ -5584,8 +5584,11 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             ("uiGearCandidateList", "(no catalog rows)", "(no catalog rows)"),
             ("uiGearBrowseGrid", string.Empty, string.Empty),
             // T114: clear the hidden identity with the name on empty/streaming.
+            // Gen55 item 2: PRESERVE an in-progress uiGearName so user input
+            // during loading is not clobbered by the next streaming publish;
+            // it resolves against the ready rebuild when pricing completes.
             ("uiGearSourceId", string.Empty, string.Empty),
-            ("uiGearName", string.Empty, string.Empty),
+            ("uiGearName", DesktopDialogFieldValueParser.GetValue(dialog, "uiGearName") ?? string.Empty, string.Empty),
             ("uiGearCost", string.Empty, string.Empty),
             ("uiGearSelectedBranch", string.Empty, string.Empty),
             ("uiGearSource", string.Empty, string.Empty),
@@ -5619,8 +5622,11 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             ("uiGearCandidateList", list, list),
             ("uiGearBrowseGrid", string.Empty, string.Empty),
             // T114: clear the hidden identity with the name on empty/streaming.
+            // Gen55 item 2: PRESERVE an in-progress uiGearName so user input
+            // during loading is not clobbered by the next streaming publish;
+            // it resolves against the ready rebuild when pricing completes.
             ("uiGearSourceId", string.Empty, string.Empty),
-            ("uiGearName", string.Empty, string.Empty),
+            ("uiGearName", DesktopDialogFieldValueParser.GetValue(dialog, "uiGearName") ?? string.Empty, string.Empty),
             ("uiGearCost", string.Empty, string.Empty),
             ("uiGearSelectedBranch", string.Empty, string.Empty),
             ("uiGearSource", string.Empty, string.Empty),
@@ -5663,6 +5669,12 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
                 InputType: "hidden",
                 LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden)).ToArray()
         };
+        // Gen55 item 2: a FRESH open carries the legacy sample default in
+        // uiGearName; the pending posture must not propagate it (T106
+        // no-sample-content contract). Clear it at the legacy->picker
+        // transition - input typed DURING loading is preserved by the
+        // empty/streaming builders afterwards.
+        withStatus = ReplaceDialogField(withStatus, "uiGearName", string.Empty);
         return BuildEmptyGearSelectionDialog(withStatus);
     }
 
