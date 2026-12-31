@@ -2446,6 +2446,42 @@ public static class DesktopMouseFirstJourneyRuntime
         }
     }
 
+    /// <summary>Gen55 item 2: env var naming the JSON file where the restart
+    /// balance leg writes its own receipt (distinct path from the buy leg's
+    /// receipt, which it reads as input).</summary>
+    public const string GearPurchaseRestartReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_RESTART_RECEIPT";
+
+    /// <summary>Gen55 item 2: the restart-balance receipt uses the same
+    /// GearPurchaseObservation shape; this writer honors the restart env var
+    /// so the buy run's receipt file is never overwritten.</summary>
+    public static void WriteGearPurchaseRestartReceipt(GearPurchaseObservation observation)
+    {
+        string? path = Environment.GetEnvironmentVariable(GearPurchaseRestartReceiptEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+        try
+        {
+            var options = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            };
+            string json = JsonSerializer.Serialize(observation, options);
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+            File.WriteAllText(path, json);
+        }
+        catch
+        {
+            // Receipt-writing is best-effort evidence; never crash the leg.
+        }
+    }
+
 }
 
 public sealed record DesktopMouseFirstJourneyContext(

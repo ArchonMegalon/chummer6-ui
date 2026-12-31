@@ -15301,8 +15301,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         string mode = Environment.GetEnvironmentVariable(
             DesktopMouseFirstJourneyRuntime.GearPurchaseModeEnvironmentVariable)
             ?? "buy";
-        if (mode is not ("buy" or "cancel"))
+        if (mode is not ("buy" or "cancel" or "telemetry" or "restartbalance"))
             throw new InvalidOperationException("Unknown gear purchase mode: " + mode);
+        if (mode == "restartbalance")
+        {
+            // Gen55 item 2: fresh-process readback - the persisted dossier
+            // after the governed purchase. Store truth only; no load, no
+            // purchase, no fixture work.
+            return await ExerciseGearRestartBalanceAsync(window, config, steps, ct);
+        }
         decimal expectedCost = config switch
         {
             "baseline" => 10m,
@@ -15486,6 +15493,16 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             () => window.SnapshotStateForAutomation().ActiveDialog?.Id == "dialog.ui.gear_add",
             ct,
             TimeSpan.FromSeconds(30));
+        if (mode == "telemetry")
+        {
+            // Gen55 item 2: isolated picker telemetry - input and cancel
+            // DURING loading, reopen, timings, no mutation, no late update.
+            string telemetryOwner = (gearClient as IOwnerBoundWorkspaceMutationClient)
+                ?.CaptureOwnerContext().Owner.NormalizedValue ?? "unbound";
+            return await ExerciseGearPickerTelemetryAsync(
+                window, steps, workspaceId, baseRows, baseNuyen, baseExpenses,
+                gearStore, gearAddButton, telemetryOwner, config, ct);
+        }
         // Payload attached by the presenter open path (T85 machinery): the
         // picker publishes PENDING first and rows attach ASYNC after the
         // resolver-priced load completes - wait (bounded) for the payload.
@@ -15771,6 +15788,297 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             throw;
         }
     }
+
+    /// <summary>Gen55 item 2: isolated picker telemetry. Types into uiGearName
+    /// while the resolver-priced catalog is still loading, cancels the picker
+    /// during loading, reopens, records time-to-first-selectable and total
+    /// load for the reopened picker, asserts no late update lands on it and
+    /// zero store mutation. Input path recorded: in-process dispatcher
+    /// automation; physical SendInput is refused at OS level (RDP input
+    /// channel severed, operator-only recovery).</summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseGearPickerTelemetryAsync(
+        MainWindow window,
+        List<string> steps,
+        string workspaceId,
+        int baseRows,
+        decimal baseNuyen,
+        int baseExpenses,
+        Chummer.Application.Workspaces.IWorkspaceStore gearStore,
+        global::Avalonia.Controls.Button gearAddButton,
+        string telemetryOwner,
+        string config,
+        CancellationToken ct)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        // ---- T1: sample the posture immediately after the open wait (the
+        // pending posture publishes synchronously with the dialog open). ----
+        string? picker1StatusAtEntry = null;
+        await WaitForAsync(
+            steps,
+            "gear telemetry: picker1 posture sampled after open",
+            () =>
+            {
+                DesktopDialogState d = window.SnapshotStateForAutomation().ActiveDialog;
+                picker1StatusAtEntry = d?.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId)?.Value;
+                return picker1StatusAtEntry is not null;
+            },
+            ct,
+            TimeSpan.FromSeconds(10));
+        bool pendingObserved = string.Equals(picker1StatusAtEntry, DesktopDialogFactory.GearCatalogStatusLoading, StringComparison.Ordinal);
+        steps.Add("gear telemetry: picker1 status at entry=" + picker1StatusAtEntry
+            + " pendingObserved=" + pendingObserved.ToString(CultureInfo.InvariantCulture));
+        // ---- T2: type DURING loading (preserve-fix live check). ----
+        bool typedDuringLoading = !string.Equals(picker1StatusAtEntry, DesktopDialogFactory.GearCatalogStatusReady, StringComparison.Ordinal);
+        if (typedDuringLoading)
+        {
+            await SetDialogTextFieldAsync(window, "uiGearName", "Fixture Gear", steps, ct);
+            steps.Add("gear telemetry: typed uiGearName DURING loading");
+        }
+        else
+        {
+            steps.Add("gear telemetry: load already ready before typing; typing skipped");
+        }
+        // ---- T3: cancel (during loading when the load has not finished). ----
+        DesktopDialogState preCancel = window.SnapshotStateForAutomation().ActiveDialog
+            ?? throw new InvalidOperationException("Gear telemetry: picker closed before cancel.");
+        string statusAtCancel = preCancel.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId)?.Value ?? "missing";
+        bool cancelDuringLoading = !string.Equals(statusAtCancel, DesktopDialogFactory.GearCatalogStatusReady, StringComparison.Ordinal);
+        await ClickDialogActionAsync(window, "cancel", steps, ct, () => { });
+        steps.Add("gear telemetry: picker1 cancel clicked (statusAtCancel=" + statusAtCancel
+            + " cancelDuringLoading=" + cancelDuringLoading.ToString(CultureInfo.InvariantCulture) + ")");
+        await WaitForAsync(
+            steps,
+            "gear telemetry: picker1 closed by cancel",
+            () => window.SnapshotStateForAutomation().ActiveDialog is null,
+            ct,
+            TimeSpan.FromSeconds(30));
+        // ---- T4: reopen and time the load (first selectable + total). ----
+        bool reopenClickObserved = false;
+        void OnReopenClick(object? sender, RoutedEventArgs args) => reopenClickObserved = true;
+        await Dispatcher.UIThread.InvokeAsync(() => gearAddButton.Click += OnReopenClick);
+        string reopenDiag;
+        try
+        {
+            reopenDiag = await RoutePointerClickAsync(gearAddButton, waitForClick: true);
+        }
+        finally
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => gearAddButton.Click -= OnReopenClick);
+        }
+        if (!reopenClickObserved)
+            throw new InvalidOperationException("Gear telemetry: picker reopen click not delivered; diag=" + reopenDiag);
+        long picker2OpenMs = sw.ElapsedMilliseconds;
+        steps.Add("gear telemetry: picker2 reopened at t+" + picker2OpenMs.ToString(CultureInfo.InvariantCulture) + "ms");
+        long firstSelectableMs = -1;
+        await WaitForAsync(
+            steps,
+            "gear telemetry: picker2 reached ready (first selectable)",
+            () =>
+            {
+                DesktopDialogState d = window.SnapshotStateForAutomation().ActiveDialog;
+                if (d?.Id != "dialog.ui.gear_add")
+                    return false;
+                string? status = d.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId)?.Value;
+                if (string.Equals(status, DesktopDialogFactory.GearCatalogStatusReady, StringComparison.Ordinal))
+                {
+                    if (firstSelectableMs < 0)
+                        firstSelectableMs = sw.ElapsedMilliseconds - picker2OpenMs;
+                    return true;
+                }
+                return false;
+            },
+            ct,
+            TimeSpan.FromSeconds(420));
+        long firstSelectableObserved = firstSelectableMs;
+        steps.Add("gear telemetry: picker2 first selectable at t+" + firstSelectableObserved.ToString(CultureInfo.InvariantCulture)
+            + "ms after open (total load same interval, single ready event)");
+        // ---- T5: stability window - no late update from the canceled load. ----
+        string? nameAtReady = null;
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            DesktopDialogState d = window.SnapshotStateForAutomation().ActiveDialog;
+            nameAtReady = d?.Fields.FirstOrDefault(f => f.Id == "uiGearName")?.Value;
+        });
+        await Task.Delay(TimeSpan.FromSeconds(3), ct);
+        bool stable = false;
+        string stabilityDetail = string.Empty;
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            DesktopDialogState d = window.SnapshotStateForAutomation().ActiveDialog;
+            string? status = d?.Fields.FirstOrDefault(f => f.Id == DesktopDialogFactory.GearCatalogStatusFieldId)?.Value;
+            string? name = d?.Fields.FirstOrDefault(f => f.Id == "uiGearName")?.Value;
+            stabilityDetail = "status=" + status + " name=" + name;
+            stable = d?.Id == "dialog.ui.gear_add"
+                && string.Equals(status, DesktopDialogFactory.GearCatalogStatusReady, StringComparison.Ordinal)
+                && string.Equals(name, nameAtReady, StringComparison.Ordinal);
+        });
+        steps.Add("gear telemetry: stability window " + (stable ? "clean" : "VIOLATED") + " (" + stabilityDetail + ")");
+        // ---- T6: zero mutation (canceled purchase leaves balance/receipts). ----
+        (int tRows, decimal tNuyen, int tExp, int tReceipts) = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            Chummer.Application.Workspaces.WorkspaceStoreReadResult post = gearStore.Get(new CharacterWorkspaceId(workspaceId));
+            if (!post.Success || post.Value is null)
+                return (0, 0m, 0, 0);
+            XDocument doc = XDocument.Parse(post.Value.Document.Content);
+            XElement root = doc.Root!;
+            return (
+                root.Element("gears")?.Elements("gear").Count() ?? 0,
+                decimal.Parse(root.Element("nuyen")!.Value, CultureInfo.InvariantCulture),
+                root.Element("expenses")?.Elements("expense").Count() ?? 0,
+                post.Value.Document.AuxiliaryState.CharacterCareerGearPurchaseReceipts?.Count ?? 0);
+        });
+        bool noMutation = tRows == baseRows && tNuyen == baseNuyen && tExp == baseExpenses && tReceipts == 0;
+        steps.Add("gear telemetry: store rows=" + tRows.ToString(CultureInfo.InvariantCulture)
+            + " nuyen=" + tNuyen.ToString(CultureInfo.InvariantCulture)
+            + " expenses=" + tExp.ToString(CultureInfo.InvariantCulture)
+            + " receipts=" + tReceipts.ToString(CultureInfo.InvariantCulture)
+            + " noMutation=" + noMutation.ToString(CultureInfo.InvariantCulture));
+        // ---- Receipt: timings + DPI + input path recorded. ----
+        double dpi = await Dispatcher.UIThread.InvokeAsync(() => window.RenderScaling);
+        string details = "dpi=" + dpi.ToString("0.0#", CultureInfo.InvariantCulture)
+            + "; inputPath=in-process dispatcher automation (RoutePointerClickAsync/SetDialogTextFieldAsync); physical SendInput refused by OS (RDP input channel severed, operator-only recovery)"
+            + "; pendingObserved=" + pendingObserved.ToString(CultureInfo.InvariantCulture)
+            + "; typedDuringLoading=" + typedDuringLoading.ToString(CultureInfo.InvariantCulture)
+            + "; cancelDuringLoading=" + cancelDuringLoading.ToString(CultureInfo.InvariantCulture)
+            + "; picker1StatusAtCancel=" + statusAtCancel
+            + "; picker2OpenMs=" + picker2OpenMs.ToString(CultureInfo.InvariantCulture)
+            + "; picker2FirstSelectableMs=" + firstSelectableObserved.ToString(CultureInfo.InvariantCulture)
+            + "; stability=" + (stable ? "clean" : "violated") + " (" + stabilityDetail + ")";
+        DesktopMouseFirstJourneyRuntime.WriteGearPurchaseReceipt(new DesktopMouseFirstJourneyRuntime.GearPurchaseObservation(
+            WorkspaceId: workspaceId,
+            Config: config,
+            Mode: "telemetry",
+            ExpectedCost: "n/a",
+            ObservedUnitCost: "picker2FirstSelectableMs=" + firstSelectableObserved.ToString(CultureInfo.InvariantCulture),
+            ReviewSourceId: "cancelDuringLoading=" + cancelDuringLoading.ToString(CultureInfo.InvariantCulture),
+            ReviewOperationId: "typedDuringLoading=" + typedDuringLoading.ToString(CultureInfo.InvariantCulture),
+            ReviewDigest: "picker2OpenMs=" + picker2OpenMs.ToString(CultureInfo.InvariantCulture),
+            ReopenNuyen: tNuyen.ToString(CultureInfo.InvariantCulture),
+            ReopenRows: tRows,
+            ReopenExpenses: tExp,
+            ReceiptCount: tReceipts,
+            OwnerStamp: telemetryOwner,
+            Observed: true,
+            Details: details));
+        if (!stable)
+            throw new InvalidOperationException("Gear telemetry: late update detected on the reopened picker (" + stabilityDetail + ")");
+        if (!noMutation)
+            throw new InvalidOperationException("Gear telemetry: store mutated during telemetry (no-mutation violated).");
+        return BuildGearPurchaseEvidence(config, "telemetry", workspaceId, steps, new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["gear_telemetry_pending_status_observed"] = pendingObserved,
+            ["gear_telemetry_typed_during_loading"] = typedDuringLoading,
+            ["gear_telemetry_cancel_during_loading"] = cancelDuringLoading,
+            ["gear_telemetry_picker2_ready"] = firstSelectableObserved >= 0,
+            ["gear_telemetry_no_late_update"] = stable,
+            ["gear_telemetry_no_mutation"] = noMutation,
+        });
+    }
+
+    /// <summary>Gen55 item 2: fresh-process balance readback. In a NEW process
+    /// (no journey legs beyond this), reads the persisted dossier named by
+    /// the buy receipt and asserts balance/rows/expenses/receipts equal the
+    /// receipt's reopen values - the process-restart half of the item-2 ask.
+    /// Store truth only; no load, no purchase.</summary>
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseGearRestartBalanceAsync(
+        MainWindow window,
+        string config,
+        List<string> steps,
+        CancellationToken ct)
+    {
+        string receiptPath = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearPurchaseReceiptEnvironmentVariable)
+            ?? throw new InvalidOperationException(
+                "Gear restart-balance leg requires " + DesktopMouseFirstJourneyRuntime.GearPurchaseReceiptEnvironmentVariable + ".");
+        if (!File.Exists(receiptPath))
+            throw new InvalidOperationException("Gear restart-balance leg: purchase receipt missing at " + receiptPath);
+        string receiptJson = File.ReadAllText(receiptPath);
+        var receipt = System.Text.Json.JsonSerializer.Deserialize<DesktopMouseFirstJourneyRuntime.GearPurchaseObservation>(
+            receiptJson,
+            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })
+            ?? throw new InvalidOperationException("Gear restart-balance leg: receipt deserialized to null at " + receiptPath);
+        if (!string.Equals(receipt.Mode, "buy", StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                "Gear restart-balance leg: receipt mode " + receipt.Mode + " != buy (replay of a canceled run is refused).");
+        if (!receipt.Observed)
+            throw new InvalidOperationException("Gear restart-balance leg: receipt not observed (buy leg did not settle).");
+        steps.Add("gear restart-balance: receipt read (workspace=" + receipt.WorkspaceId
+            + " config=" + receipt.Config + " reopenNuyen=" + receipt.ReopenNuyen
+            + " rows=" + receipt.ReopenRows.ToString(CultureInfo.InvariantCulture)
+            + " expenses=" + receipt.ReopenExpenses.ToString(CultureInfo.InvariantCulture)
+            + " receipts=" + receipt.ReceiptCount.ToString(CultureInfo.InvariantCulture) + ")");
+        // The persisted dossier must exist in THIS process's state root before
+        // any read (the buy run persisted it; this process must see the same
+        // root or the comparison is meaningless).
+        var gearStore = App.Services!.GetRequiredService<Chummer.Application.Workspaces.IWorkspaceStore>();
+        string workspaceId = receipt.WorkspaceId;
+        (int rows, decimal nuyen, int exp, int receipts) = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            Chummer.Application.Workspaces.WorkspaceStoreReadResult post = gearStore.Get(new CharacterWorkspaceId(workspaceId));
+            if (!post.Success || post.Value is null)
+                throw new InvalidOperationException("Gear restart-balance leg: store read failed: " + post.Error);
+            XDocument doc = XDocument.Parse(post.Value.Document.Content);
+            XElement root = doc.Root!;
+            return (
+                root.Element("gears")?.Elements("gear").Count() ?? 0,
+                decimal.Parse(root.Element("nuyen")!.Value, CultureInfo.InvariantCulture),
+                root.Element("expenses")?.Elements("expense").Count() ?? 0,
+                post.Value.Document.AuxiliaryState.CharacterCareerGearPurchaseReceipts?.Count ?? 0);
+        });
+        decimal receiptNuyen = decimal.Parse(receipt.ReopenNuyen, CultureInfo.InvariantCulture);
+        bool balanceMatches = nuyen == receiptNuyen;
+        bool rowsMatch = rows == receipt.ReopenRows;
+        bool expensesMatch = exp == receipt.ReopenExpenses;
+        bool receiptsMatch = receipts == receipt.ReceiptCount;
+        steps.Add("gear restart-balance: fresh-process rows=" + rows.ToString(CultureInfo.InvariantCulture)
+            + " nuyen=" + nuyen.ToString(CultureInfo.InvariantCulture)
+            + " expenses=" + exp.ToString(CultureInfo.InvariantCulture)
+            + " receipts=" + receipts.ToString(CultureInfo.InvariantCulture)
+            + " matches=" + (balanceMatches && rowsMatch && expensesMatch && receiptsMatch).ToString(CultureInfo.InvariantCulture));
+        if (!(balanceMatches && rowsMatch && expensesMatch && receiptsMatch))
+            throw new InvalidOperationException(
+                "Gear restart-balance leg: fresh-process state diverged from the purchase receipt"
+                + " (nuyen=" + nuyen.ToString(CultureInfo.InvariantCulture) + " vs " + receiptNuyen.ToString(CultureInfo.InvariantCulture)
+                + " rows=" + rows.ToString(CultureInfo.InvariantCulture) + " vs " + receipt.ReopenRows.ToString(CultureInfo.InvariantCulture)
+                + " expenses=" + exp.ToString(CultureInfo.InvariantCulture) + " vs " + receipt.ReopenExpenses.ToString(CultureInfo.InvariantCulture)
+                + " receipts=" + receipts.ToString(CultureInfo.InvariantCulture) + " vs " + receipt.ReceiptCount.ToString(CultureInfo.InvariantCulture) + ")");
+        await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            ICharacterOverviewPresenter presenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
+            await presenter.LoadAsync(new CharacterWorkspaceId(workspaceId), ct);
+        });
+        await WaitForAsync(
+            steps,
+            "gear restart-balance: workspace loaded into the shell",
+            () => window.SnapshotStateForAutomation().WorkspaceId is not null,
+            ct,
+            TimeSpan.FromMinutes(1));
+        DesktopMouseFirstJourneyRuntime.WriteGearPurchaseRestartReceipt(new DesktopMouseFirstJourneyRuntime.GearPurchaseObservation(
+            WorkspaceId: workspaceId,
+            Config: config,
+            Mode: "restartbalance",
+            ExpectedCost: receipt.ExpectedCost,
+            ObservedUnitCost: receipt.ObservedUnitCost,
+            ReviewSourceId: receipt.ReviewSourceId,
+            ReviewOperationId: receipt.ReviewOperationId,
+            ReviewDigest: receipt.ReviewDigest,
+            ReopenNuyen: nuyen.ToString(CultureInfo.InvariantCulture),
+            ReopenRows: rows,
+            ReopenExpenses: exp,
+            ReceiptCount: receipts,
+            OwnerStamp: receipt.OwnerStamp,
+            Observed: true,
+            Details: "fresh-process readback: balance/rows/expenses/receipts match the buy receipt exactly"));
+        return BuildGearPurchaseEvidence(config, "restartbalance", workspaceId, steps, new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["gear_restart_receipt_read"] = true,
+            ["gear_restart_balance_matches"] = balanceMatches,
+            ["gear_restart_rows_match"] = rowsMatch,
+            ["gear_restart_expenses_match"] = expensesMatch,
+            ["gear_restart_receipts_match"] = receiptsMatch,
+        });
+    }
+
 
     /// <summary>Builds the gear-purchase evidence record for the runner's
     /// workflow list (shared by the buy and cancel branches).</summary>
