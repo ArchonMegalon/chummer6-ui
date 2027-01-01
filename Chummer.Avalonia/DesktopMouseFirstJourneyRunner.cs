@@ -15315,6 +15315,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             "baseline" => 10m,
             "ordered" => 80m,
             "reversed" => 50m,
+            "qty3" => 300m,
             _ => throw new InvalidOperationException("Unknown gear purchase config: " + config),
         };
         string? receiptPath = Environment.GetEnvironmentVariable(
@@ -15345,6 +15346,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             "baseline" => new[] { "Seed9967", "First", "Second" },
             "ordered" => new[] { "Seed9967", "First", "Second" },
             "reversed" => new[] { "Seed9967", "Second", "First" },
+            "qty3" => new[] { "Seed9967", "Qty3" },
             _ => throw new InvalidOperationException("Unknown gear purchase config: " + config),
         };
         await window.InitializationForAutomation.WaitAsync(ct);
@@ -15607,7 +15609,9 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             throw new InvalidOperationException(
                 "Gear purchase leg: displayed quote " + costField.Value + " != expected " + expectedCost.ToString(CultureInfo.InvariantCulture));
 
-        await SetDialogTextFieldAsync(window, "uiGearQuantity", "1", steps, ct);
+        string gearQty = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearPurchaseQuantityEnvironmentVariable) ?? "1";
+        await SetDialogTextFieldAsync(window, "uiGearQuantity", gearQty, steps, ct);
 
         // add -> the product PREVIEW runs in the presenter and opens the
         // review dialog (dialog.ui.gear_purchase_review). No commit happens
@@ -15634,10 +15638,15 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         decimal reviewUnit = ParseNuyenFieldText(revUnit);
         decimal reviewTotal = ParseNuyenFieldText(revTotal);
         decimal reviewAfter = ParseNuyenFieldText(revAfter);
+        decimal expectedQuantity = Environment.GetEnvironmentVariable(
+            DesktopMouseFirstJourneyRuntime.GearPurchaseQuantityEnvironmentVariable) is { } qtyText
+            && decimal.TryParse(qtyText, System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out var parsedQty)
+            ? parsedQty : 1m;
         bool reviewIdentityOk = string.Equals(revName, target.Name, StringComparison.Ordinal)
-            && string.Equals(revQty, "1", StringComparison.Ordinal)
+            && decimal.TryParse(revQty, System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out var reviewQtyValue)
+            && reviewQtyValue == expectedQuantity
             && reviewUnit == expectedCost
-            && reviewTotal == expectedCost;
+            && reviewTotal == expectedCost * expectedQuantity;
         bool reviewDigestPresent = !string.IsNullOrWhiteSpace(revDigest)
             && !string.IsNullOrWhiteSpace(revSourceId)
             && !string.IsNullOrWhiteSpace(revOpId);
@@ -15725,10 +15734,11 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 post.Value.Document.AuxiliaryState.CharacterCareerGearPurchaseReceipts?.Count ?? 0,
                 string.Empty);
         });
+        decimal expectedTotal = expectedCost * expectedQuantity;
         bool reopenOk = !string.IsNullOrEmpty(reopenErr)
             ? false
             : rRows == baseRows + 1
-                && rNuyen == baseNuyen - expectedCost
+                && rNuyen == baseNuyen - expectedTotal
                 && rExp == baseExpenses + 1
                 && receipts == 1;
         steps.Add("gear purchase: reopen rows=" + rRows.ToString(CultureInfo.InvariantCulture)
@@ -15736,7 +15746,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             + " expenses=" + rExp.ToString(CultureInfo.InvariantCulture)
             + " receipts=" + receipts.ToString(CultureInfo.InvariantCulture)
             + " expectedRows=" + (baseRows + 1).ToString(CultureInfo.InvariantCulture)
-            + " expectedNuyen=" + (baseNuyen - expectedCost).ToString(CultureInfo.InvariantCulture)
+            + " expectedNuyen=" + (baseNuyen - expectedTotal).ToString(CultureInfo.InvariantCulture)
             + " ok=" + reopenOk + (string.IsNullOrEmpty(reopenErr) ? string.Empty : " err=" + reopenErr));
         if (!reopenOk)
             throw new InvalidOperationException(
@@ -15767,7 +15777,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             WorkspaceId: workspaceId,
             Config: config,
             Mode: mode,
-            ExpectedCost: expectedCost.ToString(CultureInfo.InvariantCulture),
+            ExpectedCost: expectedTotal.ToString(CultureInfo.InvariantCulture),
             ObservedUnitCost: displayedCost.ToString(CultureInfo.InvariantCulture),
             ReviewSourceId: revSourceId,
             ReviewOperationId: revOpId,
@@ -15787,7 +15797,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             ["gear_purchase_quote_matches"] = quoteOk,
             ["gear_purchase_intent_cleared"] = intentsClean,
             ["gear_purchase_reopen_inventory_plus_one"] = rRows == baseRows + 1,
-            ["gear_purchase_reopen_balance_debited"] = rNuyen == baseNuyen - expectedCost,
+            ["gear_purchase_reopen_balance_debited"] = rNuyen == baseNuyen - expectedTotal,
             ["gear_purchase_reopen_single_expense"] = rExp == baseExpenses + 1 && receipts == 1,
         });
         }

@@ -187,6 +187,8 @@ public static class DesktopMouseFirstJourneyRuntime
 
     /// <summary>Gen39 T87 gear purchase leg: buy|cancel flow selector.</summary>
     public const string GearPurchaseModeEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_MODE";
+    public const string GearPurchaseQuantityEnvironmentVariable =
+        "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_QUANTITY";
 
     /// <summary>Gen39 T87 gear purchase leg: receipt JSON output path.</summary>
     public const string GearPurchaseReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GEAR_PURCHASE_RECEIPT";
