@@ -266,6 +266,7 @@
     <Compile Include="Presentation\GearCatalogAsyncLoadPresenterTests.cs" />
     <Compile Include="Presentation\GearCatalogStreamingHygieneTests.cs" />
     <Compile Include="Presentation\GearQuoteGovernanceTests.cs" />
+    <Compile Include="Presentation\GearReviewVisibleControlsTests.cs" />
     <Compile Include="Presentation\GearQuoteGovernanceMatrixTests.cs" />
     <Compile Include="Presentation\GearPurchaseDialogFeedSeamTests.cs" />
     <Compile Include="Presentation\Sr6CareerAttributeRecoveryStoreTests.cs" />

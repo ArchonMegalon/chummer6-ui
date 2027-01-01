@@ -1,4 +1,4 @@
-using Chummer.Contracts.Characters;
+﻿using Chummer.Contracts.Characters;
 using Chummer.Contracts.Presentation;
 using Chummer.Contracts.Rulesets;
 using Chummer.Contracts.Workspaces;
@@ -365,6 +365,22 @@ public sealed partial class CharacterOverviewPresenter
             && (string.Equals(actionId, "add", StringComparison.Ordinal)
                 || string.Equals(actionId, "add_more", StringComparison.Ordinal)))
         {
+            // Gen55 addendum item 3: the picker's Add label IS the quote
+            // freshness signal - the factory labels the action "Refresh
+            // Core quote" when the quoted inputs no longer match the
+            // current inputs. In that state the action becomes a
+            // PREVIEW-ONLY refresh: requote the current row/inputs and
+            // republish the picker (no review dialog, no commit). The
+            // factory restores the Add label only when the fresh quote
+            // matches (quoteCurrent=true).
+            string addLabel = active.Actions.FirstOrDefault(a =>
+                string.Equals(a.Id, "add", StringComparison.Ordinal))?.Label
+                ?? string.Empty;
+            if (string.Equals(addLabel, "Refresh Core quote", StringComparison.Ordinal))
+            {
+                await RequoteGearSelectionAsync(active, "uiGearQuantity").ConfigureAwait(true);
+                return;
+            }
             await BeginGearPurchasePreviewAsync(active, ct).ConfigureAwait(true);
             return;
         }
@@ -504,8 +520,11 @@ public sealed partial class CharacterOverviewPresenter
             new DesktopDialogField("uiPurchaseSourceId", "Source", (selectedRow.SourceId ?? Guid.Empty).ToString("D", System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
             new DesktopDialogField("uiPurchaseOperationId", "Operation", request.OperationId.ToString("D", System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
             new DesktopDialogField("uiPurchaseExpenseDateTicks", "Expense date", request.ExpenseDateLocal.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
-            new DesktopDialogField("uiPurchaseMarkupPercent", "Markup %", markupPercent.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
-            new DesktopDialogField("uiPurchaseBlackMarketDiscount", "Black market", blackMarket ? "true" : "false", string.Empty, IsReadOnly: true, InputType: "hidden", LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
+            // Gen55 addendum item 1: every priced input is disclosed on the
+            // review - markup and black-market discount render as visible
+            // read-only fields instead of hidden attestation copies.
+            new DesktopDialogField("uiPurchaseMarkupPercent", "Markup %", markupPercent.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Empty, IsReadOnly: true),
+            new DesktopDialogField("uiPurchaseBlackMarketDiscount", "Black market discount", blackMarket ? "true" : "false", string.Empty, IsReadOnly: true),
         };
         // T114: the immutable QueryCatalog selection travels with the review
         // dialog so the confirm recheck prices under the SAME binding the
@@ -954,6 +973,12 @@ public sealed partial class CharacterOverviewPresenter
             return;
         if (_gearCatalogSource is not { } service || _workspaceStore is not { } store)
             return;
+        // Gen55 addendum item 3: late-result bounding for the refresh
+        // path. The Core quote may take an arbitrary time; the publish is
+        // dropped when the display generation or the persistence owner
+        // moved while quoting (mirrors the begin-preview completion gate).
+        long requoteDisplayGeneration = CaptureDisplayGeneration();
+        CharacterOverviewState requoteEntryState = State;
         // T114: round-trip timer starts at entry so the fresh-quote note
         // measures the full field-change -> published-quote latency.
         long requoteStarted = Stopwatch.GetTimestamp();
@@ -1080,6 +1105,14 @@ public sealed partial class CharacterOverviewPresenter
         if (System.Threading.Volatile.Read(ref _gearRequoteGeneration) != generation)
         {
             return; // superseded by a newer input change while quoting
+        }
+        // Gen55 addendum item 3: drop late refresh results - nothing is
+        // published when the display generation advanced or the
+        // persistence owner changed while the quote was in flight.
+        if (!IsDisplayGenerationCurrent(requoteDisplayGeneration)
+            || !IsOriginalPersistenceOwnerCurrent(requoteEntryState.DisplayOwnerContext))
+        {
+            return;
         }
         Publish(State with { ActiveDialog = BuildRefreshedDialog(State, dialog, encoded, freshNote), Error = null });
     }

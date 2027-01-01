@@ -1,4 +1,4 @@
-using Chummer.Contracts.Characters;
+﻿using Chummer.Contracts.Characters;
 using Chummer.Contracts.Api;
 using Chummer.Contracts.Content;
 using Chummer.Contracts.Rulesets;
@@ -5389,18 +5389,32 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         // first resolution would re-select the old row and freeze selection.
         // Order: identity+name agreement, exact single-name (fresh click),
         // identity alone (requote refresh on the same row), category default.
-        var selected = identityMatch is not null
+        // Gen55 addendum item 2: selection binds ONLY to a VISIBLE row.
+        // Identity/name resolution runs first, but when the bound row is
+        // not in the filtered list (select A, then filter to B in the same
+        // category), the binding is CLEARED - every selection-bound field
+        // drops (name/source/details/trail/cost) and the add actions offer
+        // no row until the user picks a visible row again. Silent binding
+        // of an invisible row would let a purchase target a row the user
+        // cannot see.
+        DesktopDialogGearCatalogRow? selected = identityMatch is not null
                 && string.Equals(identityMatch.Name, requestedName, StringComparison.Ordinal)
             ? identityMatch
             : exactNameMatches.Length == 1 ? exactNameMatches[0]
             : identityMatch ?? filtered[0];
+        bool selectedVisible = filtered.Contains(selected);
+        if (!selectedVisible)
+        {
+            selected = null;
+            requestedName = string.Empty;
+        }
         // T105: governed career rebuild. When the selected payload row carries
         // a Core quote, the visible price IS that quote for exactly the
         // displayed inputs; local math never produces a price here. Input
         // mismatches keep the quote value visible but flag it stale, and swap
         // the Add actions for a refresh action until a fresh Core quote lands
         // via the presenter.
-        bool governed = selected.HasCoreQuote;
+        bool governed = selected?.HasCoreQuote == true;
         // T114: selection-time rating sync. The load loop quotes each row at
         // its admitted default rating (the row minimum when a range exists),
         // so a freshly selected rated row MUST display that rating or it
@@ -5410,7 +5424,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         // clobbered by later input rebuilds; quoteCurrent evaluates against
         // the SYNCED rating so the fresh row is quote-current on arrival.
         string? ratingSyncValue = governed
-            && selected.SourceId is { } freshSid
+            && selected!.SourceId is { } freshSid
             && freshSid != parsedSourceId
             && !string.IsNullOrEmpty(selected.QuotedRating)
             ? selected.QuotedRating
@@ -5418,6 +5432,28 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         decimal cost;
         string costNote;
         bool quoteCurrent = false;
+        if (selected is null)
+        {
+            // Gen55 addendum item 2: nothing visible is selected - the
+            // picker offers no price and no add actions; only filters,
+            // browse grid, and close remain.
+            string clearedNote = "No visible row selected - pick a row below or adjust filters.";
+            string clearedTrail = "selection cleared (row filtered out)";
+            return ReplaceDialogActions(
+                ReplaceDialogFields(
+                    dialog with { Fields = dialog.Fields.ToArray() },
+                    ("uiGearName", string.Empty, string.Empty),
+                    ("uiGearSourceId", string.Empty, string.Empty),
+                    ("uiGearCost", string.Empty, string.Empty),
+                    ("uiGearSelectionDetails", clearedNote, clearedNote),
+                    ("uiGearSelectionTrail", clearedTrail, clearedTrail),
+                    ("uiGearBrowseGrid", BuildSelectionBrowseGrid(
+                        filtered.Take(3).Select(option => (option.Name, option.Branch, option.Availability, "select to price")).ToArray()),
+                    "select to price"),
+                    ("uiGearLiveRecalc", "Core quote pending - select a visible row", "Core quote pending - select a visible row")),
+                ("add", "Add (select a visible row)", true),
+                ("add_more", "Add & More (select a visible row)", false));
+        }
         if (governed)
         {
             int govRating = ratingSyncValue is not null
