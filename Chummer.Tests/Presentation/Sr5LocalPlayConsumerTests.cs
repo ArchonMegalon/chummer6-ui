@@ -117,6 +117,33 @@ public sealed class Sr5LocalPlayConsumerTests
     }
 
     [TestMethod]
+    public async Task Cancelled_projection_releases_the_original_owner_and_allows_a_fresh_open()
+    {
+        using var stop = new CancellationTokenSource();
+        var owners = new LocalOwnerContextAccessor();
+        var owner = owners.Capture();
+        var service = new CancellableProjectionService(stop);
+        ISessionClient client = new InProcessSessionClient(service, owners);
+        try
+        {
+            await client.GetLocalCharacterProjectionAsync(owner, "runner", stop.Token);
+            Assert.Fail("The dispatched projection did not observe cancellation.");
+        }
+        catch (OperationCanceledException ex)
+        {
+            Assert.AreEqual(stop.Token, ex.CancellationToken);
+            Assert.IsTrue(stop.IsCancellationRequested);
+        }
+
+        Assert.AreEqual(1, service.Reads);
+        var next = await client.GetLocalCharacterProjectionAsync(owner, "runner", CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(Missing, next.Failure?.Code);
+        Assert.AreEqual(2, service.Reads);
+        Assert.AreEqual(0, service.GenericCalls);
+    }
+
+    [TestMethod]
     public async Task Runtime_bridge_keeps_original_owner_request_and_guard_and_preserves_old_constructor()
     {
         var owners = new LocalOwnerContextAccessor();
@@ -284,6 +311,26 @@ public sealed class Sr5LocalPlayConsumerTests
         public int LocalApplyCalls { get; private set; }
         public Task<SessionApiResult<SessionOverlaySnapshot>> ApplyLocalCharacterPatchesAsync(OwnerContextStamp owner, string id, SessionPatchRequest request, CancellationToken ct)
         { LocalApplyCalls++; throw new AssertFailedException("Unguarded dispatch is forbidden."); }
+    }
+
+    private sealed class CancellableProjectionService(CancellationTokenSource stop) : LegacyService, ISessionService
+    {
+        public int Reads { get; private set; }
+
+        public SessionApiResult<SessionDashboardProjection> GetCharacterProjectionWithOwnerLease(
+            IOwnerContextLeaseAccessor owners, OwnerContextStamp owner, IOwnerContextLease lease,
+            string characterId, CancellationToken cancellationToken)
+        {
+            Assert.AreEqual(owner, lease.Stamp);
+            Assert.AreEqual("runner", characterId);
+            if (++Reads == 1)
+            {
+                Assert.AreEqual(stop.Token, cancellationToken);
+                stop.Cancel();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            return SessionApiResult<SessionDashboardProjection>.Failed(SessionPlayFailures.Invalid(Missing));
+        }
     }
 
     private sealed class LeaseService : LegacyService, ISessionService

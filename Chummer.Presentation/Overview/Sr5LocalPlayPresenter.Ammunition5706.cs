@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Chummer.Application.Workspaces;
 using Chummer.Contracts.Rulesets;
 using Chummer.Contracts.Session;
 
@@ -9,14 +10,22 @@ public sealed partial class Sr5LocalPlayPresenter
     private string? _ammunitionReviewedRequest5706;
 
     public Task PreviewAmmunitionFire5706Async(Sr5LocalPlayFrame frame, Sr5LocalPlayAction action, CancellationToken ct)
+        => PreviewAmmunitionFire5706Async(frame, action, ct, null);
+
+    public Task PreviewAmmunitionFire5706Async(Sr5LocalPlayFrame frame, Sr5LocalPlayAction action,
+        CancellationToken ct, WorkspaceAmmunitionPreviewRead? preview)
     {
         if (action.EventType != SessionPlayEventTypes.WeaponFire
             || !frame.Actions.Any(a => ReferenceEquals(a, action))) return Task.CompletedTask;
-        return PreviewAmmunition5706Async(frame, action.EventType, action.Payload, ct);
+        return PreviewAmmunition5706Async(frame, action.EventType, action.Payload, ct, preview);
     }
 
     public Task PreviewAmmunitionTransfer5706Async(Sr5LocalPlayFrame frame, Sr5LocalPlayAmmoChoice choice,
         int rounds, CancellationToken ct)
+        => PreviewAmmunitionTransfer5706Async(frame, choice, rounds, ct, null);
+
+    public Task PreviewAmmunitionTransfer5706Async(Sr5LocalPlayFrame frame, Sr5LocalPlayAmmoChoice choice,
+        int rounds, CancellationToken ct, WorkspaceAmmunitionPreviewRead? preview)
     {
         if (rounds <= 0 || rounds > choice.MaximumRounds
             || !Sr5LocalPlayAmmoChoice.Project(frame.Snapshot).Contains(choice)) return Task.CompletedTask;
@@ -29,11 +38,12 @@ public sealed partial class Sr5LocalPlayPresenter
             ["revision"] = Sr5LocalPlayActions.Text(r.WeaponRevision), ["ammoRevision"] = Sr5LocalPlayActions.Text(r.AmmunitionRevision)
         };
         return PreviewAmmunition5706Async(frame, r.Kind == SessionPlayAmmoTransferKind.Unload
-            ? SessionPlayEventTypes.WeaponUnload : SessionPlayEventTypes.WeaponReload, payload, ct);
+            ? SessionPlayEventTypes.WeaponUnload : SessionPlayEventTypes.WeaponReload, payload, ct, preview);
     }
 
     private Task PreviewAmmunition5706Async(Sr5LocalPlayFrame frame, string type,
-        IReadOnlyDictionary<string, RulesetCapabilityValue> payload, CancellationToken ct) => RunAsync(async () =>
+        IReadOnlyDictionary<string, RulesetCapabilityValue> payload, CancellationToken ct,
+        WorkspaceAmmunitionPreviewRead? preview) => RunAsync(async () =>
     {
         if (!IsCurrent(frame) || !frame.Context.CleanSaved || _screen.Pending is not null
             || _screen.AmmunitionReview5706 is not null) return;
@@ -50,8 +60,11 @@ public sealed partial class Sr5LocalPlayPresenter
             DateTimeOffset.UtcNow, ParentEventId: parent?.EventId);
         var request = new SessionPatchRequest(frame.Snapshot.OverlayId, frame.Snapshot.BaseCharacterVersion, [envelope])
             { OperationId = Guid.NewGuid().ToString("N") };
-        var result = await client.PreviewCharacterAmmunition5706Async(frame.Context.Owner,
-            frame.Context.CharacterId, request, ct).ConfigureAwait(false);
+        var result = preview is not null && client is IEquipmentAmmunitionPreviewClient local
+            ? await local.PreviewEquipmentAmmunitionAsync(frame.Context.Owner, frame.Context.CharacterId, request,
+                preview, ct).ConfigureAwait(false)
+            : await client.PreviewCharacterAmmunition5706Async(frame.Context.Owner,
+                frame.Context.CharacterId, request, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         if (!IsCurrent(frame)) return;
         if (result.Payload is { } review && result.Failure is null && result.NotImplemented is null

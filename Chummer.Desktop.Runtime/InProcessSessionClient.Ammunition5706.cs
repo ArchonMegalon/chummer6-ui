@@ -1,9 +1,11 @@
 using Chummer.Application.Owners;
+using Chummer.Application.Workspaces;
+using Chummer.Presentation;
 using Chummer.Contracts.Session;
 
 namespace Chummer.Desktop.Runtime;
 
-public sealed partial class InProcessSessionClient
+public sealed partial class InProcessSessionClient : IEquipmentAmmunitionPreviewClient
 {
     // Android's existing local runtime registers this same durable Play service.
     // Bind it to the original lease, exactly as the other local session calls.
@@ -11,9 +13,14 @@ public sealed partial class InProcessSessionClient
     // absence fails closed rather than falling back to unreviewed dispatch.
     public Task<SessionApiResult<SessionPlayAmmunitionReview5701>> PreviewCharacterAmmunition5706Async(
         OwnerContextStamp owner, string characterId, SessionPatchRequest request, CancellationToken ct)
+        => PreviewEquipmentAmmunitionAsync(owner, characterId, request, null, ct);
+
+    public Task<SessionApiResult<SessionPlayAmmunitionReview5701>> PreviewEquipmentAmmunitionAsync(
+        OwnerContextStamp owner, string characterId, SessionPatchRequest request,
+        WorkspaceAmmunitionPreviewRead? preview, CancellationToken ct)
         => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => _ammunitionPlay5706 is { } play
             ? play.WithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease)
-                .PreviewCharacterAmmunition5701(owner.Owner, characterId, request)
+                .PreviewCharacterAmmunition5701(owner.Owner, characterId, request, ct, preview)
             : SessionApiResult<SessionPlayAmmunitionReview5701>.Failed(SessionPlayFailures.Unavailable("ammunition-preview-unavailable")), ct);
 
     public Task<SessionApiResult<SessionOverlaySnapshot>> ConfirmCharacterAmmunition5706Async(

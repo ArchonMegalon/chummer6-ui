@@ -1,11 +1,54 @@
 using Chummer.Application.Owners;
 using Chummer.Contracts.Workspaces;
+using Chummer.Contracts.Session;
 using Chummer.Presentation.Overview;
 using Chummer.Application.Workspaces;
 using Chummer.Contracts.Characters;
 using System.Text.Json.Nodes;
 
 namespace Chummer.Presentation;
+
+/// <summary>One Play opening followed by at most one explicit equipment read.</summary>
+public interface IOwnerBoundPlayEquipmentDisplayClient
+{
+    Task<IPlayEquipmentDisplay?> ObservePlayOpeningAsync(ISessionClient session, OwnerContextStamp owner,
+        CharacterWorkspaceId id, Func<Task> load, CancellationToken token);
+}
+
+public interface IEquipmentAmmunitionPreviewClient
+{
+    Task<SessionApiResult<SessionPlayAmmunitionReview5701>> PreviewEquipmentAmmunitionAsync(
+        OwnerContextStamp owner, string characterId, SessionPatchRequest request,
+        WorkspaceAmmunitionPreviewRead preview, CancellationToken ct);
+}
+
+public interface IPlayEquipmentDisplay : IDisposable
+{
+    // At most once after a successful read. The new owner must dispose on abandonment.
+    WorkspaceAmmunitionPreviewRead? TakeAmmunitionPreview() => null;
+
+    Task<CommandResult<WorkspaceWeaponsSnapshot>> ReadAsync(OwnerContextStamp owner, CharacterWorkspaceId id,
+        CancellationToken token);
+}
+
+/// <summary>
+/// Optional, display-only projection of an admitted snapshot and its weapons.
+/// Support is scoped to the current callback. A refusal must not trigger a new read.
+/// </summary>
+public interface IOwnerBoundWorkspaceWeaponsSnapshotDisplayClient
+{
+    bool SupportsCurrentWeaponsSnapshot { get; }
+    Task<CommandResult<WorkspaceWeaponsSnapshot>> GetCurrentWeaponsSnapshotAsync(
+        OwnerContextStamp expectedOwner, CharacterWorkspaceId id, CancellationToken ct);
+}
+
+/// <summary>Optional typed read with full current-rules admission. Does not grant mutation authority.</summary>
+public interface IOwnerBoundWorkspaceWeaponsDisplayClient
+{
+    bool SupportsCurrentWeaponsDisplay { get; }
+    Task<CommandResult<CharacterWeaponsSection>> GetCurrentWeaponsAsync(
+        OwnerContextStamp expectedOwner, CharacterWorkspaceId id, CancellationToken ct);
+}
 
 /// <summary>
 /// Local capability for carrying the original live owner authority across UI and

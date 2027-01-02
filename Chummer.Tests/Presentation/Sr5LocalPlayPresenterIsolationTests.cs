@@ -370,6 +370,32 @@ public sealed class Sr5LocalPlayPresenterIsolationTests
     }
 
     [TestMethod]
+    public async Task Unconfirmed_Play_save_explains_the_original_check_without_exposing_or_retrying_the_operation()
+    {
+        const string code = "condition-transfer-requires-original-recovery";
+        const string operation = "private-operation-id";
+        using var f = new Fixture();
+        f.Client.ProjectionFailure = SessionPlayFailures.Unavailable(code) with { OperationId = operation };
+        await f.Presenter.LoadAsync(default);
+        var screen = f.Presenter.Screen;
+        Assert.AreEqual(code, screen.ProjectionFailure?.Code);
+        Assert.AreEqual("sr5-local-play-projection-failure-unavailable-" + code, screen.ProjectionFailure?.AutomationId);
+        StringAssert.Contains(screen.Message, "Check the original save result");
+        StringAssert.Contains(screen.Message, "Do not save those changes again");
+        Assert.IsFalse(screen.Message.Contains(operation, StringComparison.Ordinal));
+        Assert.IsNull(screen.Frame);
+        Assert.IsNull(screen.Pending);
+        f.AssertNoDispatch();
+
+        foreach (var other in new[] { SessionPlayFailures.Invalid(code), SessionPlayFailures.Unavailable(code + operation) })
+        {
+            var detail = Sr5LocalPlayProjectionFailure.From(other);
+            Assert.AreEqual("unrecognized", detail.Code);
+            Assert.IsFalse(detail.Message.Contains(operation, StringComparison.Ordinal));
+        }
+    }
+
+    [TestMethod]
     public async Task Empty_recovery_does_not_relabel_a_refused_projection_after_a_save()
     {
         using var f = new Fixture();

@@ -1,5 +1,7 @@
 using Chummer.Application.Owners;
 using Chummer.Application.Session;
+using Chummer.Application.Workspaces;
+using Chummer.Contracts.Workspaces;
 using Chummer.Contracts.Content;
 using Chummer.Contracts.Owners;
 using Chummer.Contracts.Session;
@@ -35,9 +37,66 @@ public sealed partial class InProcessSessionClient : ISessionClient
 
     public bool SupportsDurableLocalPlay => true;
 
+    private readonly AsyncLocal<EquipmentOpening?> _equipmentOpening = new();
+
+    private sealed class EquipmentOpening(OwnerContextStamp owner, CharacterWorkspaceId id,
+        IWorkspacePlayEquipmentObservation display)
+    {
+        private int started;
+        internal bool Accepted { get; private set; }
+
+        internal SessionApiResult<SessionDashboardProjection> Load(IOwnerContextLeaseAccessor accessor,
+            OwnerContextStamp expected, IOwnerContextLease lease, string characterId,
+            Func<SessionApiResult<SessionDashboardProjection>> project, CancellationToken token)
+        {
+            if (owner != expected || id.Value != characterId || Interlocked.Exchange(ref started, 1) != 0)
+                throw new InvalidOperationException("This Play opening has ended.");
+            SessionApiResult<SessionDashboardProjection>? result = null;
+            Accepted = display.ObservePlayOpening(accessor, expected, lease, id, () =>
+            {
+                result = project();
+                return result is { IsImplemented: true, Failure: null, Payload: not null };
+            }, token);
+            return Accepted || result is { Failure: not null } or { IsImplemented: false }
+                ? result! : SessionApiResult<SessionDashboardProjection>.Failed(SessionPlayFailures.Conflict("native-view-changed"));
+        }
+
+        internal void End() => Interlocked.Exchange(ref started, 1);
+    }
+
+    internal bool SharesPlayOwner(IOwnerContextAccessor owners) => ReferenceEquals(owners, _ownerContextAccessor);
+
+    internal async Task<bool> ObserveEquipmentOpeningAsync(OwnerContextStamp owner, CharacterWorkspaceId id,
+        IWorkspacePlayEquipmentObservation display, Func<Task> load, CancellationToken token)
+    {
+        if (_equipmentOpening.Value is not null) throw new InvalidOperationException("Nested Play opening.");
+        var opening = new EquipmentOpening(owner, id, display);
+        _equipmentOpening.Value = opening;
+        try
+        {
+            await load().ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return opening.Accepted;
+        }
+        finally
+        {
+            opening.End();
+            _equipmentOpening.Value = null;
+        }
+    }
+
     public Task<SessionApiResult<SessionDashboardProjection>> GetLocalCharacterProjectionAsync(
         OwnerContextStamp owner, string characterId, CancellationToken ct)
-        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => _sessionService.GetCharacterProjectionWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId), ct);
+    {
+        var opening = _equipmentOpening.Value;
+        return ExecuteOriginalOwnerWithLeaseAsync(owner, lease =>
+        {
+            var accessor = RequireOwnerLeaseAccessor();
+            SessionApiResult<SessionDashboardProjection> Project() =>
+                _sessionService.GetCharacterProjectionWithOwnerLease(accessor, owner, lease, characterId, ct);
+            return opening is null ? Project() : opening.Load(accessor, owner, lease, characterId, Project, ct);
+        }, ct);
+    }
 
     public Task<SessionApiResult<SessionOverlaySnapshot>> ApplyLocalCharacterPatchesAsync(
         OwnerContextStamp owner, string characterId, SessionPatchRequest request, CancellationToken ct)
@@ -141,8 +200,8 @@ public sealed partial class InProcessSessionClient : ISessionClient
         await _sessionOperations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // The caller token may remove work before the synchronous delegate
-            // starts. Once it starts, the exact service result reaches the caller.
+            // The queue may discard work before dispatch. A projection can also
+            // stop its reads inside the lease. Never abandon a running mutation.
             return await Task.Run(() =>
             {
                 if (!accessor.TryAcquire(expected, out IOwnerContextLease? lease))

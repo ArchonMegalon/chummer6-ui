@@ -52,6 +52,7 @@ CANONICAL_LOCK_PATHS = (
 OWNER_CONTEXT_RECIPE_PATHS = frozenset(
     {
         "Chummer.Desktop.Runtime/InProcessChummerClient.LocalRoster.cs",
+        "Chummer.Desktop.Runtime/InProcessChummerClient.DisplayObservation6178.cs",
         "Chummer.Tests/InProcessLocalRosterTests.cs",
         "Chummer.Desktop.Runtime/WorkspaceOwnerLeaseAdmission.cs",
         "Chummer.Presentation/IOwnerBoundWorkspaceDisplayObservationClient.cs",
@@ -959,15 +960,15 @@ TRUSTED_GIT = Path("/usr/bin/git")
 # seal. Permit the next bounded rolling-release window while still checking
 # every retained transaction; this never grants package/publication authority.
 MAX_UNSEALED_RECOVERY_DEPTH = 128
-NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': 'a26655702710321e5813288746c9c86505eea7a7',
-                   'commit': '13a3306e5dd6dc58ff9dde52ed20994d35496cab',
+NEXT_AUTHORITY_ORACLE = {'canonicalLock': {'blob': '49a83abae584bb0469fef445c26ff51d3a536948',
+                   'commit': '6dd2a24ea58d838a56356db4f6ef1bd693ba477d',
                    'path': 'config/package-plane.lock.json',
                    'fixturePath': 'config/ui-next-authority-oracle-v10.json',
-                   'rawSha256': '19e3b5b47dfb262582f0b4a61785825892370ea942fc7cdf69aac0afa1b3da55',
-                   'rawSizeBytes': 85472,
-                   'semanticCanonicalSha256': '19e3b5b47dfb262582f0b4a61785825892370ea942fc7cdf69aac0afa1b3da55',
-                   'semanticCanonicalSizeBytes': 85472,
-                   'tree': 'd85b1e5bb2b685b2596b2e07cf147eff668f6528'},
+                   'rawSha256': '6dd5fa1413bfdcc5e74b1994426c240e8de1d722c299c47a5de2f9bef53ad5d3',
+                   'rawSizeBytes': 85622,
+                   'semanticCanonicalSha256': '6dd5fa1413bfdcc5e74b1994426c240e8de1d722c299c47a5de2f9bef53ad5d3',
+                   'semanticCanonicalSizeBytes': 85622,
+                   'tree': 'f8a1cc81e5fa3d36a3922ed7ef9a8012db6b7536'},
  'producerLock': {'absentAtCommit': True,
                   'path': 'config/ui-owner-package-plane.lock.json'}}
 

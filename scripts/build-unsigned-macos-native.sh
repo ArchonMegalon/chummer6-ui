@@ -88,7 +88,7 @@ declare -a OWNER_NAMES=(
   "chummer.run-services"
 )
 declare -a OWNER_COMMITS=(
-  "d7e915619158ee3b6babe48b33b023927ae13bc4"
+  "36404489a9caf473d18447ee0aee67bcf925b0cc"
   "af9a7e19c3bf331e96411dfb8f9e7820a98cab29"
   "4dea0735ee47dca27f278c2566f6d44aac1c24bf"
   "c77395de9f733427ef952c851f4a95b063cb5573"

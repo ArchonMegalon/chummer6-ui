@@ -11,6 +11,9 @@ public sealed partial class InProcessChummerClient : ILocalRosterMetadataClient
 {
     public bool UsesLocalRosterMetadata { get; }
 
+    private static readonly System.Diagnostics.ActivitySource StartupActivities8910 =
+        new("Chummer.Startup.Shell8910");
+
     private IReadOnlyList<WorkspaceListItem> ListLocalRoster(
         OwnerContextStamp original, IOwnerContextLease lease, int? maxCount, CancellationToken ct)
     {
@@ -30,33 +33,49 @@ public sealed partial class InProcessChummerClient : ILocalRosterMetadataClient
 
     private Task<CommandResult<WorkspaceDocumentSnapshot>> GetLocalRosterWorkspaceAsync(
         OwnerContextStamp original, CharacterWorkspaceId id, CancellationToken ct)
-        => _workspaceOperations.ExecuteAsync(() => WithLocalRosterReadLeaseAsync(original,
-            lease => RequireLocalRosterDisplay().GetCurrentDisplayWorkspace(
-                _ownerContextAccessor, original, lease, id, ct), ct), ct);
+    {
+        var observation = CaptureDisplayObservation6178(original, id);
+        return _workspaceOperations.ExecuteAsync(() => WithReadOwnerLeaseAsync(original,
+            lease => observation is not null
+                ? observation.GetWorkspace(lease, ct)
+                : RequireLocalRosterDisplay().GetCurrentDisplayWorkspace(
+                    _ownerContextAccessor, original, lease, id, ct), ct), ct);
+    }
 
     private Task<CommandResult<WorkspaceOverviewProjection>> GetLocalRosterOverviewAsync(
         OwnerContextStamp original, CharacterWorkspaceId id, CancellationToken ct)
-        => _workspaceOperations.ExecuteAsync(() => WithLocalRosterReadLeaseAsync(original,
-            lease => RequireLocalRosterDisplay().GetCurrentDisplayOverview(
-                _ownerContextAccessor, original, lease, id, ct), ct), ct);
+    {
+        var observation = CaptureDisplayObservation6178(original, id);
+        return _workspaceOperations.ExecuteAsync(() => WithReadOwnerLeaseAsync(original,
+            lease => observation is not null
+                ? observation.GetOverview(lease, ct)
+                : RequireLocalRosterDisplay().GetCurrentDisplayOverview(
+                    _ownerContextAccessor, original, lease, id, ct), ct), ct);
+    }
 
     private Task<JsonNode> GetLocalRosterSectionAsync(
         OwnerContextStamp original, CharacterWorkspaceId id, string sectionId, CancellationToken ct)
-        => _workspaceOperations.ExecuteAsync(() => WithLocalRosterReadLeaseAsync(original, lease =>
+    {
+        var observation = CaptureDisplayObservation6178(original, id);
+        return _workspaceOperations.ExecuteAsync(() => WithReadOwnerLeaseAsync(original, lease =>
         {
             object section;
             if (sectionId == "conditionmonitor")
             {
                 if (_workspaceService is not IWorkspaceCurrentConditionMonitorCapability conditions)
                     throw new NotSupportedException("Owner-bound condition reads are unavailable.");
-                var result = conditions.GetCurrentDisplayConditionMonitor(_ownerContextAccessor, original, lease, id, ct);
+                var result = observation is IWorkspaceCurrentConditionMonitorObservation { SupportsConditionMonitor: true } observed
+                    ? observed.GetConditionMonitor(lease, ct)
+                    : conditions.GetCurrentDisplayConditionMonitor(_ownerContextAccessor, original, lease, id, ct);
                 if (!result.Success || result.Outcome != WorkspaceOperationOutcome.Success || result.Value is null)
                     throw new InvalidOperationException("The current condition tracks could not be admitted.");
                 section = result.Value;
             }
             else if (sectionId is "profile" or "progress" or "skills" or "rules" or "build" or "movement" or "awakening")
             {
-                var result = RequireLocalRosterDisplay().GetCurrentDisplayOverview(_ownerContextAccessor, original, lease, id, ct);
+                var result = observation is not null
+                    ? observation.GetOverview(lease, ct)
+                    : RequireLocalRosterDisplay().GetCurrentDisplayOverview(_ownerContextAccessor, original, lease, id, ct);
                 if (!result.Success || result.Outcome != WorkspaceOperationOutcome.Success || result.Value is null)
                     throw new InvalidOperationException("The current-rule overview could not be admitted.");
                 var overview = result.Value.Overview;
@@ -82,6 +101,11 @@ public sealed partial class InProcessChummerClient : ILocalRosterMetadataClient
             return JsonSerializer.SerializeToNode(section, SectionJsonOptions)
                 ?? throw new InvalidOperationException("The workspace section returned an empty payload.");
         }, ct), ct);
+    }
+
+    private Task<TResult> WithReadOwnerLeaseAsync<TResult>(
+        OwnerContextStamp original, Func<IOwnerContextLease, TResult> read, CancellationToken ct)
+        => WithLocalRosterReadLeaseAsync(original, read, ct);
 
     private async Task<TResult> WithLocalRosterReadLeaseAsync<TResult>(
         OwnerContextStamp original, Func<IOwnerContextLease, TResult> read, CancellationToken ct)

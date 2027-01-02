@@ -58,6 +58,8 @@ public sealed record Sr5LocalPlayProjectionFailure
                 or "session-initial-saved-damage-required" or "session-initial-pending-workspace-operation"
                 or "owner-workspace-unavailable" or "sr5-career-required" or "edition-not-supported"
                 => "Local play needs a verified saved Career runner. Open Career, finish or recover the pending save, then reopen Local play. No action was sent.",
+            "condition-transfer-requires-original-recovery" when kind == Sr5LocalPlayProjectionFailureKind.Unavailable
+                => "A previous Play save is unconfirmed. Check the original save result in Play changes and recovery. Do not save those changes again.",
             "pending-operation-requires-recovery"
                 => "A saved Play request needs recovery. Recover the original request before reviewing another action.",
             "session-initial-condition-counters-missing"
