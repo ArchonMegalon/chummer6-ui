@@ -591,3 +591,4 @@
     <Copy SourceFiles="@(_DesktopSurfaceAssembly)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
 </Project>
+    <Compile Include="InProcessLocalRosterReopenTests.cs" />

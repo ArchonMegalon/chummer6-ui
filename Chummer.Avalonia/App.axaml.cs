@@ -1,4 +1,4 @@
-﻿using Avalonia;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -217,11 +217,16 @@ public partial class App : global::Avalonia.Application
             // The pinned core requires verified Core rules/content as its
             // content root for authoritative creation; the API host passes the
             // resolved content root as both directory parameters.
-            services.AddChummerLocalRuntimeClient(coreContentRoot, coreContentRoot, "avalonia");
+            // useLocalRosterMetadata routes workspace reads through the
+            // supported owner-bound retained-source path (the closure-admitting
+            // display-read composition), so played (closure-bound) workspaces
+            // reopen after restart. InProcessLocalRosterTests prove this
+            // composition is the supported owner-bound route.
+            services.AddChummerLocalRuntimeClient(coreContentRoot, coreContentRoot, "avalonia", useLocalRosterMetadata: true);
         }
         else
         {
-            services.AddChummerLocalRuntimeClient(AppContext.BaseDirectory, contentRoot, "avalonia");
+            services.AddChummerLocalRuntimeClient(AppContext.BaseDirectory, contentRoot, "avalonia", useLocalRosterMetadata: true);
         }
         services.AddSingleton(CreateApiHttpClient());
         if (UseHttpCoachSidecar())
