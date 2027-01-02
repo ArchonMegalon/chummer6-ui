@@ -193,26 +193,26 @@ def test_sealed_next_transition_replaces_same_size_same_timestamp_rules_dll(tmp_
 def test_current_core_public_release_pins_bind_content_and_consumer_defaults() -> None:
     # Active recipe pins are checked independently of the retained previous seal.
     # This does not claim that the pending next two-lock transaction is sealed.
-    recipe = "d7e915619158ee3b6babe48b33b023927ae13bc4"
-    runtime = "ce8edfac07eb919f6272aaaa4fd659a4d448c369"
-    version = "0.0.0-packageplane.candidate.v20261228.315.shce8edfac07eb9"
+    recipe = "36404489a9caf473d18447ee0aee67bcf925b0cc"
+    runtime = "0957b576738163f20795b2b27f521de664b0c8c1"
+    version = "0.0.0-packageplane.candidate.v20270101.330.sh0957b57673816"
     assert package_plane.CORE_RUNTIME_RECIPE_COMMIT == recipe
     assert package_plane.CORE_RUNTIME_SOURCE_COMMIT == runtime
     assert package_plane.CORE_RUNTIME_PACKAGE_VERSION == version
     assert package_plane.EXPECTED_OWNERS["chummer-core-engine"] == (
         "https://github.com/ArchonMegalon/chummer6-core.git", recipe
     )
-    assert package_plane.CORE_RUNTIME_PUBLIC_BUNDLE_SIZE_BYTES == 19779420
+    assert package_plane.CORE_RUNTIME_PUBLIC_BUNDLE_SIZE_BYTES == 19973108
     assert package_plane.CORE_RUNTIME_PUBLIC_BUNDLE_SHA256 == (
-        "cd025bad2393f96cbc05733ecac5ba2abaa2626b4b3264070a356c9632e55664"
+        "9b140a3157e08d8cb3b2657f195080f518c5103ea18adf77520fae221c4d8d3c"
     )
     metadata = package_plane.EXPECTED_CORE_RUNTIME_FEED_METADATA
     assert metadata["runtimeSourceCommit"] == runtime
     assert metadata["packageRecipeCommit"] == recipe
     assert metadata["packageVersion"] == version
-    assert metadata["inventorySha256"] == "817e58c69e7728cdd5e11d83b89ad3e8e1999ab6242dfa87c418fb3a4bf2bc60"
-    assert metadata["lockSha256"] == "05905007041df02e6f42b9a6d045e53e66e891ac18c6fd7c0d4d3642a1ccdd9b"
-    assert metadata["receiptSha256"] == "49a081385771481ecbf610bc50afa6fbb7583d3cdb1dca4714b6050cea27b350"
+    assert metadata["inventorySha256"] == "478f310e5bbe9878923cac999b61bb30415af495817d2bf9f83ea8a7d05ec2d3"
+    assert metadata["lockSha256"] == "1e8bafb2b6ecd59f2bfe4a88cabc86845edf59b6bc9a69cb92269264e2579379"
+    assert metadata["receiptSha256"] == "f6c32a4005418d0b9bd1578c442d620e9708dd1278fdbcf978b878da55e90804"
     assert len(package_plane.EXPECTED_CORE_RUNTIME_PACKAGES) == 8
     for package_id, (_, file_name, digest, size) in package_plane.EXPECTED_CORE_RUNTIME_PACKAGES.items():
         assert file_name == f"{package_id}.{version}.nupkg"
@@ -316,8 +316,8 @@ def test_public_core_bundle_uses_exact_anonymous_recipe_and_digest(
     assert target.read_bytes() == b"abc"
     assert calls == [(
         "https://github.com/ArchonMegalon/chummer6-core/releases/download/"
-        "core-runtime-package-plane-d7e915619158ee3b6babe48b33b023927ae13bc4/"
-        "chummer-core-runtime-package-plane-d7e915619158ee3b6babe48b33b023927ae13bc4.zip",
+        "core-runtime-package-plane-36404489a9caf473d18447ee0aee67bcf925b0cc/"
+        "chummer-core-runtime-package-plane-36404489a9caf473d18447ee0aee67bcf925b0cc.zip",
         [("User-agent", "chummer6-ui-fresh-package-plane/2")], 30,
     )]
 
@@ -582,10 +582,10 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     assert next_lock["contractVersion"] == 10
     assert "uiOwnerFeed" not in next_lock
     assert next_lock["coreRuntimeFeed"]["packageRecipeCommit"] == (
-        "d7e915619158ee3b6babe48b33b023927ae13bc4"
+        "36404489a9caf473d18447ee0aee67bcf925b0cc"
     )
     assert next_lock["coreRuntimeFeed"]["runtimeSourceCommit"] == (
-        "ce8edfac07eb919f6272aaaa4fd659a4d448c369"
+        "0957b576738163f20795b2b27f521de664b0c8c1"
     )
     assert next_lock["canonicalOwnerFeed"]["producerCommit"] == (
         "c77395de9f733427ef952c851f4a95b063cb5573"
@@ -595,24 +595,24 @@ def test_sealed_next_transition_derives_exact_unsealed_upstream_without_mutation
     )
     assert package_plane.SEALED_NEXT_AUTHORITY_ORACLE == {
         "canonicalLock": {
-            "blob": "a26655702710321e5813288746c9c86505eea7a7",
-            "commit": "13a3306e5dd6dc58ff9dde52ed20994d35496cab",
+            "blob": "49a83abae584bb0469fef445c26ff51d3a536948",
+            "commit": "6dd2a24ea58d838a56356db4f6ef1bd693ba477d",
             "fixturePath": "config/ui-next-authority-oracle-v10.json",
             "path": "config/package-plane.lock.json",
-            "rawSha256": "19e3b5b47dfb262582f0b4a61785825892370ea942fc7cdf69aac0afa1b3da55",
-            "rawSizeBytes": 85472,
-            "semanticCanonicalSha256": "19e3b5b47dfb262582f0b4a61785825892370ea942fc7cdf69aac0afa1b3da55",
-            "semanticCanonicalSizeBytes": 85472,
-            "tree": "d85b1e5bb2b685b2596b2e07cf147eff668f6528",
+            "rawSha256": "6dd5fa1413bfdcc5e74b1994426c240e8de1d722c299c47a5de2f9bef53ad5d3",
+            "rawSizeBytes": 85622,
+            "semanticCanonicalSha256": "6dd5fa1413bfdcc5e74b1994426c240e8de1d722c299c47a5de2f9bef53ad5d3",
+            "semanticCanonicalSizeBytes": 85622,
+            "tree": "f8a1cc81e5fa3d36a3922ed7ef9a8012db6b7536",
         },
         "producerLock": {
             "absentAtCommit": True,
             "path": "config/ui-owner-package-plane.lock.json",
         },
     }
-    assert len(package_plane.encoded_json(next_lock)) == 85472
+    assert len(package_plane.encoded_json(next_lock)) == 85622
     assert hashlib.sha256(package_plane.encoded_json(next_lock)).hexdigest() == (
-        "19e3b5b47dfb262582f0b4a61785825892370ea942fc7cdf69aac0afa1b3da55"
+        "6dd5fa1413bfdcc5e74b1994426c240e8de1d722c299c47a5de2f9bef53ad5d3"
     )
     assert package_plane.load_split_preseal_verifier().NEXT_AUTHORITY_ORACLE == (
         package_plane.SEALED_NEXT_AUTHORITY_ORACLE
@@ -2888,10 +2888,10 @@ def test_canonical_and_ui_package_planes_are_exact_atomic_and_disjoint() -> None
         "c77395de9f733427ef952c851f4a95b063cb5573"
     )
     assert core["packageRecipeCommit"] == (
-        "d7e915619158ee3b6babe48b33b023927ae13bc4"
+        "36404489a9caf473d18447ee0aee67bcf925b0cc"
     )
     assert core["runtimeSourceCommit"] == (
-        "ce8edfac07eb919f6272aaaa4fd659a4d448c369"
+        "0957b576738163f20795b2b27f521de664b0c8c1"
     )
     assert "3b72367cc13e76d3d50db9eeec3224785037fb5e" not in SCRIPT.read_text(
         encoding="utf-8"
@@ -3506,8 +3506,9 @@ def test_integrated_quotes_and_edition_recovery_are_in_the_pinned_consumer() -> 
 def test_owner_context_recipe_and_source_membership_are_exact_and_closed() -> None:
     preseal = package_plane.load_split_preseal_verifier()
     members = package_plane.OWNER_CONTEXT_SOURCE_FILES
-    assert len(members) == 109
+    assert len(members) == 110
     assert {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.DisplayObservation6178.cs",
         "Chummer.Presentation/Creation/CompletionAnalysisProgress.cs",
         "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Karma.Qualities.cs",
         "Chummer.Presentation/Creation/CompletionRecommendationBuilder.Karma.Search.cs",
@@ -3549,7 +3550,7 @@ def test_career_quality_adapter_and_actual_store_tests_are_bound_consumer_inputs
     package_plane.validate_test_compile_items(REPO_ROOT)
 
 
-def test_sealed_next_transition_sr5_local_play_sources_and_nine_consumer_cases_are_bound() -> None:
+def test_sealed_next_transition_sr5_local_play_sources_and_ten_consumer_cases_are_bound() -> None:
     relative = "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs"
     expected = {
         "Chummer.Desktop.Runtime/InProcessSessionClient.cs",
@@ -3574,8 +3575,8 @@ def test_sealed_next_transition_sr5_local_play_sources_and_nine_consumer_cases_a
     assert expected <= package_plane.EXPECTED_CONSUMER_SOURCE_FILES
     assert expected <= package_plane.load_split_preseal_verifier().ALLOWED_RECIPE_PATHS
     assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{relative}"] == "Presentation/Sr5LocalPlayConsumerTests.cs"
-    assert ("Sr5LocalPlayConsumerTests", relative, 9) in package_plane.FOCUSED_EXISTING_OWNER_REGRESSION_TESTS
-    assert static_mstest_case_count(relative) == 9
+    assert ("Sr5LocalPlayConsumerTests", relative, 10) in package_plane.FOCUSED_EXISTING_OWNER_REGRESSION_TESTS
+    assert static_mstest_case_count(relative) == 10
     # Bind the reviewed Play inputs and both project lists to actual source bytes
     # without claiming package or native execution.
     oracle = package_plane.fixed_next_authority_oracle_lock(REPO_ROOT)
@@ -3587,7 +3588,7 @@ def test_sealed_next_transition_sr5_local_play_sources_and_nine_consumer_cases_a
     integrated = ET.parse(REPO_ROOT / "Chummer.Tests/Chummer.Tests.csproj")
     includes = [node.attrib["Include"].replace("\\", "/")
                 for node in integrated.findall(".//Compile") if "Include" in node.attrib]
-    for name, count in (("Sr5LocalPlayJournalCapacityTests", 4), ("Sr5LocalPlayPresenterIsolationTests", 23)):
+    for name, count in (("Sr5LocalPlayJournalCapacityTests", 4), ("Sr5LocalPlayPresenterIsolationTests", 24)):
         source = f"Chummer.Tests/Presentation/{name}.cs"
         assert package_plane.EXPECTED_TEST_COMPILE_ITEMS[f"../{source}"] == f"Presentation/{name}.cs"
         assert includes.count(f"Presentation/{name}.cs") == 1
@@ -3698,7 +3699,7 @@ def test_existing_owner_regressions_have_exact_links_counts_and_no_new_dependenc
     )
     assert package_plane.FOCUSED_EXISTING_OWNER_REGRESSION_TESTS == expected + (
         ("WorkspaceOverviewFinalizationOwnerTests", "Chummer.CreationWizard.Presentation.Tests/WorkspaceOverviewFinalizationOwnerTests.cs", 65),
-        ("Sr5LocalPlayConsumerTests", "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs", 9),
+        ("Sr5LocalPlayConsumerTests", "Chummer.Tests/Presentation/Sr5LocalPlayConsumerTests.cs", 10),
     ("InProcessLocalRosterTests", "Chummer.Tests/InProcessLocalRosterTests.cs", 6),
     ("WorkspaceRuleEnvironmentStartupTests", "Chummer.Tests/WorkspaceRuleEnvironmentStartupTests.cs", 2),
     ("WorkspaceTransferCompatibilityTests", "Chummer.Tests/WorkspaceTransferCompatibilityTests.cs", 13),

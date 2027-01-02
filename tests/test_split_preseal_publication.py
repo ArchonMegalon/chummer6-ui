@@ -366,8 +366,9 @@ def test_bootstrap_source_anchor_fixtures_have_exact_recipe_membership() -> None
 
 def test_owner_context_recipe_accepts_only_exact_reviewed_file_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     members = preseal.OWNER_CONTEXT_RECIPE_PATHS
-    assert len(members) == 109
+    assert len(members) == 110
     assert {
+        "Chummer.Desktop.Runtime/InProcessChummerClient.DisplayObservation6178.cs",
         "Chummer.Desktop.Runtime/InProcessChummerClient.LocalRoster.cs",
         "Chummer.Desktop.Runtime/WorkspaceOwnerLeaseAdmission.cs",
         "Chummer.Presentation/IOwnerBoundWorkspaceDisplayObservationClient.cs",

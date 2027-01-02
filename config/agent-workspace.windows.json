@@ -30,8 +30,8 @@
     "scripts/ai/pinned_windows_owner_feed.py"
   ],
   "package_properties": {
-    "ChummerContractsPackageVersion": "0.0.0-packageplane.candidate.v20261228.315.shce8edfac07eb9",
-    "ChummerCoreRuntimePackageVersion": "0.0.0-packageplane.candidate.v20261228.315.shce8edfac07eb9",
+    "ChummerContractsPackageVersion": "0.0.0-packageplane.candidate.v20270101.330.sh0957b57673816",
+    "ChummerCoreRuntimePackageVersion": "0.0.0-packageplane.candidate.v20270101.330.sh0957b57673816",
     "ChummerCampaignContractsPackageVersion": "0.1.0-preview",
     "ChummerRunContractsPackageVersion": "0.1.1-packageplane.20260927.1",
     "ChummerHubRegistryContractsPackageVersion": "0.1.1-packageplane.20260927.1",
