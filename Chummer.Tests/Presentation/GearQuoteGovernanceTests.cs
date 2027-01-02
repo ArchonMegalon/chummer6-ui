@@ -721,6 +721,187 @@ public const string PreviewDigestConst =
                 "the confirm recheck must re-preview under the carried selection binding");
         }
 
+        // ---------------------------------------------------------------
+        // Gen55 addendum item 1: zero-match filter posture stays empty.
+        // The historical fallback re-widened the list (category, then the
+        // whole catalog) whenever filters excluded every row, so a no-match
+        // search silently repopulated the picker and auto-priced filtered[0].
+        // ---------------------------------------------------------------
+        [TestMethod]
+        public async Task No_match_search_from_selected_row_stays_empty()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-18", service);
+            // Select the first row (normal governed posture), then search for
+            // something no row contains.
+            Assert.AreEqual(
+                "Governed Gear A", RequireFieldValue(RequireDialog(presenter), "uiGearName"),
+                "the picker must open with the quoted row selected");
+            await presenter.UpdateDialogFieldAsync("uiGearSearch", "zzz-no-such-row", CancellationToken.None);
+            var dlg = RequireDialog(presenter);
+            Assert.AreEqual(
+                string.Empty, RequireFieldValue(dlg, "uiGearName"),
+                "a no-match search must clear the selection name");
+            Assert.AreEqual(
+                string.Empty, RequireFieldValue(dlg, "uiGearCost"),
+                "a no-match search must clear the price");
+            Assert.AreEqual(
+                string.Empty, RequireFieldValue(dlg, "uiGearSourceId"),
+                "a no-match search must clear the hidden identity");
+            Assert.AreEqual(
+                DesktopDialogFactory.GearAddQuoteStateNone, RequireFieldValue(dlg, DesktopDialogFactory.GearAddQuoteStateFieldId),
+                "a no-match search must carry the typed none quote state");
+            StringAssert.Contains(
+                RequireFieldValue(dlg, "uiGearSelectionDetails"), "No catalog rows match",
+                "the no-match note must explain the empty posture");
+            Assert.AreEqual(
+                "Add (no matching rows)", dlg.Actions.Single(a => string.Equals(a.Id, "add", StringComparison.Ordinal)).Label,
+                "the add action must offer no row while no row matches");
+            // Filter controls survive: category select + book filter + search stay present.
+            Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearSearch"));
+            Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearCategory"));
+            Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearBookFilter"));
+            Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearSearchInCategoryOnly"));
+            Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearShowOnlyAffordItems"));
+        }
+
+        [TestMethod]
+        public async Task Excluding_book_filter_from_selected_row_stays_empty()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-19", service);
+            // The governed fake prices rows with SourceBook "SR5"; selecting a
+            // book the catalog does not carry excludes every row.
+            await presenter.UpdateDialogFieldAsync("uiGearBookFilter", "Core Rulebook", CancellationToken.None);
+            var dlg = RequireDialog(presenter);
+            Assert.AreEqual(
+                string.Empty, RequireFieldValue(dlg, "uiGearName"),
+                "an excluding book filter must clear the selection name");
+            Assert.AreEqual(
+                DesktopDialogFactory.GearAddQuoteStateNone, RequireFieldValue(dlg, DesktopDialogFactory.GearAddQuoteStateFieldId),
+                "an excluding book filter must carry the typed none quote state");
+            StringAssert.Contains(
+                RequireFieldValue(dlg, "uiGearFilterSummary"), "0 shown",
+                "the filter summary must disclose the zero-match census");
+        }
+
+        [TestMethod]
+        public async Task Clearing_the_excluding_filter_restores_rows()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-20", service);
+            await presenter.UpdateDialogFieldAsync("uiGearBookFilter", "Core Rulebook", CancellationToken.None);
+            Assert.AreEqual(
+                string.Empty, RequireFieldValue(RequireDialog(presenter), "uiGearName"),
+                "the excluding filter must clear the selection first");
+            await presenter.UpdateDialogFieldAsync("uiGearBookFilter", "All Books", CancellationToken.None);
+            var dlg = RequireDialog(presenter);
+            Assert.AreEqual(
+                "Governed Gear A", RequireFieldValue(dlg, "uiGearName"),
+                "clearing the excluding filter must restore the default row");
+            Assert.AreEqual(
+                "¥100", RequireFieldValue(dlg, "uiGearCost"),
+                "the restored row must reprice from its Core quote");
+            Assert.AreEqual(
+                DesktopDialogFactory.GearAddQuoteStateCurrent, RequireFieldValue(dlg, DesktopDialogFactory.GearAddQuoteStateFieldId),
+                "the restored picker must carry the typed current quote state");
+        }
+
+        [TestMethod]
+        public async Task Quote_state_drives_refresh_dispatch_not_the_label()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-21", service);
+            service.SelectionStale = true;
+            await presenter.UpdateDialogFieldAsync("uiGearRating", "3", CancellationToken.None);
+            for (int i = 0; i < 400 && service.PreviewSelectionCalls == 0; i++)
+                await Task.Delay(25);
+            Assert.IsTrue(service.PreviewSelectionCalls > 0, "the rating change must fire the re-quote attempt");
+            var dlg = RequireDialog(presenter);
+            Assert.AreEqual(
+                DesktopDialogFactory.GearAddQuoteStateStale, RequireFieldValue(dlg, DesktopDialogFactory.GearAddQuoteStateFieldId),
+                "a quote-stale rebuild must carry the typed stale state");
+            // Rename the Add action's label to something else entirely: the
+            // typed state must STILL route the press to the preview-only
+            // refresh (label independence is the whole point of the typed
+            // state - locale-safe, name-independent).
+            await RelabelAddActionAsync(presenter, "Commit it now");
+            int before = service.PreviewSelectionCalls;
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            for (int i = 0; i < 400 && service.PreviewSelectionCalls <= before; i++)
+                await Task.Delay(25);
+            Assert.IsTrue(
+                service.PreviewSelectionCalls > before,
+                "the typed stale state must route Add to the preview-only refresh even when the label is not the English marker");
+            // No review dialog may open on a refresh dispatch.
+            Assert.AreEqual(
+                "dialog.ui.gear_add", RequireDialog(presenter).Id,
+                "the refresh dispatch must stay on the picker (no review dialog)");
+        }
+
+        [TestMethod]
+        public async Task Label_fallback_still_dispatches_refresh_without_typed_state()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-22", service);
+            service.SelectionStale = true;
+            await presenter.UpdateDialogFieldAsync("uiGearRating", "3", CancellationToken.None);
+            for (int i = 0; i < 400 && service.PreviewSelectionCalls == 0; i++)
+                await Task.Delay(25);
+            // Simulate a dialog built without the typed field: strip
+            // uiGearQuoteState, keep the English label. The presenter must
+            // still route the press to the refresh via the label fallback.
+            var dlg = RequireDialog(presenter);
+            Assert.AreEqual(
+                DesktopDialogFactory.GearAddQuoteStateStale, RequireFieldValue(dlg, DesktopDialogFactory.GearAddQuoteStateFieldId),
+                "precondition: the rebuild carries the typed stale state");
+            StripQuoteStateField(presenter);
+            int before = service.PreviewSelectionCalls;
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            for (int i = 0; i < 400 && service.PreviewSelectionCalls <= before; i++)
+                await Task.Delay(25);
+            Assert.IsTrue(
+                service.PreviewSelectionCalls > before,
+                "the English-label fallback must still route refresh for dialogs without the typed field");
+            Assert.AreEqual(
+                "dialog.ui.gear_add", RequireDialog(presenter).Id,
+                "the fallback refresh dispatch must stay on the picker");
+        }
+
+        internal static async Task RelabelAddActionAsync(CharacterOverviewPresenter presenter, string label)
+        {
+            var field = typeof(CharacterOverviewPresenter).GetField("_presenterOperationsDrained",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            await ((TaskCompletionSource)field!.GetValue(presenter)!).Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var state = presenter.State;
+            var dlg = state.ActiveDialog!;
+            var dlg2 = dlg with
+            {
+                Actions = dlg.Actions.Select(a => string.Equals(a.Id, "add", StringComparison.Ordinal)
+                    ? a with { Label = label }
+                    : a).ToArray()
+            };
+            SetState(presenter, state with { ActiveDialog = dlg2 });
+        }
+
+        internal static void StripQuoteStateField(CharacterOverviewPresenter presenter)
+        {
+            var state = presenter.State;
+            var dlg = state.ActiveDialog!;
+            var dlg2 = dlg with
+            {
+                Fields = dlg.Fields.Where(f => !string.Equals(f.Id, DesktopDialogFactory.GearAddQuoteStateFieldId, StringComparison.Ordinal)).ToArray()
+            };
+            SetState(presenter, state with { ActiveDialog = dlg2 });
+        }
+
+        internal static void SetState(CharacterOverviewPresenter presenter, CharacterOverviewState state)
+        {
+            typeof(CharacterOverviewPresenter)
+                .GetProperty(nameof(CharacterOverviewPresenter.State))!
+                .SetValue(presenter, state);
+        }
+
         internal sealed class T105WorkspaceStore : IWorkspaceStore
         {
             public WorkspaceStoreReadResult Get(CharacterWorkspaceId id)

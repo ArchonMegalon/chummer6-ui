@@ -373,10 +373,18 @@ public sealed partial class CharacterOverviewPresenter
             // republish the picker (no review dialog, no commit). The
             // factory restores the Add label only when the fresh quote
             // matches (quoteCurrent=true).
+            // Gen55 addendum item 1: dispatch on the TYPED quote state
+            // (hidden uiGearQuoteState field), not the English label. The
+            // label equality below stays only as a fallback for dialogs
+            // built without the typed field (hand-built dialogs).
+            string quoteState = DesktopDialogFieldValueParser.GetValue(active, DesktopDialogFactory.GearAddQuoteStateFieldId)
+                ?? string.Empty;
             string addLabel = active.Actions.FirstOrDefault(a =>
                 string.Equals(a.Id, "add", StringComparison.Ordinal))?.Label
                 ?? string.Empty;
-            if (string.Equals(addLabel, "Refresh Core quote", StringComparison.Ordinal))
+            bool refreshRequested = string.Equals(quoteState, DesktopDialogFactory.GearAddQuoteStateStale, StringComparison.Ordinal)
+                || (quoteState.Length == 0 && string.Equals(addLabel, "Refresh Core quote", StringComparison.Ordinal));
+            if (refreshRequested)
             {
                 await RequoteGearSelectionAsync(active, "uiGearQuantity").ConfigureAwait(true);
                 return;

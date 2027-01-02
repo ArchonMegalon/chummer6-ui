@@ -33,6 +33,15 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
     /// <summary>Status value: the load failed or the catalog is unavailable (empty picker).</summary>
     public const string GearCatalogStatusUnavailable = "unavailable";
 
+    /// <summary>Gen55 addendum item 1: hidden dialog-state field carrying the typed quote freshness posture of the ready picker. Replaces the historical English-label parse ("Refresh Core quote") as the presenter refresh dispatch signal.</summary>
+    public const string GearAddQuoteStateFieldId = "uiGearQuoteState";
+    /// <summary>Quote-state value: the visible price is the Core quote for exactly the displayed inputs; Add commits.</summary>
+    public const string GearAddQuoteStateCurrent = "current";
+    /// <summary>Quote-state value: the quoted inputs no longer match the displayed inputs; Add previews-only refreshes.</summary>
+    public const string GearAddQuoteStateStale = "stale";
+    /// <summary>Quote-state value: no visible row is selected or no row matches the filters; nothing to price or commit.</summary>
+    public const string GearAddQuoteStateNone = "none";
+
     /// <summary>One resolver-priced catalog row serialized into the hidden payload field.</summary>
     public sealed record GearCatalogPayloadRow(
         string Name,
@@ -5368,10 +5377,36 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             .Where(option => !showOnlyAfford || option.Affordable)
             .ToArray();
 
+        // Gen55 addendum item 1: a zero-match filter posture stays empty.
+        // The historical fallback re-widened the list (category, then the
+        // whole catalog) whenever filters excluded every row, so a no-match
+        // search silently repopulated the picker and auto-priced filtered[0].
+        // Now the no-match rebuild keeps the filter controls, clears the
+        // selection, price, details, trail and browse rows together, and
+        // offers the no-row action labels; clearing the filters restores
+        // the rows through the normal rebuild path. This branch runs BEFORE
+        // the selection resolution below, which would otherwise throw on
+        // the empty list (filtered[0]).
         if (filtered.Length == 0)
-            filtered = options.Where(option => MatchesSelectionCategory(category, option.Branch, option.Group)).ToArray();
-        if (filtered.Length == 0)
-            filtered = options;
+        {
+            string noMatchNote = "No catalog rows match the current filters. Adjust the search or filters to see rows again.";
+            string noMatchTrail = "selection cleared (no matching rows)";
+            return ReplaceDialogActions(
+                ReplaceDialogFields(
+                    dialog with { Fields = dialog.Fields.ToArray() },
+                    ("uiGearName", string.Empty, string.Empty),
+                    ("uiGearSourceId", string.Empty, string.Empty),
+                    (DesktopDialogFactory.GearAddQuoteStateFieldId, DesktopDialogFactory.GearAddQuoteStateNone, DesktopDialogFactory.GearAddQuoteStateNone),
+                    ("uiGearCost", string.Empty, string.Empty),
+                    ("uiGearSelectionDetails", noMatchNote, noMatchNote),
+                    ("uiGearSelectionTrail", noMatchTrail, noMatchTrail),
+                    ("uiGearBrowseGrid", string.Empty, string.Empty),
+                    ("uiGearCandidateList", string.Empty, string.Empty),
+                    ("uiGearFilterSummary", "Filtered Catalog | 0 shown / " + options.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " total", "Filtered Catalog | 0 shown"),
+                    ("uiGearLiveRecalc", "No visible row selected - pick a row or adjust filters.", "No visible row selected")),
+                ("add", "Add (no matching rows)", true),
+                ("add_more", "Add & More (no matching rows)", false));
+        }
 
         // T114: resolve the selected row by immutable identity. uiGearSourceId
         // (when present) binds exactly; otherwise EXACT ordinal name with
@@ -5444,6 +5479,7 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
                     dialog with { Fields = dialog.Fields.ToArray() },
                     ("uiGearName", string.Empty, string.Empty),
                     ("uiGearSourceId", string.Empty, string.Empty),
+                    (DesktopDialogFactory.GearAddQuoteStateFieldId, DesktopDialogFactory.GearAddQuoteStateNone, DesktopDialogFactory.GearAddQuoteStateNone),
                     ("uiGearCost", string.Empty, string.Empty),
                     ("uiGearSelectionDetails", clearedNote, clearedNote),
                     ("uiGearSelectionTrail", clearedTrail, clearedTrail),
@@ -5567,6 +5603,14 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         return ReplaceDialogActions(
             ReplaceDialogFields(
                 dialog with { Fields = governedFields },
+                // Gen55 addendum item 1: the typed quote state rides with
+                // every ready rebuild so the presenter dispatches refresh
+                // vs commit from a typed field, never from the English
+                // label of the Add action (locale-safe, name-independent).
+                // Mirrors the label logic exactly: stale only when the
+                // Core quote is governed AND its inputs no longer match;
+                // the legacy math posture stays current (Add commits).
+                (DesktopDialogFactory.GearAddQuoteStateFieldId, governed && !quoteCurrent ? DesktopDialogFactory.GearAddQuoteStateStale : DesktopDialogFactory.GearAddQuoteStateCurrent, string.Empty),
                 ("uiGearCategory", effectiveCategory, effectiveCategory),
                 ("uiGearCategoryTree", categoryTree, categoryTree),
                 ("uiGearCandidateList", candidateList, candidateList),
@@ -6594,6 +6638,8 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
             // T114: hidden immutable identity - the picker and purchase bind to
             // the catalog SourceId, never to a display name.
             new DesktopDialogField("uiGearSourceId", "Gear Source Id", string.Empty, string.Empty, IsReadOnly: true, LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
+            // Gen55 addendum item 1: typed quote freshness state (hidden).
+            new DesktopDialogField(DesktopDialogFactory.GearAddQuoteStateFieldId, "Quote State", DesktopDialogFactory.GearAddQuoteStateNone, DesktopDialogFactory.GearAddQuoteStateNone, IsReadOnly: true, LayoutSlot: DesktopDialogFieldLayoutSlots.Hidden),
             new DesktopDialogField("uiGearName", "Gear Name", "Ares Predator V", "Ares Predator V"),
             new DesktopDialogField("uiGearCandidateList", "Available Gear", candidateList, candidateList, IsReadOnly: true, IsMultiline: true, VisualKind: DesktopDialogFieldVisualKinds.List, LayoutSlot: DesktopDialogFieldLayoutSlots.Left),
             new DesktopDialogField("uiGearBrowseGrid", "Catalog Grid", BuildSelectionBrowseGrid(("Ares Predator V", "Pistols", "5R", "¥725"), ("Armor Jacket", "Armor", "12", "¥1,000"), ("Medkit Rating 6", "Medical", "8", "¥1,500")), "Name | Category | Avail | Cost", IsReadOnly: true, IsMultiline: true, VisualKind: DesktopDialogFieldVisualKinds.Grid, LayoutSlot: DesktopDialogFieldLayoutSlots.Right),
