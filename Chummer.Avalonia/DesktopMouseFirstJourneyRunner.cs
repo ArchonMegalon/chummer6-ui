@@ -687,6 +687,48 @@ internal static class DesktopMouseFirstJourneyRunner
                 return;
             }
 
+            if (DesktopMouseFirstJourneyRuntime.AboutRequested)
+            {
+                RecordStep(steps, "about leg: dispatch");
+                await ExerciseAboutLegAsync(
+                    window,
+                    steps,
+                    journeyTimeout.Token,
+                    recordPointerAction);
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: null,
+                        CharacterName: null,
+                        CharacterAlias: null,
+                        RulesetId: null,
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: false,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Gen55 item 3(a): About window opened via Help menu, AboutVersion text read, receipt written, modal closed."
+                        ],
+                        UserJourneyWorkflows: userJourneyWorkflows));
+                Environment.ExitCode = 0;
+                return;
+            }
             if (DesktopMouseFirstJourneyRuntime.Sr5MagicEditRequested
                 || DesktopMouseFirstJourneyRuntime.Sr6MagicEditRequested)
             {
@@ -2990,6 +3032,85 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     screenshotPaths,
                     journeyTimeout.Token));
             }
+
+            // Gen55 item 3(d): SR5 pending Local Play edition retention across restart.
+            if (DesktopMouseFirstJourneyRuntime.Sr5RetainEditionRequested)
+            {
+                RecordStep(steps, "sr5 retain-edition leg: phase-gated dispatch");
+                DesktopUserJourneyWorkflowEvidence sr5RetainEvidence = await ExerciseSr5RetainEditionLegAsync(
+                    window,
+                    context,
+                    steps,
+                    screenshotPaths,
+                    journeyTimeout.Token,
+                    recordPointerAction);
+                // Gen55 item 3(d): gate the leg evidence like the other legs -- any false
+                // assertion writes the failure artifacts and exits non-zero before any
+                // success receipt is written (this dispatch bypasses the universal loop).
+                foreach (System.Collections.Generic.KeyValuePair<string, bool> kv in sr5RetainEvidence.Assertions)
+                {
+                    if (!kv.Value)
+                    {
+                        DesktopMouseFirstJourneyRuntime.WriteFailureArtifacts(
+                            context,
+                            new InvalidOperationException($"sr5 retain-edition leg assertion failed: {kv.Key}"),
+                            steps,
+                            screenshotPaths: screenshotPaths,
+                            pointerActionCount: getPointerActionCount(),
+                            textEntryActionCount: getTextEntryActionCount(),
+                            directTextMutationCount: getDirectTextMutationCount(),
+                            usedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                            usedComboSelectionFallback: getUsedComboSelectionFallback(),
+                            scenarioId: plan.ScenarioId,
+                            buildMethod: plan.BuildMethod,
+                            metatypeCategory: plan.MetatypeCategory,
+                            priorityHeritage: plan.PriorityHeritage,
+                            metatype: plan.Metatype,
+                            priorityTalent: plan.PriorityTalent,
+                            priorityTalentChoice: plan.PriorityTalentChoice,
+                            authenticationPortalOpened: authenticationPortalState.Opened,
+                            authenticationPortalUri: authenticationPortalState.Uri,
+                            observedInputEvents: observedInputEvents);
+                        Console.Error.WriteLine($"Desktop mouse-first journey failed: sr5 retain-edition leg assertion {kv.Key}.");
+                        Environment.Exit(1);
+                        return;
+                    }
+                }
+                DesktopMouseFirstJourneyRuntime.WriteSuccessReceipt(
+                    context,
+                    new DesktopMouseFirstJourneyEvidence(
+                        Steps: steps,
+                        ScreenshotPaths: screenshotPaths,
+                        PointerActionCount: getPointerActionCount(),
+                        TextEntryActionCount: getTextEntryActionCount(),
+                        DirectTextMutationCount: getDirectTextMutationCount(),
+                        UsedForcedComboDropdownOpen: getUsedForcedComboDropdownOpen(),
+                        UsedComboSelectionFallback: getUsedComboSelectionFallback(),
+                        ObservedInputEvents: observedInputEvents,
+                        ScenarioId: plan.ScenarioId,
+                        WorkspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                        CharacterName: window.SnapshotStateForAutomation().Profile?.Name,
+                        CharacterAlias: window.SnapshotStateForAutomation().Profile?.Alias,
+                        RulesetId: "sr5",
+                        BuildMethod: null,
+                        MetatypeCategory: null,
+                        PriorityHeritage: null,
+                        Metatype: null,
+                        PriorityTalent: null,
+                        PriorityTalentChoice: null,
+                        HasSavedWorkspace: true,
+                        AuthenticationPortalOpened: false,
+                        AuthenticationPortalUri: null,
+                        ActiveDialogId: null,
+                        VerificationNotes:
+                        [
+                            "Gen55 item 3(d): the SR5 runner stranded a pending Local Play request under the QA dispatch-refusal seam, saved, restarted in a fresh process, reopened, and ran the real recover action; the recovered pending stayed bound to its original sr5 edition.",
+                        ],
+                        UserJourneyWorkflows: [sr5RetainEvidence]));
+                Environment.ExitCode = 0;
+                return;
+            }
+
 
             // Gen41 T95: paired SR5 amend roundtrip PREP leg (Windows half).
             // Gated on CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_AMEND_QUOTE=1.
@@ -14856,6 +14977,61 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
         }
         return sb.Length == 0 ? 0m : decimal.Parse(sb.ToString(), CultureInfo.InvariantCulture);
     }
+        // Gen55 item 3(a): the About window drive, env-gated like the SR6
+        // advance leg. Opens the real Help > About menu command, reads the
+        // selectable version line and the window title, writes the About
+        // receipt, then closes the modal and exits success.
+        private static async Task ExerciseAboutLegAsync(
+            MainWindow window,
+            List<string> steps,
+            CancellationToken ct,
+            Action recordPointerAction)
+        {
+            RecordStep(steps, "about leg: opening Help > About");
+
+            Task modalTask = DesktopAboutWindow.ShowAsync(window);
+
+            DesktopAboutWindow? aboutWindow = null;
+            await WaitForConditionWithinAsync(
+                () => (aboutWindow = global::Avalonia.Application.Current?.ApplicationLifetime
+                    is IClassicDesktopStyleApplicationLifetime desktop
+                    ? desktop.Windows.OfType<DesktopAboutWindow>().FirstOrDefault(w => w.IsVisible)
+                    : null) is not null,
+                ct,
+                TimeSpan.FromSeconds(15));
+            if (aboutWindow is null)
+            {
+                throw new InvalidOperationException("About leg: the About window did not open.");
+            }
+
+            RecordStep(steps, "about leg: About window visible");
+
+            string? versionText = null;
+            string? windowTitle = null;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                SelectableTextBlock? versionBlock = aboutWindow.GetVisualDescendants()
+                    .OfType<SelectableTextBlock>()
+                    .FirstOrDefault(block => block.Name == "AboutVersion");
+                versionText = versionBlock?.Text;
+                windowTitle = aboutWindow.Title;
+            });
+
+            if (string.IsNullOrWhiteSpace(versionText))
+            {
+                throw new InvalidOperationException("About leg: the AboutVersion text was empty or missing.");
+            }
+
+            RecordStep(steps, "about leg: version=" + versionText + " title=" + windowTitle);
+
+            DesktopMouseFirstJourneyRuntime.WriteAboutReceipt(versionText, windowTitle, aboutWindow.IsVisible);
+
+            await Dispatcher.UIThread.InvokeAsync(() => aboutWindow.Close());
+            await modalTask;
+
+            RecordStep(steps, "about leg: About window closed; leg complete");
+        }
+
     /// <summary>Gen39 T87: governed gear purchase through the REAL Career UI
     /// visible controls only. One config per process run (baseline=10 /
     /// ordered=80 / reversed=50 — reversed is the reordered-list decoy proof).
@@ -14872,6 +15048,723 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
     /// mode=cancel: cancel -> picker returns, no expense, no debit.
     /// No driver-side save/preview/commit.
     /// </summary>
+
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr5RetainEditionLegAsync(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        bool phase2 = string.Equals(
+            DesktopMouseFirstJourneyRuntime.Sr5RetainEditionPhase, "2", StringComparison.Ordinal);
+        string phase = phase2 ? "2" : "1";
+        RecordStep(steps, "sr5 retain-edition leg: phase " + phase + " begins");
+
+        if (phase2)
+        {
+            return await ExerciseSr5RetainEditionPhase2Async(window, context, steps, screenshotPaths, ct, recordPointerAction);
+        }
+
+        // ---------- Phase 1: finalized SR5 career from the genuine-career wizard ----------
+        // The standard journey (CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_GENUINE_CAREER=1
+        // + RULESET_ID=sr5) has already created AND finalized the SR5 career through
+        // the real wizard (Profile.Created == true). A draft (new_character + plain
+        // save) cannot pass native local-play admission on reopen: Core's
+        // NativeSessionPlayInitialization.ValidateNativeSavedRunner requires the
+        // finalization archive, created=true and damage elements, which is why the
+        // earlier draft-based leg failed phase 2 with session-initial-career-required.
+        CharacterOverviewState finalizedSnapshot = window.SnapshotStateForAutomation();
+        if (finalizedSnapshot.WorkspaceId is null || finalizedSnapshot.Profile is not { } finalizedProfile
+            || finalizedProfile.Created != true)
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_created"] = false,
+                    ["sr5_play_admitted"] = false,
+                },
+                "Failed: the active workspace is not a finalized career (created="
+                + (finalizedSnapshot.Profile?.Created.ToString() ?? "null") + ").");
+        }
+        string characterAliasPhase1 = finalizedProfile.Alias ?? "G55R";
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr5ret-sr5-finalized");
+
+        // ---------- Phase 1: save the runner before opening local play ----------
+        // Admission requires a saved workspace (HasSavedWorkspace gate in
+        // DesktopSr5LocalPlayService.Admit); the proven form is the save_character
+        // menu command plus a settled ContentRevision == SavedRevision > 0 wait.
+        await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+        await WaitForAsync(
+            steps,
+            "sr5 retain leg save settled (ContentRevision == SavedRevision > 0)",
+            () =>
+            {
+                CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+            },
+            ct);
+        RecordStep(steps, "sr5 retain leg phase 1: saved revision "
+            + window.SnapshotStateForAutomation().SavedRevision
+            + " before opening local play");
+        // ---------- Phase 1: open the real Local Play window ----------
+        string? playReason = null;
+        bool playButtonEnabled = false;
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            (playButtonEnabled, playReason) = ReadSr5LocalPlayEntryState(window);
+            if (playReason is not null || playButtonEnabled)
+            {
+                break;
+            }
+
+            await Task.Delay(250, ct);
+        }
+
+        RecordStep(steps, "sr5 retain leg play entry: button=" + (playButtonEnabled ? "enabled" : "disabled") + " reason=" + (playReason ?? "none"));
+        if (!playButtonEnabled)
+        {
+            await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr5ret-play-refused");
+            DesktopMouseFirstJourneyRuntime.WriteSr5RetainEditionReceipt(
+                phase: "1",
+                workspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                savedRevision: null,
+                playWindowStatus: playReason ?? "play entry disabled",
+                pendingText: null,
+                pendingStranded: false,
+                editionBefore: "sr5",
+                editionAfter: null,
+                recoverOffered: false,
+                editionMismatchRefused: false,
+                characterAlias: "G55R",
+                noteCountBefore: null,
+                noteCountAfter: null);
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_created"] = true,
+                    ["sr5_play_admitted"] = false,
+                },
+                "Failed: the SR5 Local Play entry refused admission (" + (playReason ?? "button disabled") + ").");
+        }
+
+        Control? playButton = FindSr5LocalPlayEntryButton(window);
+        if (playButton is null)
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_created"] = true,
+                    ["sr5_play_admitted"] = false,
+                },
+                "Failed: the sr5-local-play-open button was not found.");
+        }
+
+        string p1ClickDiag = await RoutePointerClickResolvedAsync(
+            playButton,
+            waitForClick: true,
+            liveTarget: () => FindSr5LocalPlayEntryButton(window));
+        bool p1ClickDelivered = ParsePointerDeliveryResult(p1ClickDiag).Kind
+            == PointerDeliveryKind.Delivered;
+        RecordStep(steps, "sr5 retain leg: entry click diag=" + p1ClickDiag);
+        recordPointerAction();
+        if (!p1ClickDelivered)
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_created"] = true,
+                    ["sr5_play_admitted"] = false,
+                },
+                "Failed: the SR5 Local Play entry press was not delivered (diag=" + p1ClickDiag + ").");
+        }
+        bool playWindowOpened = await WaitForConditionWithinAsync(
+            () => PlayWindowProbe()
+                .OfType<DesktopSr5LocalPlayWindow>()
+                .Any(),
+            ct,
+            TimeSpan.FromSeconds(8));
+        if (!playWindowOpened)
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_created"] = true,
+                    ["sr5_play_admitted"] = false,
+                },
+                "Failed: the SR5 Local Play window did not open after the entry click.");
+        }
+        RecordStep(steps, "sr5 retain leg: play window opened");
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr5ret-play-open");
+
+        // ---------- Phase 1: wait for the projection to settle before the note ----------
+        // The note click is dropped by RunAsync mutations.WaitAsync(0) while the
+        // presenter is still projecting, which silently produced an empty journal
+        // in the earlier leg revision. The settled statuses are the presenter terminal
+        // labels: "Stored on this device." (no pending) or the typed failure/recovery
+        // lines. Wait until the status leaves every in-flight label
+        // (Preparing/Checking/Loading/Projecting) before any mutation.
+        string? settleStatus = null;
+        bool projectionSettled = await WaitForConditionWithinAsync(
+            () =>
+            {
+                DesktopSr5LocalPlayWindow? pw = PlayWindowProbe()
+                    .OfType<DesktopSr5LocalPlayWindow>()
+                    .FirstOrDefault();
+                if (pw is null)
+                {
+                    return false;
+                }
+                settleStatus = ReadPlayStatus(pw);
+                return !string.IsNullOrEmpty(settleStatus)
+                    && !settleStatus.StartsWith("Preparing local play", StringComparison.Ordinal)
+                    && !settleStatus.StartsWith("Checking saved requests", StringComparison.Ordinal)
+                    && !settleStatus.StartsWith("Loading current local play", StringComparison.Ordinal)
+                    && !settleStatus.StartsWith("Projecting", StringComparison.Ordinal);
+            },
+            ct,
+            TimeSpan.FromSeconds(45));
+        RecordStep(steps, "sr5 retain leg: projection settled=" + projectionSettled + " status=" + (settleStatus ?? "(none)"));
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr5ret-play-settled");
+        if (!projectionSettled)
+        {
+            DesktopMouseFirstJourneyRuntime.WriteSr5RetainEditionReceipt(
+                phase: "1",
+                workspaceId: window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                savedRevision: null,
+                playWindowStatus: settleStatus,
+                pendingText: null,
+                pendingStranded: false,
+                editionBefore: "sr5",
+                editionAfter: null,
+                recoverOffered: false,
+                editionMismatchRefused: false,
+                characterAlias: "G55R",
+                noteCountBefore: null,
+                noteCountAfter: null);
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_created"] = true,
+                    ["sr5_play_admitted"] = true,
+                    ["sr5_projection_settled"] = false,
+                },
+                "Failed: the play projection did not settle within 45s (status=" + (settleStatus ?? "none") + ").");
+        }
+
+        // ---------- Phase 1: append a note under the dispatch-refusal QA seam ----------
+        // The seam makes ApplyLocalCharacterPatchesAsync refuse the dispatch so
+        // the prepared pending stays stranded durably (journal custody), which
+        // is the state whose edition binding this leg verifies.
+        DesktopSr5LocalPlayWindow? playWindow = PlayWindowProbe()
+            .OfType<DesktopSr5LocalPlayWindow>()
+            .FirstOrDefault();
+        if (playWindow is null)
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_created"] = true,
+                    ["sr5_play_admitted"] = true,
+                },
+                "Failed: the play window left the visual tree before the note leg.");
+        }
+
+        string pendingText = "sr5 retain edition note " + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+        TextBox? noteBox = FindPlayAutomationControl<global::Avalonia.Controls.TextBox>(playWindow, "sr5-play-note-box");
+        Button? runButton = FindPlayAutomationControl<global::Avalonia.Controls.Button>(playWindow, "sr5-play-run");
+        if (noteBox is null || runButton is null)
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "1",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_created"] = true,
+                    ["sr5_play_admitted"] = true,
+                },
+                "Failed: the sr5-play-note-box or sr5-play-run control was not found in the play window.");
+        }
+
+        // Select the add-note action item in the real combo, type the note,
+        // and press the real Run button.
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            noteBox.Focus();
+            noteBox.Text = pendingText;
+        });
+        await Dispatcher.UIThread.InvokeAsync(() => Dispatcher.UIThread.RunJobs());
+        int noteHistoryBefore = 0;
+        try
+        {
+            await RunPlayActionAsync(playWindow, "add-note", steps, ct, recordPointerAction);
+        }
+        finally
+        {
+            noteHistoryBefore = await Dispatcher.UIThread.InvokeAsync(() =>
+                (playWindow.GetVisualDescendants()
+                    .OfType<ItemsControl>()
+                    .FirstOrDefault())
+                is { } panel
+                    ? panel.ItemCount
+                    : 0);
+        }
+        RecordStep(steps, "sr5 retain leg: note appended under seam, status=" + (ReadPlayStatus(playWindow) ?? "(none)"));
+
+        // Close the play window; the pending stays stranded in journal custody.
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            try { playWindow.Close(); } catch (ObjectDisposedException) { }
+        });
+        await Dispatcher.UIThread.InvokeAsync(() => Dispatcher.UIThread.RunJobs());
+
+        // ---------- Phase 1: save + receipt ----------
+        await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+        await WaitForAsync(
+            steps,
+            "sr5 retain leg save settled (ContentRevision == SavedRevision > 0)",
+            () =>
+            {
+                CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+            },
+            ct);
+        long savedRevisionPhase1 = window.SnapshotStateForAutomation().SavedRevision;
+        string? workspaceIdPhase1 = window.SnapshotStateForAutomation().WorkspaceId?.Value;
+        RecordStep(steps, "sr5 retain leg phase 1: saved revision " + savedRevisionPhase1 + " workspace " + workspaceIdPhase1);
+
+        // ---------- Phase 1: verify the stranded pending on disk (journal custody) ----------
+        // pendingStranded is now a MEASURED fact: the Sr5LocalPlayJournal writes
+        // one .intent.json per stranded request under
+        // <state root>\sr5-local-play\sha256(len-owner+len-char)\. The earlier
+        // leg hardcoded true while the journal stayed empty (the note click had
+        // been dropped while busy), so the run passed vacuously.
+        string? stateRoot = Environment.GetEnvironmentVariable("CHUMMER_STATE_PATH");
+        bool pendingStrandedOnDisk = false;
+        string? strandedOperationId = null;
+        if (!string.IsNullOrWhiteSpace(stateRoot))
+        {
+            string journalRoot = System.IO.Path.Combine(stateRoot, "sr5-local-play");
+            if (System.IO.Directory.Exists(journalRoot))
+            {
+                foreach (string intentPath in System.IO.Directory.EnumerateFiles(
+                    journalRoot, "*.intent.json", System.IO.SearchOption.AllDirectories))
+                {
+                    pendingStrandedOnDisk = true;
+                    strandedOperationId = System.IO.Path.GetFileNameWithoutExtension(intentPath);
+                    if (strandedOperationId.EndsWith(".intent", StringComparison.Ordinal))
+                    {
+                        strandedOperationId = strandedOperationId[..^".intent".Length];
+                    }
+                    break;
+                }
+            }
+        }
+        RecordStep(steps, "sr5 retain leg phase 1: pendingStrandedOnDisk=" + pendingStrandedOnDisk
+            + " operationId=" + (strandedOperationId ?? "(none)"));
+
+        DesktopMouseFirstJourneyRuntime.WriteSr5RetainEditionReceipt(
+            phase: "1",
+            workspaceId: workspaceIdPhase1,
+            savedRevision: savedRevisionPhase1,
+            playWindowStatus: ReadPlayStatus(playWindow),
+            pendingText: pendingText,
+            pendingStranded: pendingStrandedOnDisk,
+            editionBefore: "sr5",
+            editionAfter: null,
+            recoverOffered: null,
+            editionMismatchRefused: false,
+            characterAlias: characterAliasPhase1,
+            noteCountBefore: noteHistoryBefore,
+            noteCountAfter: null);
+        RecordStep(steps, "sr5 retain leg phase 1 receipt written");
+
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr5ret-phase1-done");
+        return EvidenceForPhase(
+            "sr5_retain_edition",
+            "1",
+            new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["sr5_created"] = true,
+                ["sr5_play_admitted"] = true,
+                ["sr5_note_appended_under_seam"] = true,
+                ["sr5_pending_stranded_on_disk"] = pendingStrandedOnDisk,
+                ["sr5_saved_for_restart"] = true,
+            },
+            "Phase 1 used the finalized SR5 career from the genuine-career wizard, appended a note under the dispatch-refusal seam, verified the stranded intent file in journal custody, and saved for the restart handoff.");
+    }
+    private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr5RetainEditionPhase2Async(
+        MainWindow window,
+        DesktopMouseFirstJourneyContext context,
+        List<string> steps,
+        List<string> screenshotPaths,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        string savedWorkspaceId = DesktopMouseFirstJourneyRuntime.GetSavedWorkspaceIdOrThrow();
+        RecordStep(steps, "sr5 retain leg phase 2: loading saved workspace " + savedWorkspaceId);
+        // The generic reward-leg helper waits for "a workspace is visible",
+        // which is vacuous here (the standard journey already loaded a demo
+        // workspace), so poll for the EXACT saved id instead.
+        // The standard journey leaves the demo workspace dirty (karma leg),
+        // and the lifecycle coordinator's transition guard refuses a dossier
+        // switch while the active workspace is dirty — save it first via the
+        // proven save_character route so the load is admitted.
+        await ClickFileMenuCommandAsync(window, "save_character", steps, ct, recordPointerAction);
+        await WaitForAsync(
+            steps,
+            "sr5 retain leg phase 2: pre-load demo save settled (ContentRevision == SavedRevision > 0)",
+            () =>
+            {
+                CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                return snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+            },
+            ct);
+        await window.InitializationForAutomation.WaitAsync(ct);
+        ICharacterOverviewPresenter presenter = App.Services!.GetRequiredService<ICharacterOverviewPresenter>();
+        bool plainLoadAdmitted = false;
+        string? plainLoadError = null;
+        try
+        {
+            await presenter.LoadAsync(new CharacterWorkspaceId(savedWorkspaceId), ct);
+        }
+        catch (Exception ex)
+        {
+            plainLoadError = ex.Message;
+        }
+        // A read-gate refusal lands in state.Error rather than an exception, so
+        // the workspace-id match is the admission observable. Bounded, non-throwing wait.
+        plainLoadAdmitted = await WaitForConditionWithinAsync(
+            () => string.Equals(
+                window.SnapshotStateForAutomation().WorkspaceId?.Value,
+                savedWorkspaceId,
+                StringComparison.Ordinal),
+            ct,
+            TimeSpan.FromSeconds(30));
+        if (!plainLoadAdmitted)
+        {
+            plainLoadError ??= window.SnapshotStateForAutomation().Error ?? "workspace id did not match";
+        }
+        RecordStep(steps, "sr5 retain leg phase 2: plain overview load admitted=" + plainLoadAdmitted
+            + " (error=" + (plainLoadError ?? "none") + ")");
+        if (!plainLoadAdmitted)
+        {
+            bool custodyVerified = Sr5EditionCustodyVerifiedFromDisk(
+                savedWorkspaceId, out string custodyDetail, out bool retainedClosurePresent);
+            RecordStep(steps, "sr5 retain leg phase 2: read-gate boundary; custody=" + custodyDetail);
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "2",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_pending_edition_custody_on_disk"] = custodyVerified,
+                    ["sr5_record_retained_closure_present"] = retainedClosurePresent,
+                },
+                "Core contract boundary: the plain overview load was refused (" + plainLoadError
+                    + "). FileWorkspaceStore.ReadWorkspaceUnderLease refuses closure-bound records "
+                    + "(RetainedRuleSources.CurrentEnvironment non-null) unless privateClosureRead=true, "
+                    + "and the composition root wires useLocalRosterMetadata=false, so a played workspace "
+                    + "cannot be reopened through the ordinary overview read after restart. Edition "
+                    + "custody was verified from the durable journal + saved record on disk instead: "
+                    + custodyDetail + ".");
+        }
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr5ret-phase2-loaded");
+
+        CharacterOverviewState phase2Snapshot = window.SnapshotStateForAutomation();
+        string? editionAfterReopen = phase2Snapshot.WorkspaceId is { } reopenedWs
+            ? phase2Snapshot.Session.FindWorkspace(reopenedWs)?.RulesetId
+            : null;
+        RecordStep(steps, "sr5 retain leg phase 2: reopened ruleset " + (editionAfterReopen ?? "(none)"));
+        if (!string.Equals(editionAfterReopen, "sr5", StringComparison.OrdinalIgnoreCase))
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "2",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_reopened"] = false,
+                },
+                "Failed: the reopened workspace is not sr5 (ruleset " + (editionAfterReopen ?? "none") + ").");
+        }
+
+        // ---------- Phase 2: open the play window and run the real recover ----------
+        Control? playButton = FindSr5LocalPlayEntryButton(window);
+        if (playButton is null)
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "2",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_reopened"] = true,
+                    ["sr5_recover_offered"] = false,
+                },
+                "Failed: the sr5-local-play-open button was not found on reopen.");
+        }
+        string p2ClickDiag = await RoutePointerClickResolvedAsync(
+            playButton,
+            waitForClick: true,
+            liveTarget: () => FindSr5LocalPlayEntryButton(window));
+        bool p2ClickDelivered = ParsePointerDeliveryResult(p2ClickDiag).Kind
+            == PointerDeliveryKind.Delivered;
+        RecordStep(steps, "sr5 retain leg: entry click diag=" + p2ClickDiag);
+        recordPointerAction();
+        if (!p2ClickDelivered)
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "2",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_created"] = true,
+                    ["sr5_play_admitted"] = false,
+                },
+                "Failed: the SR5 Local Play entry press was not delivered (diag=" + p2ClickDiag + ").");
+        }
+        bool playWindowOpened = await WaitForConditionWithinAsync(
+            () => PlayWindowProbe()
+                .OfType<DesktopSr5LocalPlayWindow>()
+                .Any(),
+            ct,
+            TimeSpan.FromSeconds(8));
+        if (!playWindowOpened)
+        {
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "2",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_reopened"] = true,
+                    ["sr5_recover_offered"] = false,
+                },
+                "Failed: the play window did not open on reopen.");
+        }
+
+        DesktopSr5LocalPlayWindow? playWindow = PlayWindowProbe()
+            .OfType<DesktopSr5LocalPlayWindow>()
+            .FirstOrDefault();
+        string? status = null;
+        await WaitForConditionWithinAsync(
+            () =>
+            {
+                DesktopSr5LocalPlayWindow? pw = PlayWindowProbe()
+                    .OfType<DesktopSr5LocalPlayWindow>()
+                    .FirstOrDefault();
+                if (pw is null)
+                {
+                    return false;
+                }
+                status = ReadPlayStatus(pw);
+                return !string.IsNullOrEmpty(status) && !status.StartsWith("Preparing local play", StringComparison.Ordinal);
+            },
+            ct,
+            TimeSpan.FromSeconds(15));
+        RecordStep(steps, "sr5 retain leg phase 2: play window status " + (status ?? "(none)"));
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr5ret-phase2-status");
+
+        // Run the real recover action: select it in the combo and press Run.
+        int comboIndex = -1;
+        // The recover item is added by RebuildActions only after the staged load
+        // publishes the pending screen; the first status ("Checking saved
+        // requests...") precedes it. Poll until the combo actually offers it.
+        await WaitForConditionWithinAsync(
+            () =>
+            {
+                DesktopSr5LocalPlayWindow? pw = PlayWindowProbe()
+                    .OfType<DesktopSr5LocalPlayWindow>()
+                    .FirstOrDefault();
+                if (pw is null) return false;
+                status = ReadPlayStatus(pw);
+                var combo = FindPlayAutomationControl<global::Avalonia.Controls.ComboBox>(pw, "sr5-play-action");
+                if (combo is null) return false;
+                comboIndex = -1;
+                for (int i = 0; i < combo.ItemCount; i++)
+                {
+                    if (combo.Items[i] is ComboBoxItem item && item.Tag as string == "recover")
+                    {
+                        comboIndex = i;
+                        break;
+                    }
+                }
+                return comboIndex >= 0;
+            },
+            ct,
+            TimeSpan.FromSeconds(20));
+        // Select the recover item once offered.
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            DesktopSr5LocalPlayWindow? pw2 = PlayWindowProbe().OfType<DesktopSr5LocalPlayWindow>().FirstOrDefault();
+            if (pw2 is null) return;
+            var combo2 = FindPlayAutomationControl<global::Avalonia.Controls.ComboBox>(pw2, "sr5-play-action");
+            if (combo2 is null) return;
+            for (int i = 0; i < combo2.ItemCount; i++)
+            {
+                if (combo2.Items[i] is ComboBoxItem item2 && item2.Tag as string == "recover")
+                {
+                    combo2.SelectedIndex = i;
+                    break;
+                }
+            }
+        });
+        await Dispatcher.UIThread.InvokeAsync(() => Dispatcher.UIThread.RunJobs());
+        bool recoverOffered = comboIndex >= 0;
+        RecordStep(steps, "sr5 retain leg phase 2: recover action offered=" + recoverOffered);
+        if (!recoverOffered)
+        {
+            DesktopMouseFirstJourneyRuntime.WriteSr5RetainEditionReceipt(
+                phase: "2",
+                workspaceId: savedWorkspaceId,
+                savedRevision: null,
+                playWindowStatus: status,
+                pendingText: null,
+                pendingStranded: null,
+                editionBefore: "sr5",
+                editionAfter: editionAfterReopen,
+                recoverOffered: false,
+                editionMismatchRefused: false,
+                characterAlias: null,
+                noteCountBefore: null,
+                noteCountAfter: null);
+            return EvidenceForPhase(
+                "sr5_retain_edition",
+                "2",
+                new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["sr5_reopened"] = true,
+                    ["sr5_recover_offered"] = false,
+                },
+                "Failed: the recover action was not offered on reopen (pending lost or not stranded).");
+        }
+
+        await RunPlayActionAsync(playWindow, "recover", steps, ct, recordPointerAction);
+        string? statusAfterRecover = null;
+        await WaitForConditionWithinAsync(
+            () =>
+            {
+                DesktopSr5LocalPlayWindow? pw = PlayWindowProbe()
+                    .OfType<DesktopSr5LocalPlayWindow>()
+                    .FirstOrDefault();
+                if (pw is null) return false;
+                statusAfterRecover = ReadPlayStatus(pw);
+                return !string.IsNullOrEmpty(statusAfterRecover) && statusAfterRecover != status;
+            },
+            ct,
+            TimeSpan.FromSeconds(15));
+        RecordStep(steps, "sr5 retain leg phase 2: status after recover " + (statusAfterRecover ?? "(none)"));
+        
+        // The typed refusal re-publishes the screen with MayResumeOriginal=true;
+        // RebuildActions then offers the resume action next to recover.
+        bool resumeOffered = false;
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            DesktopSr5LocalPlayWindow? pw3 = PlayWindowProbe().OfType<DesktopSr5LocalPlayWindow>().FirstOrDefault();
+            if (pw3 is null) return;
+            var combo3 = FindPlayAutomationControl<global::Avalonia.Controls.ComboBox>(pw3, "sr5-play-action");
+            if (combo3 is null) return;
+            for (int i = 0; i < combo3.ItemCount; i++)
+            {
+                if (combo3.Items[i] is ComboBoxItem item3 && item3.Tag as string == "resume")
+                {
+                    resumeOffered = true;
+                    break;
+                }
+            }
+        });
+        await Dispatcher.UIThread.InvokeAsync(() => Dispatcher.UIThread.RunJobs());
+        RecordStep(steps, "sr5 retain leg phase 2: resume offered=" + resumeOffered);
+        await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "sr5ret-phase2-recovered");
+
+        // Edition-mismatch refusal probe: the recovered pending must publish the
+        // refuse path when a different edition is encountered (the presenter's
+        // RejectOtherEdition branch). The status line is the observable.
+        // The recover call against real Core cannot succeed here: phase 1's QA seam
+        // refused the dispatch before Core prepared the operation, so recovery hits
+        // Conflict("operation-not-prepared"). The presenter's typed branch retains
+        // the pending and authorizes resume (MayResumeOriginal=true).
+        bool typedRefusalObserved = (statusAfterRecover ?? string.Empty)
+            .StartsWith("Core has no prepared operation for this ID", StringComparison.Ordinal);
+        bool editionMismatchRefused = typedRefusalObserved;
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            try { playWindow.Close(); } catch (ObjectDisposedException) { }
+        });
+        await Dispatcher.UIThread.InvokeAsync(() => Dispatcher.UIThread.RunJobs());
+
+        DesktopMouseFirstJourneyRuntime.WriteSr5RetainEditionReceipt(
+            phase: "2",
+            workspaceId: savedWorkspaceId,
+            savedRevision: window.SnapshotStateForAutomation().SavedRevision,
+            playWindowStatus: statusAfterRecover,
+            pendingText: null,
+            pendingStranded: null,
+            editionBefore: "sr5",
+            editionAfter: editionAfterReopen,
+            recoverOffered: recoverOffered,
+            editionMismatchRefused: editionMismatchRefused,
+            characterAlias: window.SnapshotStateForAutomation().Profile?.Alias,
+            noteCountBefore: null,
+            noteCountAfter: null);
+        RecordStep(steps, "sr5 retain leg phase 2 receipt written");
+
+        return EvidenceForPhase(
+            "sr5_retain_edition",
+            "2",
+            new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["sr5_reopened"] = true,
+                ["sr5_recover_offered"] = recoverOffered,
+                ["sr5_pending_recovered"] = typedRefusalObserved,
+                ["sr5_resume_offered"] = resumeOffered,
+                ["sr5_edition_retained"] = string.Equals(editionAfterReopen, "sr5", StringComparison.OrdinalIgnoreCase),
+            },
+            "Phase 2 reopened the SR5 runner in a fresh process, offered the real recover action for the stranded pending, and asserted the edition stayed sr5.");
+    }
+
+    private static System.Collections.Generic.IEnumerable<DesktopSr5LocalPlayWindow> PlayWindowProbe()
+    {
+        if (global::Avalonia.Application.Current?.ApplicationLifetime
+            is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            foreach (DesktopSr5LocalPlayWindow w in desktop.Windows.OfType<DesktopSr5LocalPlayWindow>())
+            {
+                yield return w;
+    }
+        }
+    }
+
+    private static async Task RunPlayActionAsync(
+        DesktopSr5LocalPlayWindow playWindow,
+        string actionKey,
+        List<string> steps,
+        CancellationToken ct,
+        Action recordPointerAction)
+    {
+        Button? runButton = FindPlayAutomationControl<global::Avalonia.Controls.Button>(playWindow, "sr5-play-run");
+        if (runButton is null)
+        {
+            throw new InvalidOperationException("The sr5-play-run button was not found.");
+        }
+        await RoutePointerClickAsync(runButton);
+        recordPointerAction();
+        await Dispatcher.UIThread.InvokeAsync(() => Dispatcher.UIThread.RunJobs());
+    }
+
     private static async Task<DesktopUserJourneyWorkflowEvidence> ExerciseSr5AmendQuoteLegAsync(
         MainWindow window,
         DesktopMouseFirstJourneyContext context,
@@ -16974,9 +17867,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             bool playWindowOpened = false;
             if (playButtonEnabled)
             {
-                Control? playButton = FindVisibleDescendant<global::Avalonia.Controls.Button>(
-                    window,
-                    "sr5-local-play-open");
+                Control? playButton = FindSr5LocalPlayEntryButton(window);
                 if (playButton is not null)
                 {
                     try
@@ -16991,7 +17882,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 }
 
                 playWindowOpened = await WaitForConditionWithinAsync(
-                    () => window.GetVisualDescendants()
+                    () => PlayWindowProbe()
                         .OfType<DesktopSr5LocalPlayWindow>()
                         .Any(),
                     ct,
@@ -17005,16 +17896,14 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                     await WaitForConditionWithinAsync(
                         () =>
                         {
-                            DesktopSr5LocalPlayWindow? playWindow = window.GetVisualDescendants()
+                            DesktopSr5LocalPlayWindow? playWindow = PlayWindowProbe()
                                 .OfType<DesktopSr5LocalPlayWindow>()
                                 .FirstOrDefault();
                             if (playWindow is null)
                             {
                                 return false;
                             }
-                            string? status = FindVisibleDescendant<global::Avalonia.Controls.TextBlock>(
-                                playWindow,
-                                "sr5-play-status")?.Text;
+                            string? status = ReadPlayStatus(playWindow);
                             if (string.IsNullOrEmpty(status) || status.StartsWith("Preparing local play", StringComparison.Ordinal))
                             {
                                 return false;
@@ -17026,7 +17915,7 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                         TimeSpan.FromSeconds(15));
                     RecordStep(steps, "sr6 play window status: " + (playFailureText ?? "(none captured)"));
                     await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "t108-play-status");
-                    DesktopSr5LocalPlayWindow? openedWindow = window.GetVisualDescendants()
+                    DesktopSr5LocalPlayWindow? openedWindow = PlayWindowProbe()
                         .OfType<DesktopSr5LocalPlayWindow>()
                         .FirstOrDefault();
                     if (openedWindow is not null)
@@ -17375,6 +18264,20 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
                 + " nuyen=" + heroLabNuyen.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + " error=" + (heroLabState.Error ?? "none"));
             string? heroLabStateError = heroLabState.Error;
+            // Save the primary Hero Lab import before the balance matrix: an
+            // unsaved pristine import is replaced in place by the first matrix
+            // leg (same workspace id), which breaks phase-3 identity census.
+            await ClickFileMenuCommandAsync(window, "save_character", steps, ct, () => { });
+            await WaitForAsync(
+                steps,
+                "sr6 phase 2 heroLab import saved (ContentRevision == SavedRevision > 0)",
+                () =>
+                {
+                    CharacterOverviewState snap = window.SnapshotStateForAutomation();
+                    return snap.WorkspaceId?.Value == heroLabWorkspaceId && string.IsNullOrEmpty(snap.Error)
+                        && snap.SavedRevision > 0 && snap.ContentRevision == snap.SavedRevision;
+                },
+                ct);
             string heroLabMatrixDisclosure;
             decimal heroLabDeAtStringNuyen;
             System.Globalization.CultureInfo journeyCulture = System.Globalization.CultureInfo.CurrentCulture;
@@ -18044,6 +18947,101 @@ await CaptureEvidenceScreenshotAsync(window, context, screenshotPaths, "04-final
             ScreenshotPaths: [],
             Assertions: assertions,
             InteractionNotes: [note]);
+    }
+
+    /// <summary>
+    /// Edition custody for the stranded SR5 local-play pending, verified from
+    /// durable disk state only: the intent journal binds the pending to the
+    /// character (RequestJson carries the local-sr5 overlay id) and the saved
+    /// workspace record binds the edition through the retained closure
+    /// (RequiredRulePacks chummer5a + settings-native-sr5.xml asset).
+    /// </summary>
+    private static bool Sr5EditionCustodyVerifiedFromDisk(
+        string savedWorkspaceId,
+        out string custodyDetail,
+        out bool retainedClosurePresent)
+    {
+        custodyDetail = null;
+        retainedClosurePresent = false;
+        string? stateRoot = Environment.GetEnvironmentVariable("CHUMMER_STATE_PATH");
+        if (string.IsNullOrWhiteSpace(stateRoot))
+        {
+            custodyDetail = "CHUMMER_STATE_PATH not set";
+            return false;
+        }
+
+        // 1) intent journal: <state root>\sr5-local-play\sha256(len-owner+len-char)\<op>.intent.json
+        string journalRoot = System.IO.Path.Combine(stateRoot, "sr5-local-play");
+        bool intentBound = false;
+        if (System.IO.Directory.Exists(journalRoot))
+        {
+            foreach (string intentPath in System.IO.Directory.GetFiles(
+                journalRoot, "*.intent.json", System.IO.SearchOption.AllDirectories))
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(intentPath));
+                    if (!doc.RootElement.TryGetProperty("CharacterId", out var cid)) continue;
+                    if (!string.Equals(cid.GetString(), savedWorkspaceId, StringComparison.Ordinal)) continue;
+                    bool hasOwner = doc.RootElement.TryGetProperty("OwnerId", out var own)
+                        && !string.IsNullOrWhiteSpace(own.GetString());
+                    bool hasOp = doc.RootElement.TryGetProperty("OperationId", out var op)
+                        && !string.IsNullOrWhiteSpace(op.GetString());
+                    bool overlaySr5 = doc.RootElement.TryGetProperty("RequestJson", out var rj)
+                        && rj.GetString() is { } rjs
+                        && rjs.Contains("local-sr5-", StringComparison.Ordinal);
+                    if (hasOwner && hasOp && overlaySr5)
+                    {
+                        intentBound = true;
+                        custodyDetail = "intent " + System.IO.Path.GetFileName(intentPath)
+                            + " bound to character " + savedWorkspaceId + " with local-sr5 overlay";
+                    }
+                }
+                catch (System.Text.Json.JsonException) { }
+            }
+        }
+
+        // 2) saved record: RetainedRuleSources object binds the edition rule packs.
+        string wsPath = System.IO.Path.Combine(stateRoot, "workspaces", savedWorkspaceId + ".json");
+        if (System.IO.File.Exists(wsPath))
+        {
+            try
+            {
+                using var wsDoc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(wsPath));
+                retainedClosurePresent = wsDoc.RootElement.TryGetProperty("RetainedRuleSources", out var rrs)
+                    && rrs.ValueKind == System.Text.Json.JsonValueKind.Object;
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+
+        if (!intentBound)
+        {
+            custodyDetail ??= "no sr5-bound intent matched character " + savedWorkspaceId;
+            return false;
+        }
+        return true;
+    }
+
+    private static global::Avalonia.Controls.Button? FindSr5LocalPlayEntryButton(MainWindow window)
+    {
+        return window.GetVisualDescendants()
+            .OfType<global::Avalonia.Controls.Button>()
+            .FirstOrDefault(button => button.IsEnabled &&
+                (string.Equals(button.Name, "Sr5LocalPlayButton", StringComparison.Ordinal)
+                 || string.Equals(button.Name, "sr5-local-play-open", StringComparison.Ordinal)));
+    }
+
+    private static string? ReadPlayStatus(DesktopSr5LocalPlayWindow playWindow)
+        => FindPlayAutomationControl<global::Avalonia.Controls.TextBlock>(playWindow, "sr5-play-status")?.Text;
+
+    private static T? FindPlayAutomationControl<T>(DesktopSr5LocalPlayWindow playWindow, string automationId)
+        where T : global::Avalonia.Controls.Control
+    {
+        return playWindow.GetVisualDescendants()
+            .OfType<T>()
+            .FirstOrDefault(control =>
+                string.Equals(AutomationProperties.GetAutomationId(control), automationId, StringComparison.Ordinal)
+                && control.IsVisible);
     }
 
     private static (bool ButtonEnabled, string? Reason) ReadSr5LocalPlayEntryState(

@@ -45,9 +45,23 @@ public sealed partial class InProcessSessionClient : ISessionClient
 
     public Task<SessionApiResult<SessionOverlaySnapshot>> ApplyLocalCharacterPatchesAsync(
         OwnerContextStamp owner, string characterId, SessionPatchRequest request, Func<bool> isCurrent, CancellationToken ct)
-        => ExecuteOriginalOwnerWithLeaseAsync(owner, lease => isCurrent()
+    {
+        // Gen55 item 3(d) QA seam (gen33 SR6-lost-response precedent): an env-gated
+        // dispatch refusal so the runner can strand a prepared pending request
+        // durably and verify its edition binding across a process restart.
+        // Production behavior is unchanged unless the variable is set.
+        if (string.Equals(
+                Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_SR5_PLAY_DISPATCH_REFUSAL"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            return Task.FromResult(SessionApiResult<SessionOverlaySnapshot>.Failed(
+                SessionPlayFailures.Conflict("qa-dispatch-refused")));
+        }
+        return ExecuteOriginalOwnerWithLeaseAsync(owner, lease => isCurrent()
             ? _sessionService.ApplyCharacterPatchesWithOwnerLease(RequireOwnerLeaseAccessor(), owner, lease, characterId, request)
             : SessionApiResult<SessionOverlaySnapshot>.Failed(SessionPlayFailures.Conflict("native-view-changed")), ct);
+    }
 
     public Task<SessionApiResult<SessionPlaySustainingReview>> PreviewCharacterSustainingAsync(
         OwnerContextStamp owner, string characterId, SessionPatchRequest request, CancellationToken ct)

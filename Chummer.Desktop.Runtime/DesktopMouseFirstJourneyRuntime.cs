@@ -1154,6 +1154,114 @@ public static class DesktopMouseFirstJourneyRuntime
         return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
+        // Gen55 item 3(a): About window leg. Env-gated like the SR6 advance
+        // leg: CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_ABOUT=1 dispatches the
+        // about window drive; the receipt path env mirrors the other legs.
+        public const string AboutEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_ABOUT";
+        public const string AboutReceiptEnvironmentVariable = "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_ABOUT_RECEIPT";
+
+        public static bool AboutRequested =>
+            string.Equals(Environment.GetEnvironmentVariable(AboutEnvironmentVariable), "1", StringComparison.Ordinal);
+
+        /// <summary>
+        /// Gen55 item 3(a): writes the About leg's durable facts (title, version
+        /// text, window presence) so the harness can assert the release stamp
+        /// without re-running the journey. No-op when no receipt path is
+        /// configured.
+        /// </summary>
+        public static void WriteAboutReceipt(
+            string? versionText,
+            string? windowTitle,
+            bool windowVisible)
+        {
+            string? path = Environment.GetEnvironmentVariable(AboutReceiptEnvironmentVariable);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            string json = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                versionText,
+                windowTitle,
+                windowVisible,
+                timestamp = DateTimeOffset.UtcNow
+            }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.WriteAllText(path, json);
+        }
+        // Gen55 item 3(d): pending SR5 Local Play edition retention. Phase 1
+        // creates an SR5 character, opens the real play window, appends a note
+        // under the dispatch-refusal QA seam (pending stranded durably), saves
+        // and exits. Phase 2 reopens in a fresh process, runs the real recover
+        // action, and asserts the recovered pending stayed bound to its
+        // original edition (ruleset id sr5) throughout.
+        public const string Sr5RetainEditionEnvironmentVariable =
+            "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_RETAIN_EDITION";
+        public const string Sr5RetainEditionPhaseEnvironmentVariable =
+            "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_RETAIN_EDITION_PHASE";
+        public const string Sr5RetainEditionReceiptEnvironmentVariable =
+            "CHUMMER_DESKTOP_MOUSE_FIRST_JOURNEY_SR5_RETAIN_EDITION_RECEIPT";
+
+        public static bool Sr5RetainEditionRequested =>
+            string.Equals(Environment.GetEnvironmentVariable(Sr5RetainEditionEnvironmentVariable),
+                "1", StringComparison.Ordinal);
+
+        public static string Sr5RetainEditionPhase =>
+            Environment.GetEnvironmentVariable(Sr5RetainEditionPhaseEnvironmentVariable) ?? "1";
+
+        public static void WriteSr5RetainEditionReceipt(
+            string? phase,
+            string? workspaceId,
+            long? savedRevision,
+            string? playWindowStatus,
+            string? pendingText,
+            bool? pendingStranded,
+            string? editionBefore,
+            string? editionAfter,
+            bool? recoverOffered,
+            bool? editionMismatchRefused,
+            string? characterAlias,
+            long? noteCountBefore,
+            long? noteCountAfter)
+        {
+            string? path = Environment.GetEnvironmentVariable(Sr5RetainEditionReceiptEnvironmentVariable);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            string json = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                phase,
+                workspaceId,
+                savedRevision,
+                playWindowStatus,
+                pendingText,
+                pendingStranded,
+                editionBefore,
+                editionAfter,
+                recoverOffered,
+                editionMismatchRefused,
+                characterAlias,
+                noteCountBefore,
+                noteCountAfter,
+                timestamp = DateTimeOffset.UtcNow
+            }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+            File.WriteAllText(path, json);
+        }
+
+
     /// <summary>
     /// WIN-008 item 1: writes the native PDF save leg's durable facts so the
     /// harness can run an INDEPENDENT extraction (render + text) on the
