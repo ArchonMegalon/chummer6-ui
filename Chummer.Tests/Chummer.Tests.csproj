@@ -201,6 +201,7 @@
     <Compile Include="Presentation\DesktopSr5LocalPlayTests.cs" />
     <Compile Include="Presentation\Sr6LocalPlayAdmissionTests.cs" />
     <Compile Include="Presentation\Sr5LocalPlayConsumerTests.cs" />
+    <Compile Include="Presentation\Sr5LocalPlayDispatchRefusalSeamTests.cs" />
     <Compile Include="Presentation\Sr5LocalPlayJournalCapacityTests.cs" />
     <Compile Include="Presentation\Sr5LocalPlayPresenterIsolationTests.cs" />
     <Compile Include="Presentation\Sr5LocalPlayRecoveryPickerTests.cs" />

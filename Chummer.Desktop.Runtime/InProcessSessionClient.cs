@@ -13,6 +13,7 @@ public sealed partial class InProcessSessionClient : ISessionClient
     private readonly ISessionService _sessionService;
     private readonly IOwnerContextAccessor _ownerContextAccessor;
     private readonly DurableSessionPlayService? _ammunitionPlay5706;
+    private readonly bool _allowTestDispatchRefusalSeam;
     private readonly SemaphoreSlim _sessionOperations = new(1, 1);
 
     // Retain the existing constructor signature for already compiled clients.
@@ -27,10 +28,23 @@ public sealed partial class InProcessSessionClient : ISessionClient
         ISessionService sessionService,
         IOwnerContextAccessor? ownerContextAccessor,
         DurableSessionPlayService? localPlay)
+        : this(sessionService, ownerContextAccessor, localPlay, allowTestDispatchRefusalSeam: false)
+    {
+    }
+
+    // Explicit test composition only: opts the QA dispatch-refusal seam in.
+    // Normal composition (DI) resolves this constructor with false and the
+    // environment variable is ignored entirely.
+    public InProcessSessionClient(
+        ISessionService sessionService,
+        IOwnerContextAccessor? ownerContextAccessor,
+        DurableSessionPlayService? localPlay,
+        bool allowTestDispatchRefusalSeam)
     {
         _sessionService = sessionService;
         _ownerContextAccessor = ownerContextAccessor ?? new LocalOwnerContextAccessor();
         _ammunitionPlay5706 = localPlay;
+        _allowTestDispatchRefusalSeam = allowTestDispatchRefusalSeam;
     }
 
     public bool SupportsDurableLocalPlay => true;
@@ -46,11 +60,16 @@ public sealed partial class InProcessSessionClient : ISessionClient
     public Task<SessionApiResult<SessionOverlaySnapshot>> ApplyLocalCharacterPatchesAsync(
         OwnerContextStamp owner, string characterId, SessionPatchRequest request, Func<bool> isCurrent, CancellationToken ct)
     {
-        // Gen55 item 3(d) QA seam (gen33 SR6-lost-response precedent): an env-gated
-        // dispatch refusal so the runner can strand a prepared pending request
-        // durably and verify its edition binding across a process restart.
-        // Production behavior is unchanged unless the variable is set.
-        if (string.Equals(
+        // Gen56 item 2: the QA seam is restricted to EXPLICIT test composition.
+        // The environment variable alone must never force a conflict in normal
+        // composition - ordinary builds ignore the variable even when it is
+        // exported with value 1. Test compositions opt in explicitly via
+        // allowTestDispatchRefusalSeam: true. (Gen55 item 3(d) QA seam, gen33
+        // SR6-lost-response precedent: an env-gated dispatch refusal so the
+        // runner can strand a prepared pending request durably and verify its
+        // edition binding across a process restart.)
+        if (_allowTestDispatchRefusalSeam
+            && string.Equals(
                 Environment.GetEnvironmentVariable("CHUMMER_DESKTOP_SR5_PLAY_DISPATCH_REFUSAL"),
                 "1",
                 StringComparison.Ordinal))

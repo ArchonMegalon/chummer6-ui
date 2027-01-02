@@ -1,6 +1,7 @@
 using Chummer.Application.Owners;
 using Chummer.Application.Characters;
 using Chummer.Application.LifeModules;
+using Chummer.Application.Session;
 using Chummer.Application.Workspaces;
 using Chummer.Infrastructure.DependencyInjection;
 using Chummer.Infrastructure.Workspaces;
@@ -169,7 +170,10 @@ public static class ServiceCollectionDesktopRuntimeExtensions
         services.TryAddSingleton<IOwnerBoundWorkspaceContinuationClient>(provider =>
             provider.GetRequiredService<IChummerClient>() as IOwnerBoundWorkspaceContinuationClient
                 ?? throw new InvalidOperationException("The local client does not support complete workspace continuations."));
-        services.TryAddSingleton<ISessionClient, InProcessSessionClient>();
+        services.TryAddSingleton<ISessionClient>(sp => new InProcessSessionClient(
+            sp.GetRequiredService<ISessionService>(),
+            sp.GetService<IOwnerContextAccessor>(),
+            sp.GetService<DurableSessionPlayService>()));
         return services;
     }
 
