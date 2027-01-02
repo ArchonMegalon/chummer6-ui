@@ -754,15 +754,82 @@ public const string PreviewDigestConst =
             StringAssert.Contains(
                 RequireFieldValue(dlg, "uiGearSelectionDetails"), "No catalog rows match",
                 "the no-match note must explain the empty posture");
-            Assert.AreEqual(
-                "Add (no matching rows)", dlg.Actions.Single(a => string.Equals(a.Id, "add", StringComparison.Ordinal)).Label,
-                "the add action must offer no row while no row matches");
+            // Gen56 item 3: purchase actions are HIDDEN in the no-match
+            // posture - no add/add_more at all, Close + filters remain.
+            Assert.IsFalse(
+                dlg.Actions.Any(a => string.Equals(a.Id, "add", StringComparison.Ordinal)
+                    || string.Equals(a.Id, "add_more", StringComparison.Ordinal)),
+                "the no-match posture must not offer any purchase action");
+            Assert.IsTrue(
+                dlg.Actions.Any(a => string.Equals(a.Id, "cancel", StringComparison.Ordinal)),
+                "the no-match posture must keep the close route");
             // Filter controls survive: category select + book filter + search stay present.
             Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearSearch"));
             Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearCategory"));
             Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearBookFilter"));
             Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearSearchInCategoryOnly"));
             Assert.IsNotNull(dlg.Fields.FirstOrDefault(f => f.Id == "uiGearShowOnlyAffordItems"));
+        }
+
+        [TestMethod]
+        public async Task No_match_press_attempt_is_inert_and_dispatches_nothing()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-56a", service);
+            await presenter.UpdateDialogFieldAsync("uiGearSearch", "zzz-no-such-row", CancellationToken.None);
+            var dlg = RequireDialog(presenter);
+            Assert.IsFalse(
+                dlg.Actions.Any(a => string.Equals(a.Id, "add", StringComparison.Ordinal)
+                    || string.Equals(a.Id, "add_more", StringComparison.Ordinal)),
+                "the no-match posture must hide purchase actions before any press attempt");
+            int queryBefore = service.QueryCalls;
+            int previewBefore = service.PreviewCalls;
+            int commitBefore = service.CommitCalls;
+            int selectionPreviewBefore = service.PreviewSelectionCalls;
+            // Belt-and-braces: even if a stale client pressed a removed id,
+            // nothing may dispatch (no quote, no review, no commit).
+            await presenter.ExecuteDialogActionAsync("add", CancellationToken.None);
+            await presenter.ExecuteDialogActionAsync("add_more", CancellationToken.None);
+            Assert.AreEqual(queryBefore, service.QueryCalls, "no catalog quote may dispatch");
+            Assert.AreEqual(previewBefore, service.PreviewCalls, "no purchase preview may dispatch");
+            Assert.AreEqual(commitBefore, service.CommitCalls, "no purchase commit may dispatch");
+            Assert.AreEqual(selectionPreviewBefore, service.PreviewSelectionCalls, "no requote may dispatch");
+            // No review dialog may have opened.
+            Assert.AreEqual(
+                "dialog.ui.gear_add", RequireDialog(presenter).Id,
+                "an inert press must stay on the picker");
+        }
+
+        [TestMethod]
+        public async Task Clearing_the_search_restores_the_full_action_set()
+        {
+            var service = new GovernedFakeService();
+            var (presenter, _) = await OpenGovernedPickerAsync("ws-gov-56b", service);
+            await presenter.UpdateDialogFieldAsync("uiGearSearch", "zzz-no-such-row", CancellationToken.None);
+            Assert.IsFalse(
+                RequireDialog(presenter).Actions.Any(a => string.Equals(a.Id, "add", StringComparison.Ordinal)
+                    || string.Equals(a.Id, "add_more", StringComparison.Ordinal)),
+                "the no-match posture must hide purchase actions first");
+            await presenter.UpdateDialogFieldAsync("uiGearSearch", string.Empty, CancellationToken.None);
+            var dlg = RequireDialog(presenter);
+            Assert.AreEqual(
+                "Governed Gear A", RequireFieldValue(dlg, "uiGearName"),
+                "clearing the search must restore the default selection");
+            Assert.IsTrue(
+                dlg.Actions.Any(a => string.Equals(a.Id, "add", StringComparison.Ordinal)),
+                "the ready rebuild must restore the add action on clear");
+            Assert.IsTrue(
+                dlg.Actions.Any(a => string.Equals(a.Id, "add_more", StringComparison.Ordinal)),
+                "the ready rebuild must restore add_more on clear");
+            Assert.IsTrue(
+                dlg.Actions.Any(a => string.Equals(a.Id, "cancel", StringComparison.Ordinal)),
+                "the restored picker must keep the close route");
+            Assert.IsTrue(
+                dlg.Actions.Any(a => string.Equals(a.Id, "focus_category", StringComparison.Ordinal)),
+                "the restored picker must keep the category filter action");
+            Assert.IsTrue(
+                dlg.Actions.Any(a => string.Equals(a.Id, "toggle_search_scope", StringComparison.Ordinal)),
+                "the restored picker must keep the search-scope action");
         }
 
         [TestMethod]

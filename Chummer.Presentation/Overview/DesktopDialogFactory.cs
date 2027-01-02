@@ -1,4 +1,4 @@
-﻿using Chummer.Contracts.Characters;
+using Chummer.Contracts.Characters;
 using Chummer.Contracts.Api;
 using Chummer.Contracts.Content;
 using Chummer.Contracts.Rulesets;
@@ -5072,6 +5072,30 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         return dialog with { Actions = actions.ToArray() };
     }
 
+    /// <summary>
+    /// Gen56 item 3: hide purchase affordances in an empty gear list. Removes
+    /// add/add_more from the action set while preserving the close route and
+    /// the filter actions. A close route is guaranteed (pending close-only
+    /// publications already carry it; ready rebuilds get it restored by the
+    /// ReplaceDialogActions append contract on the next ready publish).
+    /// </summary>
+    private static DesktopDialogState StripGearPurchaseActions(DesktopDialogState dialog)
+    {
+        List<DesktopDialogAction> actions = new(dialog.Actions.Where(action =>
+            !string.Equals(action.Id, "add", StringComparison.Ordinal)
+            && !string.Equals(action.Id, "add_more", StringComparison.Ordinal)));
+        if (actions.All(action => !string.Equals(action.Id, "cancel", StringComparison.Ordinal)))
+        {
+            actions.Add(new DesktopDialogAction("cancel", "Close", true));
+            return dialog with { Actions = actions.ToArray() };
+        }
+        if (actions.Count != dialog.Actions.Count)
+        {
+            return dialog with { Actions = actions.ToArray() };
+        }
+        return dialog;
+    }
+
     private static string BuildSelectionBranchTree(
         string root,
         IEnumerable<string> branches,
@@ -5391,21 +5415,25 @@ public sealed partial class DesktopDialogFactory : IDesktopDialogFactory
         {
             string noMatchNote = "No catalog rows match the current filters. Adjust the search or filters to see rows again.";
             string noMatchTrail = "selection cleared (no matching rows)";
-            return ReplaceDialogActions(
-                ReplaceDialogFields(
-                    dialog with { Fields = dialog.Fields.ToArray() },
-                    ("uiGearName", string.Empty, string.Empty),
-                    ("uiGearSourceId", string.Empty, string.Empty),
-                    (DesktopDialogFactory.GearAddQuoteStateFieldId, DesktopDialogFactory.GearAddQuoteStateNone, DesktopDialogFactory.GearAddQuoteStateNone),
-                    ("uiGearCost", string.Empty, string.Empty),
-                    ("uiGearSelectionDetails", noMatchNote, noMatchNote),
-                    ("uiGearSelectionTrail", noMatchTrail, noMatchTrail),
-                    ("uiGearBrowseGrid", string.Empty, string.Empty),
-                    ("uiGearCandidateList", string.Empty, string.Empty),
-                    ("uiGearFilterSummary", "Filtered Catalog | 0 shown / " + options.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " total", "Filtered Catalog | 0 shown"),
-                    ("uiGearLiveRecalc", "No visible row selected - pick a row or adjust filters.", "No visible row selected")),
-                ("add", "Add (no matching rows)", true),
-                ("add_more", "Add & More (no matching rows)", false));
+            // Gen56 item 3: with zero matching rows the purchase actions are
+            // HIDDEN, not relabeled: a disabled-looking Add that still routes
+            // to preview/commit is a purchase affordance in an empty state.
+            // The close route and the filter actions survive so the user can
+            // still edit filters; the ready rebuild restores the full set
+            // (ReplaceDialogActions appends missing ids) when filters clear.
+            DesktopDialogState noMatch = ReplaceDialogFields(
+                dialog with { Fields = dialog.Fields.ToArray() },
+                ("uiGearName", string.Empty, string.Empty),
+                ("uiGearSourceId", string.Empty, string.Empty),
+                (DesktopDialogFactory.GearAddQuoteStateFieldId, DesktopDialogFactory.GearAddQuoteStateNone, DesktopDialogFactory.GearAddQuoteStateNone),
+                ("uiGearCost", string.Empty, string.Empty),
+                ("uiGearSelectionDetails", noMatchNote, noMatchNote),
+                ("uiGearSelectionTrail", noMatchTrail, noMatchTrail),
+                ("uiGearBrowseGrid", string.Empty, string.Empty),
+                ("uiGearCandidateList", string.Empty, string.Empty),
+                ("uiGearFilterSummary", "Filtered Catalog | 0 shown / " + options.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " total", "Filtered Catalog | 0 shown"),
+                ("uiGearLiveRecalc", "No visible row selected - pick a row or adjust filters.", "No visible row selected"));
+            return StripGearPurchaseActions(noMatch);
         }
 
         // T114: resolve the selected row by immutable identity. uiGearSourceId
